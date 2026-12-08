@@ -146,3 +146,10 @@ test('shows the GitHub message when a request fails', () => {
     path.endsWith('vulnerability-alerts') ? { ok: false, status: 403, data: null, message: 'Resource not accessible' } : gh(method, path, body)
   assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /403: Resource not accessible/)
 })
+
+test('tells the user to run the command again when a setting fails part way', () => {
+  const { gh } = fakeGh(baseRoutes())
+  const failing = (method, path, body) =>
+    path.endsWith('automated-security-fixes') ? { ok: false, status: 500, data: null } : gh(method, path, body)
+  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /Run the command again to finish/)
+})

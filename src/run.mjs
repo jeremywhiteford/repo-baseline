@@ -96,6 +96,14 @@ const addFiles = (gh, repo, state, files, log) => {
   log(`Opened ${openPullRequest(gh, repo, state, files)}`)
 }
 
+const applyRequest = (gh, request) => {
+  try {
+    write(gh, request)
+  } catch (error) {
+    throw new Error(`${error.message}\nThe command applied only part of the baseline. Run the command again to finish.`)
+  }
+}
+
 const describe = ({ method, path }) => `${method} ${path}`
 
 const reportPlan = (log, files, requests, violations) => {
@@ -113,6 +121,6 @@ export function run(argv, { gh, log }) {
   reportPlan(log, files, requests, violations)
   if (dryRun) return
   if (files.length) addFiles(gh, repo, state, files, log)
-  for (const request of requests) write(gh, request)
+  for (const request of requests) applyRequest(gh, request)
   log(`Applied the baseline to ${repo}.`)
 }
