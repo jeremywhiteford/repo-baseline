@@ -87,7 +87,7 @@ test('opens one PR that adds every missing template file', () => {
 
 test('opens no PR when the repo already has every template file', () => {
   const routes = baseRoutes()
-  for (const path of TEMPLATE_PATHS) routes[`GET ${BASE}/contents/${path}?ref=main`] = {}
+  for (const path of TEMPLATE_PATHS) routes[`GET ${BASE}/contents/${path}?ref=main`] = { content: encode('') }
   const { writes } = runWith(routes)
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
 })
@@ -172,4 +172,49 @@ test('rejects a second repo argument', () => {
 
 test('rejects an option in the place of a check name', () => {
   assert.throws(() => parseArgs([REPO, '--check', '--dry-run']), /--check needs a check name/)
+})
+
+const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
+
+const withTitleWorkflow = (jobs) => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/contents/${TITLE_WORKFLOW}?ref=main`]: { content: encode(`name: Conventional Commits\njobs:\n${jobs}`) },
+})
+
+const requiredChecks = (writes) => {
+  const ruleset = writes.find((call) => call.path === `${BASE}/rulesets`)
+  const rule = ruleset.body.rules.find((entry) => entry.type === 'required_status_checks')
+  return rule ? rule.parameters.required_status_checks.map((check) => check.context) : []
+}
+
+test('requires the title check when a job on the default branch reports it', () => {
+  const { writes } = runWith(withTitleWorkflow('  title:\n    name: Conventional Commits\n'), [REPO, '--check', 'Tests'])
+  assert.deepEqual(requiredChecks(writes), ['Conventional Commits', 'Tests'])
+})
+
+test('waits for the baseline PR before it requires the title check', () => {
+  const { writes, lines } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
+  assert.deepEqual(requiredChecks(writes), ['Tests'])
+  assert.ok(lines.some((line) => line.includes('Merge the baseline PR, then run again')))
+})
+
+test('sends no status check rule when no check is required', () => {
+  const { writes } = runWith(baseRoutes())
+  assert.deepEqual(requiredChecks(writes), [])
+})
+
+test('does not require the title check when the existing workflow has no job with that name', () => {
+  const { writes, lines } = runWith(withTitleWorkflow('  lint:\n    runs-on: ubuntu-latest\n'))
+  assert.deepEqual(requiredChecks(writes), [])
+  assert.ok(lines.some((line) => line.includes('has no job named Conventional Commits')))
+})
+
+test('gives only the stale branch warning when the title workflow is missing', () => {
+  const { lines } = runWith(withBaselineBranch([]))
+  assert.equal(lines.some((line) => line.includes('Merge the baseline PR')), false)
+})
+
+test('a dry run shows the stale branch warning', () => {
+  const { lines } = runWith(withBaselineBranch([]), [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => line.includes('Delete the branch repo-baseline and run again')))
 })

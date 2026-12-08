@@ -25,7 +25,8 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 - All review conversations must be resolved before the merge.
 - Squash merge is the only merge method, and history stays linear.
 - Force pushes and branch deletion are blocked.
-- The Conventional Commits check must pass. Each `--check` adds one more required check.
+- The Conventional Commits check must pass after its workflow is on the default branch. The first run opens the PR that adds the workflow. Merge that PR, then run the command again to require the check.
+- Each `--check` adds one more required check.
 - The PR branch must be up to date with the default branch.
 
 **Repo settings.**

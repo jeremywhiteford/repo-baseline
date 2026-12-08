@@ -28,10 +28,14 @@ test('the ruleset requires a squash-merged PR with resolved conversations and no
   assert.deepEqual(parameters.allowed_merge_methods, ['squash'])
 })
 
-test('the ruleset always requires the title check and adds each extra check once', () => {
-  const { parameters } = ruleOf(rulesetBody({ checks: ['Tests', TITLE_CHECK, 'Tests'], approvals: 0 }), 'required_status_checks')
+test('the ruleset requires each given check once', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [TITLE_CHECK, 'Tests', TITLE_CHECK], approvals: 0 }), 'required_status_checks')
   assert.deepEqual(parameters.required_status_checks.map((check) => check.context), [TITLE_CHECK, 'Tests'])
   assert.equal(parameters.strict_required_status_checks_policy, true)
+})
+
+test('the ruleset has no status check rule when no check is required', () => {
+  assert.equal(ruleOf(rulesetBody({ checks: [], approvals: 0 }), 'required_status_checks'), undefined)
 })
 
 test('the ruleset requires the given number of approvals', () => {

@@ -39,7 +39,7 @@ const statusChecksRule = (checks) => ({
   parameters: {
     strict_required_status_checks_policy: true,
     do_not_enforce_on_create: false,
-    required_status_checks: [...new Set([TITLE_CHECK, ...checks])].map((context) => ({
+    required_status_checks: [...new Set(checks)].map((context) => ({
       context,
       integration_id: GITHUB_ACTIONS_APP_ID,
     })),
@@ -58,7 +58,7 @@ export function rulesetBody({ checks, approvals }) {
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
       pullRequestRule(approvals),
-      statusChecksRule(checks),
+      ...(checks.length ? [statusChecksRule(checks)] : []),
     ],
   }
 }

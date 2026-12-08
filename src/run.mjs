@@ -1,10 +1,13 @@
 import { actionReferences, actionViolations } from './actions.mjs'
-import { RULESET_NAME, rulesetBody, settingsRequests } from './settings.mjs'
+import { jobNames } from './jobs.mjs'
+import { RULESET_NAME, TITLE_CHECK, rulesetBody, settingsRequests } from './settings.mjs'
 import { missingFiles, readTemplateFiles } from './template.mjs'
 
 export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--dry-run]'
 
 const BRANCH = 'repo-baseline'
+const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
+const NO_BRANCH = { branchExists: false }
 const PR_TITLE = 'ci: add the repo baseline'
 const PR_BODY = 'Adds the Conventional Commits check, the Dependabot config for GitHub Actions, and CONTRIBUTING.md from repo-baseline.'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
@@ -101,11 +104,25 @@ const existingPullRequest = (gh, repo) => {
   return { branchExists: true, url: pull?.html_url }
 }
 
-const addFiles = (gh, repo, state, files, log) => {
-  const existing = existingPullRequest(gh, repo)
-  if (existing.url) return log(`The baseline PR is already open: ${existing.url}`)
-  if (existing.branchExists) return log(`The branch ${BRANCH} exists with no open PR, so the command added no files. Delete the branch ${BRANCH} and run again.`)
-  log(`Opened ${openPullRequest(gh, repo, state, files)}`)
+const titleCheckStatus = (gh, repo, branch) => {
+  const file = read(gh, `repos/${repo}/contents/${TITLE_WORKFLOW}?ref=${branch}`)
+  if (!file) return 'missing'
+  return jobNames(decode(file.content)).includes(TITLE_CHECK) ? 'required' : 'no-job'
+}
+
+const isStale = (pending) => pending.branchExists && !pending.url
+
+const titleCheckNote = (status, pending) => {
+  if (status === 'no-job') return `${TITLE_WORKFLOW} has no job named ${TITLE_CHECK}, so the check is not required.`
+  if (status === 'missing' && !isStale(pending)) return `The ${TITLE_CHECK} check is not required yet. Merge the baseline PR, then run again.`
+  return null
+}
+
+const filesLine = (files, pending) => {
+  if (!files.length) return 'The repo has every template file.'
+  if (pending.url) return `The baseline PR is already open: ${pending.url}`
+  if (pending.branchExists) return `The branch ${BRANCH} exists with no open PR, so the command adds no files. Delete the branch ${BRANCH} and run again.`
+  return `Add in a PR: ${files.map((file) => file.path).join(', ')}`
 }
 
 const applyRequest = (gh, request) => {
@@ -118,21 +135,31 @@ const applyRequest = (gh, request) => {
 
 const describe = ({ method, path }) => `${method} ${path}`
 
-const reportPlan = (log, files, requests, violations) => {
-  log(files.length ? `Add in a PR: ${files.map((file) => file.path).join(', ')}` : 'The repo has every template file.')
+const reportPlan = (log, { files, pending, requests, violations, note }) => {
+  log(filesLine(files, pending))
   for (const request of requests) log(describe(request))
   if (violations.length) log(`Action permissions not changed. Pin these to a SHA or replace them: ${violations.join(', ')}`)
+  if (note) log(note)
+}
+
+const plan = (gh, { repo, checks, approvals }) => {
+  const state = repoState(gh, repo)
+  const files = filesToAdd(gh, repo, state.branch)
+  const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
+  const titleCheck = titleCheckStatus(gh, repo, state.branch)
+  const violations = workflowViolations(gh, repo, state.branch)
+  const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
+  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
+  const requests = [...settings, rulesetRequest(gh, repo, { checks: required, approvals })]
+  return { state, files, pending, requests, violations, note: titleCheckNote(titleCheck, pending) }
 }
 
 export function run(argv, { gh, log }) {
-  const { repo, checks, approvals, dryRun } = parseArgs(argv)
-  const state = repoState(gh, repo)
-  const files = filesToAdd(gh, repo, state.branch)
-  const violations = workflowViolations(gh, repo, state.branch)
-  const requests = [...settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length }), rulesetRequest(gh, repo, { checks, approvals })]
-  reportPlan(log, files, requests, violations)
-  if (dryRun) return
-  if (files.length) addFiles(gh, repo, state, files, log)
-  for (const request of requests) applyRequest(gh, request)
-  log(`Applied the baseline to ${repo}.`)
+  const options = parseArgs(argv)
+  const steps = plan(gh, options)
+  reportPlan(log, steps)
+  if (options.dryRun) return
+  if (steps.files.length && !steps.pending.branchExists) log(`Opened ${openPullRequest(gh, options.repo, steps.state, steps.files)}`)
+  for (const request of steps.requests) applyRequest(gh, request)
+  log(`Applied the baseline to ${options.repo}.`)
 }
