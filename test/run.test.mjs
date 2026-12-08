@@ -218,3 +218,52 @@ test('a dry run shows the stale branch warning', () => {
   const { lines } = runWith(withBaselineBranch([]), [REPO, '--dry-run'])
   assert.ok(lines.some((line) => line.includes('Delete the branch repo-baseline and run again')))
 })
+
+const withWorkflow = (text, extra = {}) => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }],
+  [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: encode(text) },
+  ...extra,
+})
+
+const locksActions = (writes) => writes.some((call) => call.path === `${BASE}/actions/permissions`)
+
+const localAction = (path, text) => ({ [`GET ${BASE}/contents/${path}/action.yml?ref=main`]: { content: encode(text) } })
+
+test('keeps action permissions when a local action calls an unpinned action', () => {
+  const routes = withWorkflow('- uses: ./.github/actions/setup\n', localAction('.github/actions/setup', '- uses: third/party@v1\n'))
+  const { writes, lines } = runWith(routes)
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.includes('third/party@v1')))
+})
+
+test('reads a local action from action.yaml when it has no action.yml', () => {
+  const routes = withWorkflow('- uses: ./tools/setup\n', {
+    [`GET ${BASE}/contents/tools/setup/action.yaml?ref=main`]: { content: encode('- uses: third/party@v1\n') },
+  })
+  const { lines } = runWith(routes)
+  assert.ok(lines.some((line) => line.includes('third/party@v1')))
+})
+
+test('locks action permissions when each local action uses only pinned GitHub actions', () => {
+  const routes = withWorkflow('- uses: ./.github/actions/setup\n', localAction('.github/actions/setup', `- uses: actions/checkout@${SHA}\n`))
+  assert.equal(locksActions(runWith(routes).writes), true)
+})
+
+test('keeps action permissions and names a local action that does not exist', () => {
+  const { writes, lines } = runWith(withWorkflow('- uses: ./.github/actions/gone\n'))
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.includes('./.github/actions/gone')))
+})
+
+test('does not look for an action file behind a local reusable workflow', () => {
+  const { writes } = runWith(withWorkflow('    uses: ./.github/workflows/shared.yml\n'))
+  assert.equal(locksActions(writes), true)
+})
+
+test('reads each local action one time when local actions call each other', () => {
+  const routes = withWorkflow('- uses: ./a\n', { ...localAction('a', '- uses: ./b\n'), ...localAction('b', '- uses: ./a\n') })
+  const { calls, writes } = runWith(routes)
+  assert.equal(calls.filter((call) => call.path === `${BASE}/contents/a/action.yml?ref=main`).length, 1)
+  assert.equal(locksActions(writes), true)
+})

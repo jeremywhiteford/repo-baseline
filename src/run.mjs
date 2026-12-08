@@ -68,11 +68,32 @@ const repoState = (gh, repo) => {
 
 const decode = (content) => Buffer.from(content, 'base64').toString('utf8')
 
+const YAML_FILE = /\.ya?ml$/
+
+const isLocalAction = (reference) => reference.startsWith('./') && !YAML_FILE.test(reference)
+
+const readText = ({ gh, repo, branch }, path) => {
+  const file = read(gh, `repos/${repo}/contents/${path}?ref=${branch}`)
+  return file ? decode(file.content) : null
+}
+
+const scanText = (context, text) => {
+  const references = actionReferences(text)
+  return [...actionViolations(references), ...references.filter(isLocalAction).flatMap((reference) => scanLocalAction(context, reference))]
+}
+
+const scanLocalAction = (context, reference) => {
+  const folder = reference.slice(2).replace(/\/$/, '')
+  if (context.visited.has(folder)) return []
+  context.visited.add(folder)
+  const text = readText(context, `${folder}/action.yml`) ?? readText(context, `${folder}/action.yaml`)
+  return text === null ? [`${reference} (no action.yml)`] : scanText(context, text)
+}
+
 const workflowViolations = (gh, repo, branch) => {
+  const context = { gh, repo, branch, visited: new Set() }
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
-  return entries
-    .filter((entry) => /\.ya?ml$/.test(entry.name))
-    .flatMap((entry) => actionViolations(actionReferences(decode(read(gh, `repos/${repo}/contents/${entry.path}?ref=${branch}`).content))))
+  return entries.filter((entry) => YAML_FILE.test(entry.name)).flatMap((entry) => scanText(context, readText(context, entry.path)))
 }
 
 const filesToAdd = (gh, repo, branch) => {
@@ -105,9 +126,9 @@ const existingPullRequest = (gh, repo) => {
 }
 
 const titleCheckStatus = (gh, repo, branch) => {
-  const file = read(gh, `repos/${repo}/contents/${TITLE_WORKFLOW}?ref=${branch}`)
-  if (!file) return 'missing'
-  return jobNames(decode(file.content)).includes(TITLE_CHECK) ? 'required' : 'no-job'
+  const text = readText({ gh, repo, branch }, TITLE_WORKFLOW)
+  if (text === null) return 'missing'
+  return jobNames(text).includes(TITLE_CHECK) ? 'required' : 'no-job'
 }
 
 const isStale = (pending) => pending.branchExists && !pending.url

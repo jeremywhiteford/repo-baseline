@@ -39,7 +39,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 - The workflow token is read-only and cannot approve PRs.
 - Secret scanning and push protection are on for a public repo. A private repo needs GitHub Advanced Security for these, so the command skips them.
 
-**Actions permissions.** The repo allows only actions that GitHub owns, and each action must be pinned to a full commit SHA. The command reads the workflows on the default branch first. If a workflow uses an action that breaks these rules, the command does not change the actions permissions. It names each action that you must pin or replace.
+**Actions permissions.** The repo allows only actions that GitHub owns, and each action must be pinned to a full commit SHA. The command reads the workflows on the default branch first, and each local action that they call. If a workflow uses an action that breaks these rules, the command does not change the actions permissions. It names each action that you must pin or replace.
 
 ## Options
 
