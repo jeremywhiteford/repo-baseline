@@ -20,9 +20,12 @@ export function parseArgs(argv) {
     const arg = argv[index]
     if (arg === '--dry-run') options.dryRun = true
     else if (arg === '--check') {
-      if (!argv[index + 1]) throw usageError('--check needs a check name.')
-      options.checks.push(argv[(index += 1)])
+      const name = argv[index + 1]
+      if (!name || name.startsWith('--')) throw usageError('--check needs a check name.')
+      options.checks.push(name)
+      index += 1
     } else if (arg.startsWith('--')) throw usageError(`Unknown option: ${arg}`)
+    else if (options.repo) throw usageError('Give only one repo.')
     else options.repo = arg
   }
   if (!REPO_NAME.test(options.repo ?? '')) throw usageError('Give the repo as owner/repo.')

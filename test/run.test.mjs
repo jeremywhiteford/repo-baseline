@@ -153,3 +153,11 @@ test('tells the user to run the command again when a setting fails part way', ()
     path.endsWith('automated-security-fixes') ? { ok: false, status: 500, data: null } : gh(method, path, body)
   assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /Run the command again to finish/)
 })
+
+test('rejects a second repo argument', () => {
+  assert.throws(() => parseArgs([REPO, 'octo/other']), /one repo/)
+})
+
+test('rejects an option in the place of a check name', () => {
+  assert.throws(() => parseArgs([REPO, '--check', '--dry-run']), /--check needs a check name/)
+})
