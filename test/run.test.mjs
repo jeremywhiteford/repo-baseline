@@ -118,3 +118,24 @@ test('stops and names the request when GitHub rejects a change', () => {
     path.endsWith('automated-security-fixes') ? { ok: false, status: 403, data: null } : gh(method, path, body)
   assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /automated-security-fixes.*403/)
 })
+
+const withBaselineBranch = (openPulls) => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/git/ref/heads/repo-baseline`]: { object: { sha: 'old-commit' } },
+  [`GET ${BASE}/pulls?head=octo:repo-baseline&state=open`]: openPulls,
+})
+
+test('keeps the open baseline PR and still applies the settings on a second run', () => {
+  const routes = withBaselineBranch([{ html_url: 'https://github.com/octo/app/pull/1' }])
+  const { writes, lines } = runWith(routes)
+  assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/git/`)), false)
+  assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
+  assert.ok(lines.some((line) => line.includes('already open') && line.includes('pull/1')))
+})
+
+test('warns about a stale baseline branch with no open PR and still applies the settings', () => {
+  const { writes, lines } = runWith(withBaselineBranch([]))
+  assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/git/`)), false)
+  assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
+  assert.ok(lines.some((line) => line.includes('Delete the branch repo-baseline and run again')))
+})

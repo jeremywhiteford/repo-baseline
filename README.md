@@ -51,7 +51,7 @@ Add a required check only after its workflow is on the default branch. A require
 
 ## Run it again
 
-The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. Run it after you add a workflow, to add the new required check.
+The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
 
 ## Why pin actions to a SHA
 

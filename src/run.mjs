@@ -79,6 +79,20 @@ const openPullRequest = (gh, repo, { branch, headSha }, files) => {
   return write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url
 }
 
+const existingPullRequest = (gh, repo) => {
+  if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return { branchExists: false }
+  const owner = repo.split('/')[0]
+  const [pull] = read(gh, `repos/${repo}/pulls?head=${owner}:${BRANCH}&state=open`) ?? []
+  return { branchExists: true, url: pull?.html_url }
+}
+
+const addFiles = (gh, repo, state, files, log) => {
+  const existing = existingPullRequest(gh, repo)
+  if (existing.url) return log(`The baseline PR is already open: ${existing.url}`)
+  if (existing.branchExists) return log(`The branch ${BRANCH} exists with no open PR, so the command added no files. Delete the branch ${BRANCH} and run again.`)
+  log(`Opened ${openPullRequest(gh, repo, state, files)}`)
+}
+
 const describe = ({ method, path }) => `${method} ${path}`
 
 const reportPlan = (log, files, requests, violations) => {
@@ -95,7 +109,7 @@ export function run(argv, { gh, log }) {
   const requests = [...settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length }), rulesetRequest(gh, repo, checks)]
   reportPlan(log, files, requests, violations)
   if (dryRun) return
-  if (files.length) log(`Opened ${openPullRequest(gh, repo, state, files)}`)
+  if (files.length) addFiles(gh, repo, state, files, log)
   for (const request of requests) write(gh, request)
   log(`Applied the baseline to ${repo}.`)
 }
