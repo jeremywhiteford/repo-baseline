@@ -72,8 +72,13 @@ const YAML_FILE = /\.ya?ml$/
 
 const isLocalAction = (reference) => reference.startsWith('./') && !YAML_FILE.test(reference)
 
-const readText = ({ gh, repo, branch }, path) => {
+const readFile = ({ gh, repo, branch }, path) => {
   const file = read(gh, `repos/${repo}/contents/${path}?ref=${branch}`)
+  return file && { ...file, path }
+}
+
+const readText = (context, path) => {
+  const file = readFile(context, path)
   return file ? decode(file.content) : null
 }
 
@@ -82,18 +87,21 @@ const scanText = (context, text) => {
   return [...actionViolations(references), ...references.filter(isLocalAction).flatMap((reference) => scanLocalAction(context, reference))]
 }
 
+const scanFile = (context, file) =>
+  file.encoding === 'none' ? [`${file.path} (over 1 MB, not scanned)`] : scanText(context, decode(file.content))
+
 const scanLocalAction = (context, reference) => {
   const folder = reference.slice(2).replace(/\/$/, '')
   if (context.visited.has(folder)) return []
   context.visited.add(folder)
-  const text = readText(context, `${folder}/action.yml`) ?? readText(context, `${folder}/action.yaml`)
-  return text === null ? [`${reference} (no action.yml)`] : scanText(context, text)
+  const file = readFile(context, `${folder}/action.yml`) ?? readFile(context, `${folder}/action.yaml`)
+  return file ? scanFile(context, file) : [`${reference} (no action.yml)`]
 }
 
 const workflowViolations = (gh, repo, branch) => {
   const context = { gh, repo, branch, visited: new Set() }
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
-  return entries.filter((entry) => YAML_FILE.test(entry.name)).flatMap((entry) => scanText(context, readText(context, entry.path)))
+  return entries.filter((entry) => YAML_FILE.test(entry.name)).flatMap((entry) => scanFile(context, readFile(context, entry.path)))
 }
 
 const filesToAdd = (gh, repo, branch) => {
@@ -159,7 +167,7 @@ const describe = ({ method, path }) => `${method} ${path}`
 const reportPlan = (log, { files, pending, requests, violations, note }) => {
   log(filesLine(files, pending))
   for (const request of requests) log(describe(request))
-  if (violations.length) log(`Action permissions not changed. Pin these to a SHA or replace them: ${violations.join(', ')}`)
+  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
   if (note) log(note)
 }
 

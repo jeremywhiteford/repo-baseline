@@ -267,3 +267,13 @@ test('reads each local action one time when local actions call each other', () =
   assert.equal(calls.filter((call) => call.path === `${BASE}/contents/a/action.yml?ref=main`).length, 1)
   assert.equal(locksActions(writes), true)
 })
+
+test('keeps action permissions and names a workflow too large to scan', () => {
+  const routes = {
+    ...withWorkflow(''),
+    [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: '', encoding: 'none' },
+  }
+  const { writes, lines } = runWith(routes)
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.includes('.github/workflows/ci.yml (over 1 MB, not scanned)')))
+})
