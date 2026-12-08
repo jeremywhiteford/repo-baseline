@@ -1,2 +1,68 @@
 # repo-baseline
-Give every GitHub repo the same rulesets, merge settings, and CI checks.
+
+One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
+
+```sh
+npx github:jeremywhiteford/repo-baseline owner/repo --check Tests
+```
+
+The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo.
+
+## What it changes
+
+**Files, in one pull request.** The command adds each file below that the repo does not have. It never changes a file that is already there.
+
+| File | Purpose |
+|---|---|
+| `.github/workflows/conventional-commits.yml` | Checks that each PR title follows [Conventional Commits](https://www.conventionalcommits.org/) |
+| `.github/scripts/check-conventional-title.mjs` | The title check, with no dependencies |
+| `.github/dependabot.yml` | Opens a weekly PR to update the pinned actions |
+| `CONTRIBUTING.md` | Tells contributors about the title format and the merge rules |
+
+**A ruleset named `baseline` on the default branch.** The ruleset has no bypass, so it applies to admins too.
+
+- Changes need a PR, and the PR needs no approvals.
+- All review conversations must be resolved before the merge.
+- Squash merge is the only merge method, and history stays linear.
+- Force pushes and branch deletion are blocked.
+- The Conventional Commits check must pass. Each `--check` adds one more required check.
+- The PR branch must be up to date with the default branch.
+
+**Repo settings.**
+
+- Squash merge only, with the PR title and body as the commit message.
+- GitHub deletes the PR branch after the merge.
+- Auto-merge is available.
+- Wiki and Projects are off.
+- Dependabot alerts and Dependabot security updates are on.
+- The workflow token is read-only and cannot approve PRs.
+- Secret scanning and push protection are on for a public repo. A private repo needs GitHub Advanced Security for these, so the command skips them.
+
+**Actions permissions.** The repo allows only actions that GitHub owns, and each action must be pinned to a full commit SHA. The command reads the workflows on the default branch first. If a workflow uses an action that breaks these rules, the command does not change the actions permissions. It names each action that you must pin or replace.
+
+## Options
+
+| Option | Effect |
+|---|---|
+| `--check <name>` | Adds a required status check. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
+| `--dry-run` | Shows the files and the API requests, and changes nothing. |
+
+Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.
+
+## Run it again
+
+The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. Run it after you add a workflow, to add the new required check.
+
+## Why pin actions to a SHA
+
+The owner of an action repo can move a tag such as `@v4` to different code. In March 2025, an attacker moved the tags of `tj-actions/changed-files`, and the changed action printed secrets into the build logs of many repos. Nobody can change the code that a commit SHA points to. Dependabot keeps the pinned SHAs up to date.
+
+## Run the tests
+
+```sh
+node --test test/
+```
+
+## Licence
+
+[MIT](LICENSE)

@@ -1,0 +1,101 @@
+import { actionReferences, actionViolations } from './actions.mjs'
+import { RULESET_NAME, rulesetBody, settingsRequests } from './settings.mjs'
+import { missingFiles, readTemplateFiles } from './template.mjs'
+
+export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--dry-run]'
+
+const BRANCH = 'repo-baseline'
+const PR_TITLE = 'ci: add the repo baseline'
+const PR_BODY = 'Adds the Conventional Commits check, the Dependabot config for GitHub Actions, and CONTRIBUTING.md from repo-baseline.'
+const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
+
+const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
+
+export function parseArgs(argv) {
+  const options = { repo: undefined, checks: [], dryRun: false }
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]
+    if (arg === '--dry-run') options.dryRun = true
+    else if (arg === '--check') {
+      if (!argv[index + 1]) throw usageError('--check needs a check name.')
+      options.checks.push(argv[(index += 1)])
+    } else if (arg.startsWith('--')) throw usageError(`Unknown option: ${arg}`)
+    else options.repo = arg
+  }
+  if (!REPO_NAME.test(options.repo ?? '')) throw usageError('Give the repo as owner/repo.')
+  return options
+}
+
+const read = (gh, path) => {
+  const result = gh('GET', path)
+  if (result.ok) return result.data
+  if (result.status === 404) return null
+  throw new Error(`GET ${path} failed with HTTP ${result.status}`)
+}
+
+const write = (gh, { method, path, body }) => {
+  const result = gh(method, path, body)
+  if (!result.ok) throw new Error(`${method} ${path} failed with HTTP ${result.status}`)
+  return result.data
+}
+
+const repoState = (gh, repo) => {
+  const info = read(gh, `repos/${repo}`)
+  if (!info) throw new Error(`Cannot find ${repo}. Check the name and your gh login.`)
+  const branch = info.default_branch
+  const head = branch && read(gh, `repos/${repo}/git/ref/heads/${branch}`)
+  if (!head) throw new Error(`${repo} has no commits. Create it with a README first, for example gh repo create --add-readme.`)
+  return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public' }
+}
+
+const decode = (content) => Buffer.from(content, 'base64').toString('utf8')
+
+const workflowViolations = (gh, repo, branch) => {
+  const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
+  return entries
+    .filter((entry) => /\.ya?ml$/.test(entry.name))
+    .flatMap((entry) => actionViolations(actionReferences(decode(read(gh, `repos/${repo}/contents/${entry.path}?ref=${branch}`).content))))
+}
+
+const filesToAdd = (gh, repo, branch) => {
+  const files = readTemplateFiles()
+  const existing = new Set(files.filter((file) => read(gh, `repos/${repo}/contents/${file.path}?ref=${branch}`)).map((file) => file.path))
+  return missingFiles(files, existing)
+}
+
+const rulesetRequest = (gh, repo, checks) => {
+  const existing = (read(gh, `repos/${repo}/rulesets`) ?? []).find((ruleset) => ruleset.name === RULESET_NAME)
+  const path = existing ? `repos/${repo}/rulesets/${existing.id}` : `repos/${repo}/rulesets`
+  return { method: existing ? 'PUT' : 'POST', path, body: rulesetBody(checks) }
+}
+
+const openPullRequest = (gh, repo, { branch, headSha }, files) => {
+  const baseTree = read(gh, `repos/${repo}/git/commits/${headSha}`).tree.sha
+  const tree = files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content }))
+  const treeSha = write(gh, { method: 'POST', path: `repos/${repo}/git/trees`, body: { base_tree: baseTree, tree } }).sha
+  const commit = write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree: treeSha, parents: [headSha] } })
+  write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha: commit.sha } })
+  const pull = { title: PR_TITLE, head: BRANCH, base: branch, body: PR_BODY }
+  return write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url
+}
+
+const describe = ({ method, path }) => `${method} ${path}`
+
+const reportPlan = (log, files, requests, violations) => {
+  log(files.length ? `Add in a PR: ${files.map((file) => file.path).join(', ')}` : 'The repo has every template file.')
+  for (const request of requests) log(describe(request))
+  if (violations.length) log(`Action permissions not changed. Pin these to a SHA or replace them: ${violations.join(', ')}`)
+}
+
+export function run(argv, { gh, log }) {
+  const { repo, checks, dryRun } = parseArgs(argv)
+  const state = repoState(gh, repo)
+  const files = filesToAdd(gh, repo, state.branch)
+  const violations = workflowViolations(gh, repo, state.branch)
+  const requests = [...settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length }), rulesetRequest(gh, repo, checks)]
+  reportPlan(log, files, requests, violations)
+  if (dryRun) return
+  if (files.length) log(`Opened ${openPullRequest(gh, repo, state, files)}`)
+  for (const request of requests) write(gh, request)
+  log(`Applied the baseline to ${repo}.`)
+}

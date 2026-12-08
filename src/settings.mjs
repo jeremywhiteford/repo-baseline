@@ -1,0 +1,81 @@
+export const RULESET_NAME = 'baseline'
+export const TITLE_CHECK = 'Conventional Commits'
+
+const GITHUB_ACTIONS_APP_ID = 15368
+
+const REPO_SETTINGS = {
+  allow_squash_merge: true,
+  allow_merge_commit: false,
+  allow_rebase_merge: false,
+  squash_merge_commit_title: 'PR_TITLE',
+  squash_merge_commit_message: 'PR_BODY',
+  delete_branch_on_merge: true,
+  allow_auto_merge: true,
+  has_wiki: false,
+  has_projects: false,
+}
+
+const SECRET_SCANNING = {
+  security_and_analysis: {
+    secret_scanning: { status: 'enabled' },
+    secret_scanning_push_protection: { status: 'enabled' },
+  },
+}
+
+const pullRequestRule = () => ({
+  type: 'pull_request',
+  parameters: {
+    required_approving_review_count: 0,
+    dismiss_stale_reviews_on_push: false,
+    require_code_owner_review: false,
+    require_last_push_approval: false,
+    required_review_thread_resolution: true,
+    allowed_merge_methods: ['squash'],
+  },
+})
+
+const statusChecksRule = (checks) => ({
+  type: 'required_status_checks',
+  parameters: {
+    strict_required_status_checks_policy: true,
+    do_not_enforce_on_create: false,
+    required_status_checks: [...new Set([TITLE_CHECK, ...checks])].map((context) => ({
+      context,
+      integration_id: GITHUB_ACTIONS_APP_ID,
+    })),
+  },
+})
+
+export function rulesetBody(checks) {
+  return {
+    name: RULESET_NAME,
+    target: 'branch',
+    enforcement: 'active',
+    bypass_actors: [],
+    conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+    rules: [
+      { type: 'deletion' },
+      { type: 'non_fast_forward' },
+      { type: 'required_linear_history' },
+      pullRequestRule(),
+      statusChecksRule(checks),
+    ],
+  }
+}
+
+const actionLockRequests = (base) => [
+  { method: 'PUT', path: `${base}/actions/permissions`, body: { enabled: true, allowed_actions: 'selected', sha_pinning_required: true } },
+  { method: 'PUT', path: `${base}/actions/permissions/selected-actions`, body: { github_owned_allowed: true, verified_allowed: false, patterns_allowed: [] } },
+]
+
+export function settingsRequests(repo, { isPublic, lockActions }) {
+  const base = `repos/${repo}`
+  return [
+    { method: 'PATCH', path: base, body: REPO_SETTINGS },
+    { method: 'PUT', path: `${base}/vulnerability-alerts` },
+    { method: 'PUT', path: `${base}/automated-security-fixes` },
+    { method: 'PUT', path: `${base}/actions/permissions/workflow`, body: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false } },
+    ...(lockActions ? actionLockRequests(base) : []),
+    ...(isPublic ? [{ method: 'PATCH', path: base, body: SECRET_SCANNING }] : []),
+  ]
+}

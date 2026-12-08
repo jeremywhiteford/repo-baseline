@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { TEMPLATE_PATHS } from '../src/template.mjs'
+import { parseArgs, run } from '../src/run.mjs'
+
+const REPO = 'octo/app'
+const BASE = `repos/${REPO}`
+const SHA = 'a'.repeat(40)
+
+const encode = (text) => Buffer.from(text).toString('base64')
+
+const baseRoutes = () => ({
+  [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public' },
+  [`GET ${BASE}/git/ref/heads/main`]: { object: { sha: 'head-sha' } },
+  [`GET ${BASE}/git/commits/head-sha`]: { tree: { sha: 'tree-sha' } },
+  [`GET ${BASE}/rulesets`]: [],
+  [`POST ${BASE}/git/trees`]: { sha: 'new-tree' },
+  [`POST ${BASE}/git/commits`]: { sha: 'new-commit' },
+  [`POST ${BASE}/pulls`]: { html_url: 'https://github.com/octo/app/pull/1' },
+})
+
+const fakeGh = (routes) => {
+  const calls = []
+  const gh = (method, path, body) => {
+    calls.push({ method, path, body })
+    const key = `${method} ${path}`
+    if (key in routes) return { ok: routes[key] !== null, status: routes[key] === null ? 404 : 200, data: routes[key] }
+    if (method === 'GET') return { ok: false, status: 404, data: null }
+    return { ok: true, status: 200, data: {} }
+  }
+  return { gh, calls }
+}
+
+const runWith = (routes, argv = [REPO]) => {
+  const { gh, calls } = fakeGh(routes)
+  const lines = []
+  run(argv, { gh, log: (line) => lines.push(line) })
+  return { calls, lines, writes: calls.filter((call) => call.method !== 'GET') }
+}
+
+test('parses the repo, repeated checks and the dry-run flag', () => {
+  assert.deepEqual(parseArgs([REPO, '--check', 'Tests', '--check', 'Lint', '--dry-run']), {
+    repo: REPO,
+    checks: ['Tests', 'Lint'],
+    dryRun: true,
+  })
+})
+
+test('rejects a missing repo, a bad repo name and a check with no name', () => {
+  for (const argv of [[], ['app'], [REPO, '--check'], [REPO, '--unknown']]) {
+    assert.throws(() => parseArgs(argv), /Usage/, argv.join(' '))
+  }
+})
+
+test('stops with a clear error when the repo has no commits', () => {
+  const routes = { ...baseRoutes(), [`GET ${BASE}/git/ref/heads/main`]: null }
+  assert.throws(() => runWith(routes), /has no commits/)
+})
+
+test('a dry run reads the repo but changes nothing', () => {
+  const { writes, lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  assert.deepEqual(writes, [])
+  assert.ok(lines.some((line) => line.includes('PUT repos/octo/app/vulnerability-alerts')))
+})
+
+test('opens one PR that adds every missing template file', () => {
+  const { writes, lines } = runWith(baseRoutes())
+  const tree = writes.find((call) => call.path === `${BASE}/git/trees`)
+  assert.deepEqual(tree.body.tree.map((entry) => entry.path), TEMPLATE_PATHS)
+  assert.equal(tree.body.base_tree, 'tree-sha')
+  assert.ok(writes.some((call) => call.path === `${BASE}/git/refs` && call.body.ref === 'refs/heads/repo-baseline'))
+  assert.ok(lines.some((line) => line.includes('https://github.com/octo/app/pull/1')))
+})
+
+test('opens no PR when the repo already has every template file', () => {
+  const routes = baseRoutes()
+  for (const path of TEMPLATE_PATHS) routes[`GET ${BASE}/contents/${path}?ref=main`] = {}
+  const { writes } = runWith(routes)
+  assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
+})
+
+test('creates the baseline ruleset when the repo has none', () => {
+  const { writes } = runWith(baseRoutes())
+  assert.ok(writes.some((call) => call.method === 'POST' && call.path === `${BASE}/rulesets`))
+})
+
+test('updates the existing baseline ruleset in place', () => {
+  const routes = { ...baseRoutes(), [`GET ${BASE}/rulesets`]: [{ id: 7, name: 'baseline' }] }
+  const { writes } = runWith(routes)
+  assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/7`))
+})
+
+test('keeps action permissions and names the actions that block the lock', () => {
+  const routes = {
+    ...baseRoutes(),
+    [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }],
+    [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: encode('- uses: actions/checkout@v4\n') },
+  }
+  const { writes, lines } = runWith(routes)
+  assert.equal(writes.some((call) => call.path === `${BASE}/actions/permissions`), false)
+  assert.ok(lines.some((line) => line.includes('actions/checkout@v4')))
+})
+
+test('locks action permissions when every workflow action is pinned and GitHub-owned', () => {
+  const routes = {
+    ...baseRoutes(),
+    [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }],
+    [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: encode(`- uses: actions/checkout@${SHA}\n`) },
+  }
+  const { writes } = runWith(routes)
+  assert.ok(writes.some((call) => call.path === `${BASE}/actions/permissions`))
+})
+
+test('stops and names the request when GitHub rejects a change', () => {
+  const { gh } = fakeGh(baseRoutes())
+  const failing = (method, path, body) =>
+    path.endsWith('automated-security-fixes') ? { ok: false, status: 403, data: null } : gh(method, path, body)
+  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /automated-security-fixes.*403/)
+})
