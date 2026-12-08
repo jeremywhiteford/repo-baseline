@@ -22,10 +22,10 @@ const SECRET_SCANNING = {
   },
 }
 
-const pullRequestRule = () => ({
+const pullRequestRule = (approvals) => ({
   type: 'pull_request',
   parameters: {
-    required_approving_review_count: 0,
+    required_approving_review_count: approvals,
     dismiss_stale_reviews_on_push: false,
     require_code_owner_review: false,
     require_last_push_approval: false,
@@ -46,7 +46,7 @@ const statusChecksRule = (checks) => ({
   },
 })
 
-export function rulesetBody(checks) {
+export function rulesetBody({ checks, approvals }) {
   return {
     name: RULESET_NAME,
     target: 'branch',
@@ -57,7 +57,7 @@ export function rulesetBody(checks) {
       { type: 'deletion' },
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
-      pullRequestRule(),
+      pullRequestRule(approvals),
       statusChecksRule(checks),
     ],
   }

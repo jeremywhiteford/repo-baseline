@@ -21,7 +21,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 
 **A ruleset named `baseline` on the default branch.** The ruleset has no bypass, so it applies to admins too.
 
-- Changes need a PR, and the PR needs no approvals.
+- Changes need a PR. By default the PR needs no approvals.
 - All review conversations must be resolved before the merge.
 - Squash merge is the only merge method, and history stays linear.
 - Force pushes and branch deletion are blocked.
@@ -45,6 +45,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 | Option | Effect |
 |---|---|
 | `--check <name>` | Adds a required status check. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
+| `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
 | `--dry-run` | Shows the files and the API requests, and changes nothing. |
 
 Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.

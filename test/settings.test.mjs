@@ -8,30 +8,35 @@ const requestFor = (requests, method, path) => requests.find((r) => r.method ===
 const ruleOf = (body, type) => body.rules.find((rule) => rule.type === type)
 
 test('the ruleset protects the default branch with no bypass', () => {
-  const body = rulesetBody([])
+  const body = rulesetBody({ checks: [], approvals: 0 })
   assert.equal(body.name, RULESET_NAME)
   assert.deepEqual(body.conditions.ref_name.include, ['~DEFAULT_BRANCH'])
   assert.deepEqual(body.bypass_actors, [])
 })
 
 test('the ruleset blocks deletion and force pushes and keeps history linear', () => {
-  const types = rulesetBody([]).rules.map((rule) => rule.type)
+  const types = rulesetBody({ checks: [], approvals: 0 }).rules.map((rule) => rule.type)
   for (const type of ['deletion', 'non_fast_forward', 'required_linear_history']) {
     assert.ok(types.includes(type), type)
   }
 })
 
 test('the ruleset requires a squash-merged PR with resolved conversations and no approvals', () => {
-  const { parameters } = ruleOf(rulesetBody([]), 'pull_request')
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0 }), 'pull_request')
   assert.equal(parameters.required_approving_review_count, 0)
   assert.equal(parameters.required_review_thread_resolution, true)
   assert.deepEqual(parameters.allowed_merge_methods, ['squash'])
 })
 
 test('the ruleset always requires the title check and adds each extra check once', () => {
-  const { parameters } = ruleOf(rulesetBody(['Tests', TITLE_CHECK, 'Tests']), 'required_status_checks')
+  const { parameters } = ruleOf(rulesetBody({ checks: ['Tests', TITLE_CHECK, 'Tests'], approvals: 0 }), 'required_status_checks')
   assert.deepEqual(parameters.required_status_checks.map((check) => check.context), [TITLE_CHECK, 'Tests'])
   assert.equal(parameters.strict_required_status_checks_policy, true)
+})
+
+test('the ruleset requires the given number of approvals', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 2 }), 'pull_request')
+  assert.equal(parameters.required_approving_review_count, 2)
 })
 
 test('the repo allows squash merge only and deletes branches after merge', () => {

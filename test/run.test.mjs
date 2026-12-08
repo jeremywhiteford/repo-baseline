@@ -44,7 +44,19 @@ test('parses the repo, repeated checks and the dry-run flag', () => {
     repo: REPO,
     checks: ['Tests', 'Lint'],
     dryRun: true,
+    approvals: 0,
   })
+})
+
+test('parses the number of approvals', () => {
+  assert.equal(parseArgs([REPO, '--approvals', '2']).approvals, 2)
+})
+
+test('rejects an approval count that is not a whole number from 0 to 10', () => {
+  for (const value of ['11', '-1', '1.5', 'two', undefined]) {
+    const argv = value === undefined ? [REPO, '--approvals'] : [REPO, '--approvals', value]
+    assert.throws(() => parseArgs(argv), /--approvals needs a whole number from 0 to 10/, String(value))
+  }
 })
 
 test('rejects a missing repo, a bad repo name and a check with no name', () => {

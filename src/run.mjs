@@ -2,20 +2,26 @@ import { actionReferences, actionViolations } from './actions.mjs'
 import { RULESET_NAME, rulesetBody, settingsRequests } from './settings.mjs'
 import { missingFiles, readTemplateFiles } from './template.mjs'
 
-export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--dry-run]'
+export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--dry-run]'
 
 const BRANCH = 'repo-baseline'
 const PR_TITLE = 'ci: add the repo baseline'
 const PR_BODY = 'Adds the Conventional Commits check, the Dependabot config for GitHub Actions, and CONTRIBUTING.md from repo-baseline.'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
+const APPROVALS = /^(\d|10)$/
 
 const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
 
 const requestError = (method, path, { status, message }) =>
   new Error(`${method} ${path} failed with HTTP ${status}${message ? `: ${message}` : ''}`)
 
+const parseApprovals = (value) => {
+  if (!APPROVALS.test(value ?? '')) throw usageError('--approvals needs a whole number from 0 to 10.')
+  return Number(value)
+}
+
 export function parseArgs(argv) {
-  const options = { repo: undefined, checks: [], dryRun: false }
+  const options = { repo: undefined, checks: [], dryRun: false, approvals: 0 }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--dry-run') options.dryRun = true
@@ -23,6 +29,9 @@ export function parseArgs(argv) {
       const name = argv[index + 1]
       if (!name || name.startsWith('--')) throw usageError('--check needs a check name.')
       options.checks.push(name)
+      index += 1
+    } else if (arg === '--approvals') {
+      options.approvals = parseApprovals(argv[index + 1])
       index += 1
     } else if (arg.startsWith('--')) throw usageError(`Unknown option: ${arg}`)
     else if (options.repo) throw usageError('Give only one repo.')
@@ -69,10 +78,10 @@ const filesToAdd = (gh, repo, branch) => {
   return missingFiles(files, existing)
 }
 
-const rulesetRequest = (gh, repo, checks) => {
+const rulesetRequest = (gh, repo, rules) => {
   const existing = (read(gh, `repos/${repo}/rulesets`) ?? []).find((ruleset) => ruleset.name === RULESET_NAME)
   const path = existing ? `repos/${repo}/rulesets/${existing.id}` : `repos/${repo}/rulesets`
-  return { method: existing ? 'PUT' : 'POST', path, body: rulesetBody(checks) }
+  return { method: existing ? 'PUT' : 'POST', path, body: rulesetBody(rules) }
 }
 
 const openPullRequest = (gh, repo, { branch, headSha }, files) => {
@@ -116,11 +125,11 @@ const reportPlan = (log, files, requests, violations) => {
 }
 
 export function run(argv, { gh, log }) {
-  const { repo, checks, dryRun } = parseArgs(argv)
+  const { repo, checks, approvals, dryRun } = parseArgs(argv)
   const state = repoState(gh, repo)
   const files = filesToAdd(gh, repo, state.branch)
   const violations = workflowViolations(gh, repo, state.branch)
-  const requests = [...settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length }), rulesetRequest(gh, repo, checks)]
+  const requests = [...settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length }), rulesetRequest(gh, repo, { checks, approvals })]
   reportPlan(log, files, requests, violations)
   if (dryRun) return
   if (files.length) addFiles(gh, repo, state, files, log)
