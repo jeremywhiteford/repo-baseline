@@ -60,7 +60,7 @@ The owner of an action repo can move a tag such as `@v4` to different code. In M
 ## Run the tests
 
 ```sh
-node --test test/
+node --test 'test/*.test.mjs'
 ```
 
 ## Licence

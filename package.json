@@ -7,5 +7,5 @@
   "bin": { "repo-baseline": "bin/repo-baseline.mjs" },
   "files": ["bin", "src", ".github/workflows/conventional-commits.yml", ".github/scripts", ".github/dependabot.yml", "CONTRIBUTING.md"],
   "engines": { "node": ">=22" },
-  "scripts": { "test": "node --test test/" }
+  "scripts": { "test": "node --test 'test/*.test.mjs'" }
 }

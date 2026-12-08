@@ -20,4 +20,4 @@ jobs:
         with:
           node-version: '22'
       - name: Run the tests
-        run: node --test test/
+        run: node --test 'test/*.test.mjs'
