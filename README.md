@@ -47,7 +47,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 |---|---|
 | `--check <name>` | Adds a required status check. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
-| `--dry-run` | Shows the files and the API requests, and changes nothing. |
+| `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Changes nothing. |
 
 Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.
 

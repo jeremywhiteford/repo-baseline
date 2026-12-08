@@ -277,3 +277,29 @@ test('keeps action permissions and names a workflow too large to scan', () => {
   assert.equal(locksActions(writes), false)
   assert.ok(lines.some((line) => line.includes('.github/workflows/ci.yml (over 1 MB, not scanned)')))
 })
+
+const dryRunLines = (info) => {
+  const routes = { ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', ...info } }
+  return runWith(routes, [REPO, '--dry-run']).lines
+}
+
+const settingsLine = (lines) => lines.find((line) => line.startsWith(`PATCH ${BASE}:`))
+
+test('a dry run shows each repo setting that changes, with its old and new value', () => {
+  const line = settingsLine(dryRunLines({ allow_merge_commit: true, has_wiki: false }))
+  assert.ok(line.includes('allow_merge_commit: true -> false'))
+  assert.equal(line.includes('has_wiki'), false)
+})
+
+test('a dry run says when no repo setting changes', () => {
+  const current = {
+    allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, squash_merge_commit_title: 'PR_TITLE',
+    squash_merge_commit_message: 'PR_BODY', delete_branch_on_merge: true, allow_auto_merge: true, has_wiki: false, has_projects: false,
+  }
+  assert.equal(settingsLine(dryRunLines(current)), `PATCH ${BASE}: no change`)
+})
+
+test('a dry run shows the body of the other requests', () => {
+  const lines = dryRunLines({})
+  assert.ok(lines.includes(`PUT ${BASE}/actions/permissions/workflow {"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}`))
+})

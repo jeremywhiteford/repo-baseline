@@ -63,7 +63,7 @@ const repoState = (gh, repo) => {
   const branch = info.default_branch
   const head = branch && read(gh, `repos/${repo}/git/ref/heads/${branch}`)
   if (!head) throw new Error(`${repo} has no commits. Create it with a README first, for example gh repo create --add-readme.`)
-  return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public' }
+  return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public', current: info }
 }
 
 const decode = (content) => Buffer.from(content, 'base64').toString('utf8')
@@ -162,11 +162,28 @@ const applyRequest = (gh, request) => {
   }
 }
 
-const describe = ({ method, path }) => `${method} ${path}`
+const isFlat = (body) => Object.values(body).every((value) => typeof value !== 'object')
 
-const reportPlan = (log, { files, pending, requests, violations, note }) => {
+const changedFields = (body, current) =>
+  Object.entries(body)
+    .filter(([field, value]) => current[field] !== value)
+    .map(([field, value]) => `${field}: ${current[field]} -> ${value}`)
+
+const describeSettings = ({ method, path, body }, current) => {
+  const changes = changedFields(body, current)
+  return `${method} ${path}: ${changes.length ? changes.join(', ') : 'no change'}`
+}
+
+const describe = (request, { repo, current }) => {
+  const { method, path, body } = request
+  if (!body) return `${method} ${path}`
+  if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return describeSettings(request, current)
+  return `${method} ${path} ${JSON.stringify(body)}`
+}
+
+const reportPlan = (log, { repo, state, files, pending, requests, violations, note }) => {
   log(filesLine(files, pending))
-  for (const request of requests) log(describe(request))
+  for (const request of requests) log(describe(request, { repo, current: state.current }))
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
   if (note) log(note)
 }
@@ -180,7 +197,7 @@ const plan = (gh, { repo, checks, approvals }) => {
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
   const requests = [...settings, rulesetRequest(gh, repo, { checks: required, approvals })]
-  return { state, files, pending, requests, violations, note: titleCheckNote(titleCheck, pending) }
+  return { repo, state, files, pending, requests, violations, note: titleCheckNote(titleCheck, pending) }
 }
 
 export function run(argv, { gh, log }) {
