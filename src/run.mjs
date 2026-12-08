@@ -11,6 +11,9 @@ const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 
 const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
 
+const requestError = (method, path, { status, message }) =>
+  new Error(`${method} ${path} failed with HTTP ${status}${message ? `: ${message}` : ''}`)
+
 export function parseArgs(argv) {
   const options = { repo: undefined, checks: [], dryRun: false }
   for (let index = 0; index < argv.length; index += 1) {
@@ -30,12 +33,12 @@ const read = (gh, path) => {
   const result = gh('GET', path)
   if (result.ok) return result.data
   if (result.status === 404) return null
-  throw new Error(`GET ${path} failed with HTTP ${result.status}`)
+  throw requestError('GET', path, result)
 }
 
 const write = (gh, { method, path, body }) => {
   const result = gh(method, path, body)
-  if (!result.ok) throw new Error(`${method} ${path} failed with HTTP ${result.status}`)
+  if (!result.ok) throw requestError(method, path, result)
   return result.data
 }
 

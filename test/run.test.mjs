@@ -139,3 +139,10 @@ test('warns about a stale baseline branch with no open PR and still applies the 
   assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
   assert.ok(lines.some((line) => line.includes('Delete the branch repo-baseline and run again')))
 })
+
+test('shows the GitHub message when a request fails', () => {
+  const { gh } = fakeGh(baseRoutes())
+  const failing = (method, path, body) =>
+    path.endsWith('vulnerability-alerts') ? { ok: false, status: 403, data: null, message: 'Resource not accessible' } : gh(method, path, body)
+  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /403: Resource not accessible/)
+})
