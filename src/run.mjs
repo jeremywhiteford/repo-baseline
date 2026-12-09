@@ -16,6 +16,7 @@ const EMPTY_REPO = 409
 const FORBIDDEN = 403
 const NOT_FOUND = 404
 const NO_RULESETS = 'The default branch gets no ruleset, because rulesets on a private repo need a paid GitHub plan: GitHub Pro, Team, or Enterprise. The command also leaves out Dependabot auto-merge, because no required check gates the merge. Upgrade the plan of the owner, or make the repo public, then run again.'
+const FORMATTER_NOTE = 'The files use the Prettier defaults. If a format check fails, run the formatter of the repo on this branch and push the result.'
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
 
 const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
@@ -160,7 +161,7 @@ const openPullRequest = (gh, repo, { branch, headSha }, files) => {
   const treeSha = writeTree(gh, repo, { base_tree: baseTree, tree }).sha
   const commit = write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree: treeSha, parents: [headSha] } })
   write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha: commit.sha } })
-  const body = `Adds these files from repo-baseline: ${files.map((file) => file.path).join(', ')}.`
+  const body = `Adds these files from repo-baseline: ${files.map((file) => file.path).join(', ')}.\n\n${FORMATTER_NOTE}`
   const pull = { title: PR_TITLE, head: BRANCH, base: branch, body }
   return write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url
 }

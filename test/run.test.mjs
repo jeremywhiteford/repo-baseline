@@ -383,6 +383,12 @@ const dryRunLines = (info) => {
   return runWith(routes, [REPO, '--dry-run']).lines
 }
 
+test('tells the user to run the formatter of the repo when a format check fails on the baseline PR', () => {
+  const pull = runWithoutRulesets().writes.find((call) => call.path === `${BASE}/pulls`)
+  assert.match(pull.body.body, /format check fails/)
+  assert.match(pull.body.body, /formatter/)
+})
+
 const settingsLine = (lines) => lines.find((line) => line.startsWith(`PATCH ${BASE}:`))
 
 test('a dry run shows each repo setting that changes, with its old and new value', () => {
