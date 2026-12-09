@@ -1,0 +1,305 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { TEMPLATE_PATHS } from '../src/template.mjs'
+import { parseArgs, run } from '../src/run.mjs'
+
+const REPO = 'octo/app'
+const BASE = `repos/${REPO}`
+const SHA = 'a'.repeat(40)
+
+const encode = (text) => Buffer.from(text).toString('base64')
+
+const baseRoutes = () => ({
+  [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public' },
+  [`GET ${BASE}/git/ref/heads/main`]: { object: { sha: 'head-sha' } },
+  [`GET ${BASE}/git/commits/head-sha`]: { tree: { sha: 'tree-sha' } },
+  [`GET ${BASE}/rulesets`]: [],
+  [`POST ${BASE}/git/trees`]: { sha: 'new-tree' },
+  [`POST ${BASE}/git/commits`]: { sha: 'new-commit' },
+  [`POST ${BASE}/pulls`]: { html_url: 'https://github.com/octo/app/pull/1' },
+})
+
+const fakeGh = (routes) => {
+  const calls = []
+  const gh = (method, path, body) => {
+    calls.push({ method, path, body })
+    const key = `${method} ${path}`
+    if (key in routes) return { ok: routes[key] !== null, status: routes[key] === null ? 404 : 200, data: routes[key] }
+    if (method === 'GET') return { ok: false, status: 404, data: null }
+    return { ok: true, status: 200, data: {} }
+  }
+  return { gh, calls }
+}
+
+const runWith = (routes, argv = [REPO]) => {
+  const { gh, calls } = fakeGh(routes)
+  const lines = []
+  run(argv, { gh, log: (line) => lines.push(line) })
+  return { calls, lines, writes: calls.filter((call) => call.method !== 'GET') }
+}
+
+test('parses the repo, repeated checks and the dry-run flag', () => {
+  assert.deepEqual(parseArgs([REPO, '--check', 'Tests', '--check', 'Lint', '--dry-run']), {
+    repo: REPO,
+    checks: ['Tests', 'Lint'],
+    dryRun: true,
+    approvals: 0,
+  })
+})
+
+test('parses the number of approvals', () => {
+  assert.equal(parseArgs([REPO, '--approvals', '2']).approvals, 2)
+})
+
+test('rejects an approval count that is not a whole number from 0 to 10', () => {
+  for (const value of ['11', '-1', '1.5', 'two', undefined]) {
+    const argv = value === undefined ? [REPO, '--approvals'] : [REPO, '--approvals', value]
+    assert.throws(() => parseArgs(argv), /--approvals needs a whole number from 0 to 10/, String(value))
+  }
+})
+
+test('rejects a missing repo, a bad repo name and a check with no name', () => {
+  for (const argv of [[], ['app'], [REPO, '--check'], [REPO, '--unknown']]) {
+    assert.throws(() => parseArgs(argv), /Usage/, argv.join(' '))
+  }
+})
+
+test('stops with a clear error when the repo has no commits', () => {
+  const routes = { ...baseRoutes(), [`GET ${BASE}/git/ref/heads/main`]: null }
+  assert.throws(() => runWith(routes), /has no commits/)
+})
+
+test('a dry run reads the repo but changes nothing', () => {
+  const { writes, lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  assert.deepEqual(writes, [])
+  assert.ok(lines.some((line) => line.includes('PUT repos/octo/app/vulnerability-alerts')))
+})
+
+test('opens one PR that adds every missing template file', () => {
+  const { writes, lines } = runWith(baseRoutes())
+  const tree = writes.find((call) => call.path === `${BASE}/git/trees`)
+  assert.deepEqual(tree.body.tree.map((entry) => entry.path), TEMPLATE_PATHS)
+  assert.equal(tree.body.base_tree, 'tree-sha')
+  assert.ok(writes.some((call) => call.path === `${BASE}/git/refs` && call.body.ref === 'refs/heads/repo-baseline'))
+  assert.ok(lines.some((line) => line.includes('https://github.com/octo/app/pull/1')))
+})
+
+test('opens no PR when the repo already has every template file', () => {
+  const routes = baseRoutes()
+  for (const path of TEMPLATE_PATHS) routes[`GET ${BASE}/contents/${path}?ref=main`] = { content: encode('') }
+  const { writes } = runWith(routes)
+  assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
+})
+
+test('creates the baseline ruleset when the repo has none', () => {
+  const { writes } = runWith(baseRoutes())
+  assert.ok(writes.some((call) => call.method === 'POST' && call.path === `${BASE}/rulesets`))
+})
+
+test('updates the existing baseline ruleset in place', () => {
+  const routes = { ...baseRoutes(), [`GET ${BASE}/rulesets`]: [{ id: 7, name: 'baseline' }] }
+  const { writes } = runWith(routes)
+  assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/7`))
+})
+
+test('keeps action permissions and names the actions that block the lock', () => {
+  const routes = {
+    ...baseRoutes(),
+    [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }],
+    [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: encode('- uses: actions/checkout@v4\n') },
+  }
+  const { writes, lines } = runWith(routes)
+  assert.equal(writes.some((call) => call.path === `${BASE}/actions/permissions`), false)
+  assert.ok(lines.some((line) => line.includes('actions/checkout@v4')))
+})
+
+test('locks action permissions when every workflow action is pinned and GitHub-owned', () => {
+  const routes = {
+    ...baseRoutes(),
+    [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }],
+    [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: encode(`- uses: actions/checkout@${SHA}\n`) },
+  }
+  const { writes } = runWith(routes)
+  assert.ok(writes.some((call) => call.path === `${BASE}/actions/permissions`))
+})
+
+test('stops and names the request when GitHub rejects a change', () => {
+  const { gh } = fakeGh(baseRoutes())
+  const failing = (method, path, body) =>
+    path.endsWith('automated-security-fixes') ? { ok: false, status: 403, data: null } : gh(method, path, body)
+  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /automated-security-fixes.*403/)
+})
+
+const withBaselineBranch = (openPulls) => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/git/ref/heads/repo-baseline`]: { object: { sha: 'old-commit' } },
+  [`GET ${BASE}/pulls?head=octo:repo-baseline&state=open`]: openPulls,
+})
+
+test('keeps the open baseline PR and still applies the settings on a second run', () => {
+  const routes = withBaselineBranch([{ html_url: 'https://github.com/octo/app/pull/1' }])
+  const { writes, lines } = runWith(routes)
+  assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/git/`)), false)
+  assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
+  assert.ok(lines.some((line) => line.includes('already open') && line.includes('pull/1')))
+})
+
+test('warns about a stale baseline branch with no open PR and still applies the settings', () => {
+  const { writes, lines } = runWith(withBaselineBranch([]))
+  assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/git/`)), false)
+  assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
+  assert.ok(lines.some((line) => line.includes('Delete the branch repo-baseline and run again')))
+})
+
+test('shows the GitHub message when a request fails', () => {
+  const { gh } = fakeGh(baseRoutes())
+  const failing = (method, path, body) =>
+    path.endsWith('vulnerability-alerts') ? { ok: false, status: 403, data: null, message: 'Resource not accessible' } : gh(method, path, body)
+  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /403: Resource not accessible/)
+})
+
+test('tells the user to run the command again when a setting fails part way', () => {
+  const { gh } = fakeGh(baseRoutes())
+  const failing = (method, path, body) =>
+    path.endsWith('automated-security-fixes') ? { ok: false, status: 500, data: null } : gh(method, path, body)
+  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /Run the command again to finish/)
+})
+
+test('rejects a second repo argument', () => {
+  assert.throws(() => parseArgs([REPO, 'octo/other']), /one repo/)
+})
+
+test('rejects an option in the place of a check name', () => {
+  assert.throws(() => parseArgs([REPO, '--check', '--dry-run']), /--check needs a check name/)
+})
+
+const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
+
+const withTitleWorkflow = (jobs) => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/contents/${TITLE_WORKFLOW}?ref=main`]: { content: encode(`name: Conventional Commits\njobs:\n${jobs}`) },
+})
+
+const requiredChecks = (writes) => {
+  const ruleset = writes.find((call) => call.path === `${BASE}/rulesets`)
+  const rule = ruleset.body.rules.find((entry) => entry.type === 'required_status_checks')
+  return rule ? rule.parameters.required_status_checks.map((check) => check.context) : []
+}
+
+test('requires the title check when a job on the default branch reports it', () => {
+  const { writes } = runWith(withTitleWorkflow('  title:\n    name: Conventional Commits\n'), [REPO, '--check', 'Tests'])
+  assert.deepEqual(requiredChecks(writes), ['Conventional Commits', 'Tests'])
+})
+
+test('waits for the baseline PR before it requires the title check', () => {
+  const { writes, lines } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
+  assert.deepEqual(requiredChecks(writes), ['Tests'])
+  assert.ok(lines.some((line) => line.includes('Merge the baseline PR, then run again')))
+})
+
+test('sends no status check rule when no check is required', () => {
+  const { writes } = runWith(baseRoutes())
+  assert.deepEqual(requiredChecks(writes), [])
+})
+
+test('does not require the title check when the existing workflow has no job with that name', () => {
+  const { writes, lines } = runWith(withTitleWorkflow('  lint:\n    runs-on: ubuntu-latest\n'))
+  assert.deepEqual(requiredChecks(writes), [])
+  assert.ok(lines.some((line) => line.includes('has no job named Conventional Commits')))
+})
+
+test('gives only the stale branch warning when the title workflow is missing', () => {
+  const { lines } = runWith(withBaselineBranch([]))
+  assert.equal(lines.some((line) => line.includes('Merge the baseline PR')), false)
+})
+
+test('a dry run shows the stale branch warning', () => {
+  const { lines } = runWith(withBaselineBranch([]), [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => line.includes('Delete the branch repo-baseline and run again')))
+})
+
+const withWorkflow = (text, extra = {}) => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }],
+  [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: encode(text) },
+  ...extra,
+})
+
+const locksActions = (writes) => writes.some((call) => call.path === `${BASE}/actions/permissions`)
+
+const localAction = (path, text) => ({ [`GET ${BASE}/contents/${path}/action.yml?ref=main`]: { content: encode(text) } })
+
+test('keeps action permissions when a local action calls an unpinned action', () => {
+  const routes = withWorkflow('- uses: ./.github/actions/setup\n', localAction('.github/actions/setup', '- uses: third/party@v1\n'))
+  const { writes, lines } = runWith(routes)
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.includes('third/party@v1')))
+})
+
+test('reads a local action from action.yaml when it has no action.yml', () => {
+  const routes = withWorkflow('- uses: ./tools/setup\n', {
+    [`GET ${BASE}/contents/tools/setup/action.yaml?ref=main`]: { content: encode('- uses: third/party@v1\n') },
+  })
+  const { lines } = runWith(routes)
+  assert.ok(lines.some((line) => line.includes('third/party@v1')))
+})
+
+test('locks action permissions when each local action uses only pinned GitHub actions', () => {
+  const routes = withWorkflow('- uses: ./.github/actions/setup\n', localAction('.github/actions/setup', `- uses: actions/checkout@${SHA}\n`))
+  assert.equal(locksActions(runWith(routes).writes), true)
+})
+
+test('keeps action permissions and names a local action that does not exist', () => {
+  const { writes, lines } = runWith(withWorkflow('- uses: ./.github/actions/gone\n'))
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.includes('./.github/actions/gone')))
+})
+
+test('does not look for an action file behind a local reusable workflow', () => {
+  const { writes } = runWith(withWorkflow('    uses: ./.github/workflows/shared.yml\n'))
+  assert.equal(locksActions(writes), true)
+})
+
+test('reads each local action one time when local actions call each other', () => {
+  const routes = withWorkflow('- uses: ./a\n', { ...localAction('a', '- uses: ./b\n'), ...localAction('b', '- uses: ./a\n') })
+  const { calls, writes } = runWith(routes)
+  assert.equal(calls.filter((call) => call.path === `${BASE}/contents/a/action.yml?ref=main`).length, 1)
+  assert.equal(locksActions(writes), true)
+})
+
+test('keeps action permissions and names a workflow too large to scan', () => {
+  const routes = {
+    ...withWorkflow(''),
+    [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: '', encoding: 'none' },
+  }
+  const { writes, lines } = runWith(routes)
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.includes('.github/workflows/ci.yml (over 1 MB, not scanned)')))
+})
+
+const dryRunLines = (info) => {
+  const routes = { ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', ...info } }
+  return runWith(routes, [REPO, '--dry-run']).lines
+}
+
+const settingsLine = (lines) => lines.find((line) => line.startsWith(`PATCH ${BASE}:`))
+
+test('a dry run shows each repo setting that changes, with its old and new value', () => {
+  const line = settingsLine(dryRunLines({ allow_merge_commit: true, has_wiki: false }))
+  assert.ok(line.includes('allow_merge_commit: true -> false'))
+  assert.equal(line.includes('has_wiki'), false)
+})
+
+test('a dry run says when no repo setting changes', () => {
+  const current = {
+    allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, squash_merge_commit_title: 'PR_TITLE',
+    squash_merge_commit_message: 'PR_BODY', delete_branch_on_merge: true, allow_auto_merge: true, has_wiki: false, has_projects: false,
+  }
+  assert.equal(settingsLine(dryRunLines(current)), `PATCH ${BASE}: no change`)
+})
+
+test('a dry run shows the body of the other requests', () => {
+  const lines = dryRunLines({})
+  assert.ok(lines.includes(`PUT ${BASE}/actions/permissions/workflow {"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}`))
+})

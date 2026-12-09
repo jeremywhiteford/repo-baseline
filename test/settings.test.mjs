@@ -1,0 +1,83 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { RULESET_NAME, TITLE_CHECK, rulesetBody, settingsRequests } from '../src/settings.mjs'
+
+const requestFor = (requests, method, path) => requests.find((r) => r.method === method && r.path === path)
+
+const ruleOf = (body, type) => body.rules.find((rule) => rule.type === type)
+
+test('the ruleset protects the default branch with no bypass', () => {
+  const body = rulesetBody({ checks: [], approvals: 0 })
+  assert.equal(body.name, RULESET_NAME)
+  assert.deepEqual(body.conditions.ref_name.include, ['~DEFAULT_BRANCH'])
+  assert.deepEqual(body.bypass_actors, [])
+})
+
+test('the ruleset blocks deletion and force pushes and keeps history linear', () => {
+  const types = rulesetBody({ checks: [], approvals: 0 }).rules.map((rule) => rule.type)
+  for (const type of ['deletion', 'non_fast_forward', 'required_linear_history']) {
+    assert.ok(types.includes(type), type)
+  }
+})
+
+test('the ruleset requires a squash-merged PR with resolved conversations and no approvals', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0 }), 'pull_request')
+  assert.equal(parameters.required_approving_review_count, 0)
+  assert.equal(parameters.required_review_thread_resolution, true)
+  assert.deepEqual(parameters.allowed_merge_methods, ['squash'])
+})
+
+test('the ruleset requires each given check once', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [TITLE_CHECK, 'Tests', TITLE_CHECK], approvals: 0 }), 'required_status_checks')
+  assert.deepEqual(parameters.required_status_checks.map((check) => check.context), [TITLE_CHECK, 'Tests'])
+  assert.equal(parameters.strict_required_status_checks_policy, true)
+})
+
+test('the ruleset has no status check rule when no check is required', () => {
+  assert.equal(ruleOf(rulesetBody({ checks: [], approvals: 0 }), 'required_status_checks'), undefined)
+})
+
+test('the ruleset requires the given number of approvals', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 2 }), 'pull_request')
+  assert.equal(parameters.required_approving_review_count, 2)
+})
+
+test('the repo allows squash merge only and deletes branches after merge', () => {
+  const { body } = requestFor(settingsRequests('o/r', { isPublic: true, lockActions: true }), 'PATCH', 'repos/o/r')
+  assert.equal(body.allow_squash_merge, true)
+  assert.equal(body.allow_merge_commit, false)
+  assert.equal(body.allow_rebase_merge, false)
+  assert.equal(body.squash_merge_commit_title, 'PR_TITLE')
+  assert.equal(body.delete_branch_on_merge, true)
+})
+
+test('Dependabot alerts and security updates are turned on', () => {
+  const requests = settingsRequests('o/r', { isPublic: false, lockActions: true })
+  assert.ok(requestFor(requests, 'PUT', 'repos/o/r/vulnerability-alerts'))
+  assert.ok(requestFor(requests, 'PUT', 'repos/o/r/automated-security-fixes'))
+})
+
+test('workflows get a read-only token that cannot approve PRs', () => {
+  const requests = settingsRequests('o/r', { isPublic: false, lockActions: false })
+  const { body } = requestFor(requests, 'PUT', 'repos/o/r/actions/permissions/workflow')
+  assert.deepEqual(body, { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false })
+})
+
+test('a locked repo allows only GitHub-owned actions pinned to a SHA', () => {
+  const requests = settingsRequests('o/r', { isPublic: false, lockActions: true })
+  assert.equal(requestFor(requests, 'PUT', 'repos/o/r/actions/permissions').body.sha_pinning_required, true)
+  assert.equal(requestFor(requests, 'PUT', 'repos/o/r/actions/permissions/selected-actions').body.github_owned_allowed, true)
+})
+
+test('an unlocked repo keeps its current action permissions', () => {
+  const requests = settingsRequests('o/r', { isPublic: false, lockActions: false })
+  assert.equal(requestFor(requests, 'PUT', 'repos/o/r/actions/permissions'), undefined)
+})
+
+test('secret scanning and push protection are turned on only for public repos', () => {
+  const hasScanning = (isPublic) =>
+    settingsRequests('o/r', { isPublic, lockActions: true }).some((r) => r.body?.security_and_analysis)
+  assert.equal(hasScanning(true), true)
+  assert.equal(hasScanning(false), false)
+})

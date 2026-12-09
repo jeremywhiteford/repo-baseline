@@ -1,0 +1,11 @@
+{
+  "name": "repo-baseline",
+  "version": "0.1.0",
+  "description": "Give every GitHub repo the same rulesets, merge settings, and CI checks.",
+  "license": "MIT",
+  "type": "module",
+  "bin": { "repo-baseline": "bin/repo-baseline.mjs" },
+  "files": ["bin", "src", ".github/workflows/conventional-commits.yml", ".github/scripts", ".github/dependabot.yml", "CONTRIBUTING.md"],
+  "engines": { "node": ">=22" },
+  "scripts": { "test": "node --test 'test/*.test.mjs'" }
+}

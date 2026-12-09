@@ -1,0 +1,211 @@
+import { actionReferences, actionViolations } from './actions.mjs'
+import { jobNames } from './jobs.mjs'
+import { RULESET_NAME, TITLE_CHECK, rulesetBody, settingsRequests } from './settings.mjs'
+import { missingFiles, readTemplateFiles } from './template.mjs'
+
+export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--dry-run]'
+
+const BRANCH = 'repo-baseline'
+const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
+const NO_BRANCH = { branchExists: false }
+const PR_TITLE = 'ci: add the repo baseline'
+const PR_BODY = 'Adds the Conventional Commits check, the Dependabot config for GitHub Actions, and CONTRIBUTING.md from repo-baseline.'
+const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
+const APPROVALS = /^(\d|10)$/
+
+const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
+
+const requestError = (method, path, { status, message }) =>
+  new Error(`${method} ${path} failed with HTTP ${status}${message ? `: ${message}` : ''}`)
+
+const parseApprovals = (value) => {
+  if (!APPROVALS.test(value ?? '')) throw usageError('--approvals needs a whole number from 0 to 10.')
+  return Number(value)
+}
+
+export function parseArgs(argv) {
+  const options = { repo: undefined, checks: [], dryRun: false, approvals: 0 }
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]
+    if (arg === '--dry-run') options.dryRun = true
+    else if (arg === '--check') {
+      const name = argv[index + 1]
+      if (!name || name.startsWith('--')) throw usageError('--check needs a check name.')
+      options.checks.push(name)
+      index += 1
+    } else if (arg === '--approvals') {
+      options.approvals = parseApprovals(argv[index + 1])
+      index += 1
+    } else if (arg.startsWith('--')) throw usageError(`Unknown option: ${arg}`)
+    else if (options.repo) throw usageError('Give only one repo.')
+    else options.repo = arg
+  }
+  if (!REPO_NAME.test(options.repo ?? '')) throw usageError('Give the repo as owner/repo.')
+  return options
+}
+
+const read = (gh, path) => {
+  const result = gh('GET', path)
+  if (result.ok) return result.data
+  if (result.status === 404) return null
+  throw requestError('GET', path, result)
+}
+
+const write = (gh, { method, path, body }) => {
+  const result = gh(method, path, body)
+  if (!result.ok) throw requestError(method, path, result)
+  return result.data
+}
+
+const repoState = (gh, repo) => {
+  const info = read(gh, `repos/${repo}`)
+  if (!info) throw new Error(`Cannot find ${repo}. Check the name and your gh login.`)
+  const branch = info.default_branch
+  const head = branch && read(gh, `repos/${repo}/git/ref/heads/${branch}`)
+  if (!head) throw new Error(`${repo} has no commits. Create it with a README first, for example gh repo create --add-readme.`)
+  return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public', current: info }
+}
+
+const decode = (content) => Buffer.from(content, 'base64').toString('utf8')
+
+const YAML_FILE = /\.ya?ml$/
+
+const isLocalAction = (reference) => reference.startsWith('./') && !YAML_FILE.test(reference)
+
+const readFile = ({ gh, repo, branch }, path) => {
+  const file = read(gh, `repos/${repo}/contents/${path}?ref=${branch}`)
+  return file && { ...file, path }
+}
+
+const readText = (context, path) => {
+  const file = readFile(context, path)
+  return file ? decode(file.content) : null
+}
+
+const scanText = (context, text) => {
+  const references = actionReferences(text)
+  return [...actionViolations(references), ...references.filter(isLocalAction).flatMap((reference) => scanLocalAction(context, reference))]
+}
+
+const scanFile = (context, file) =>
+  file.encoding === 'none' ? [`${file.path} (over 1 MB, not scanned)`] : scanText(context, decode(file.content))
+
+const scanLocalAction = (context, reference) => {
+  const folder = reference.slice(2).replace(/\/$/, '')
+  if (context.visited.has(folder)) return []
+  context.visited.add(folder)
+  const file = readFile(context, `${folder}/action.yml`) ?? readFile(context, `${folder}/action.yaml`)
+  return file ? scanFile(context, file) : [`${reference} (no action.yml)`]
+}
+
+const workflowViolations = (gh, repo, branch) => {
+  const context = { gh, repo, branch, visited: new Set() }
+  const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
+  return entries.filter((entry) => YAML_FILE.test(entry.name)).flatMap((entry) => scanFile(context, readFile(context, entry.path)))
+}
+
+const filesToAdd = (gh, repo, branch) => {
+  const files = readTemplateFiles()
+  const existing = new Set(files.filter((file) => read(gh, `repos/${repo}/contents/${file.path}?ref=${branch}`)).map((file) => file.path))
+  return missingFiles(files, existing)
+}
+
+const rulesetRequest = (gh, repo, rules) => {
+  const existing = (read(gh, `repos/${repo}/rulesets`) ?? []).find((ruleset) => ruleset.name === RULESET_NAME)
+  const path = existing ? `repos/${repo}/rulesets/${existing.id}` : `repos/${repo}/rulesets`
+  return { method: existing ? 'PUT' : 'POST', path, body: rulesetBody(rules) }
+}
+
+const openPullRequest = (gh, repo, { branch, headSha }, files) => {
+  const baseTree = read(gh, `repos/${repo}/git/commits/${headSha}`).tree.sha
+  const tree = files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content }))
+  const treeSha = write(gh, { method: 'POST', path: `repos/${repo}/git/trees`, body: { base_tree: baseTree, tree } }).sha
+  const commit = write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree: treeSha, parents: [headSha] } })
+  write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha: commit.sha } })
+  const pull = { title: PR_TITLE, head: BRANCH, base: branch, body: PR_BODY }
+  return write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url
+}
+
+const existingPullRequest = (gh, repo) => {
+  if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return { branchExists: false }
+  const owner = repo.split('/')[0]
+  const [pull] = read(gh, `repos/${repo}/pulls?head=${owner}:${BRANCH}&state=open`) ?? []
+  return { branchExists: true, url: pull?.html_url }
+}
+
+const titleCheckStatus = (gh, repo, branch) => {
+  const text = readText({ gh, repo, branch }, TITLE_WORKFLOW)
+  if (text === null) return 'missing'
+  return jobNames(text).includes(TITLE_CHECK) ? 'required' : 'no-job'
+}
+
+const isStale = (pending) => pending.branchExists && !pending.url
+
+const titleCheckNote = (status, pending) => {
+  if (status === 'no-job') return `${TITLE_WORKFLOW} has no job named ${TITLE_CHECK}, so the check is not required.`
+  if (status === 'missing' && !isStale(pending)) return `The ${TITLE_CHECK} check is not required yet. Merge the baseline PR, then run again.`
+  return null
+}
+
+const filesLine = (files, pending) => {
+  if (!files.length) return 'The repo has every template file.'
+  if (pending.url) return `The baseline PR is already open: ${pending.url}`
+  if (pending.branchExists) return `The branch ${BRANCH} exists with no open PR, so the command adds no files. Delete the branch ${BRANCH} and run again.`
+  return `Add in a PR: ${files.map((file) => file.path).join(', ')}`
+}
+
+const applyRequest = (gh, request) => {
+  try {
+    write(gh, request)
+  } catch (error) {
+    throw new Error(`${error.message}\nThe command applied only part of the baseline. Run the command again to finish.`)
+  }
+}
+
+const isFlat = (body) => Object.values(body).every((value) => typeof value !== 'object')
+
+const changedFields = (body, current) =>
+  Object.entries(body)
+    .filter(([field, value]) => current[field] !== value)
+    .map(([field, value]) => `${field}: ${current[field]} -> ${value}`)
+
+const describeSettings = ({ method, path, body }, current) => {
+  const changes = changedFields(body, current)
+  return `${method} ${path}: ${changes.length ? changes.join(', ') : 'no change'}`
+}
+
+const describe = (request, { repo, current }) => {
+  const { method, path, body } = request
+  if (!body) return `${method} ${path}`
+  if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return describeSettings(request, current)
+  return `${method} ${path} ${JSON.stringify(body)}`
+}
+
+const reportPlan = (log, { repo, state, files, pending, requests, violations, note }) => {
+  log(filesLine(files, pending))
+  for (const request of requests) log(describe(request, { repo, current: state.current }))
+  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
+  if (note) log(note)
+}
+
+const plan = (gh, { repo, checks, approvals }) => {
+  const state = repoState(gh, repo)
+  const files = filesToAdd(gh, repo, state.branch)
+  const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
+  const titleCheck = titleCheckStatus(gh, repo, state.branch)
+  const violations = workflowViolations(gh, repo, state.branch)
+  const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
+  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
+  const requests = [...settings, rulesetRequest(gh, repo, { checks: required, approvals })]
+  return { repo, state, files, pending, requests, violations, note: titleCheckNote(titleCheck, pending) }
+}
+
+export function run(argv, { gh, log }) {
+  const options = parseArgs(argv)
+  const steps = plan(gh, options)
+  reportPlan(log, steps)
+  if (options.dryRun) return
+  if (steps.files.length && !steps.pending.branchExists) log(`Opened ${openPullRequest(gh, options.repo, steps.state, steps.files)}`)
+  for (const request of steps.requests) applyRequest(gh, request)
+  log(`Applied the baseline to ${options.repo}.`)
+}
