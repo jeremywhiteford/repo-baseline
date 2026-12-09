@@ -167,7 +167,7 @@ const openPullRequest = (gh, repo, { branch, headSha }, files) => {
 const existingPullRequest = (gh, repo) => {
   if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return { branchExists: false }
   const owner = repo.split('/')[0]
-  const [pull] = read(gh, `repos/${repo}/pulls?head=${owner}:${BRANCH}&state=open`) ?? []
+  const [pull] = read(gh, `repos/${repo}/pulls?head=${owner}%3A${BRANCH}&state=open`) ?? []
   return { branchExists: true, url: pull?.html_url }
 }
 
