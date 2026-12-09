@@ -81,3 +81,10 @@ test('secret scanning and push protection are turned on only for public repos', 
   assert.equal(hasScanning(true), true)
   assert.equal(hasScanning(false), false)
 })
+
+test('the repo allows auto-merge only when it gets a ruleset', () => {
+  const autoMerge = (hasRuleset) =>
+    requestFor(settingsRequests('o/r', { isPublic: false, lockActions: true, hasRuleset }), 'PATCH', 'repos/o/r').body.allow_auto_merge
+  assert.equal(autoMerge(true), true)
+  assert.equal(autoMerge(false), undefined)
+})
