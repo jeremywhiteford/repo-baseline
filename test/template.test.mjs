@@ -73,8 +73,18 @@ test('the pull request template is a template file', () => {
   assert.ok(TEMPLATE_PATHS.includes(PR_TEMPLATE))
 })
 
-test('the pull request template reminds the author to use a Conventional Commits title', () => {
-  assert.match(templateFile(PR_TEMPLATE).content, /Conventional Commits/)
+test('the pull request template ends with a line that closes an issue on merge', () => {
+  assert.match(templateFile(PR_TEMPLATE).content, /\nCloses #\n$/)
+})
+
+test('the pull request template has no HTML comment that the squash commit would keep', () => {
+  assert.equal(templateFile(PR_TEMPLATE).content.includes('<!--'), false)
+})
+
+test('CONTRIBUTING.md lists the keywords that link a PR to an issue', () => {
+  const { content } = templateFile('CONTRIBUTING.md')
+  assert.match(content, /## Link an issue/)
+  for (const keyword of ['Closes #6', 'Closes owner/repo#6', 'Refs #6']) assert.ok(content.includes(keyword), keyword)
 })
 
 test('the package ships every template file', async () => {
