@@ -189,6 +189,43 @@ test('updates the existing baseline ruleset in place', () => {
   assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/7`))
 })
 
+const listedRuleset = (id, name, overrides = {}) => ({ id, name, target: 'branch', enforcement: 'active', ...overrides })
+
+const rulesetDetail = (include, exclude = []) => ({ target: 'branch', enforcement: 'active', conditions: { ref_name: { include, exclude } } })
+
+const withOtherRuleset = (listed, detail) => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/rulesets`]: [listedRuleset(7, 'baseline'), listed],
+  [`GET ${BASE}/rulesets/${listed.id}`]: detail,
+})
+
+const otherRulesetLines = (routes) => runWith(routes, [REPO, '--dry-run']).lines.filter((line) => line.includes('main protection'))
+
+test('names another active ruleset that targets the default branch', () => {
+  const lines = otherRulesetLines(withOtherRuleset(listedRuleset(9, 'main protection'), rulesetDetail(['~DEFAULT_BRANCH'])))
+  assert.ok(lines.some((line) => /together with baseline/.test(line)))
+})
+
+test('names another active ruleset that targets the default branch by name or for all branches', () => {
+  for (const include of [['refs/heads/main'], ['~ALL']]) {
+    const lines = otherRulesetLines(withOtherRuleset(listedRuleset(9, 'main protection'), rulesetDetail(include)))
+    assert.equal(lines.length, 1, include.join())
+  }
+})
+
+test('does not name another ruleset that excludes the default branch or targets another branch', () => {
+  for (const detail of [rulesetDetail(['refs/heads/release']), rulesetDetail(['~ALL'], ['refs/heads/main'])]) {
+    assert.deepEqual(otherRulesetLines(withOtherRuleset(listedRuleset(9, 'main protection'), detail)), [])
+  }
+})
+
+test('does not read the detail of the baseline ruleset or of an inactive ruleset', () => {
+  const routes = withOtherRuleset(listedRuleset(9, 'main protection', { enforcement: 'disabled' }), rulesetDetail(['~DEFAULT_BRANCH']))
+  const { calls, lines } = runWith(routes, [REPO, '--dry-run'])
+  assert.equal(calls.some((call) => /\/rulesets\/\d+$/.test(call.path) && call.method === 'GET'), false)
+  assert.equal(lines.some((line) => line.includes('main protection')), false)
+})
+
 test('keeps action permissions and names the actions that block the lock', () => {
   const routes = {
     ...baseRoutes(),

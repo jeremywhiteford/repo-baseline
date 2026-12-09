@@ -82,6 +82,7 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 | Dependabot security updates open one PR for each known vulnerability at the same time. A test monorepo got 7 npm PRs in 3 minutes. A person must merge each PR that does not update a GitHub Action. | medium |
 | The strict up-to-date rule makes each PR rebase after every merge. | low |
 | Classic branch protection stays, and applies together with the ruleset. | low |
+| Other rulesets on the default branch stay, and apply together with the ruleset. The strictest rule wins. The plan names each active ruleset that targets the default branch. | low |
 
 ## Run it again
 

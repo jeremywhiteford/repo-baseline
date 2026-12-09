@@ -143,6 +143,26 @@ const readRulesets = (gh, repo, isPublic) => {
   throw requestError('GET', path, result)
 }
 
+const ALL_BRANCHES = ['~DEFAULT_BRANCH', '~ALL']
+
+const matchesBranch = (patterns, branch) => patterns.some((pattern) => ALL_BRANCHES.includes(pattern) || pattern === `refs/heads/${branch}`)
+
+const targetsBranch = ({ conditions }, branch) => {
+  const { include = [], exclude = [] } = conditions?.ref_name ?? {}
+  return matchesBranch(include, branch) && !matchesBranch(exclude, branch)
+}
+
+const isOtherActive = (ruleset) => ruleset.name !== RULESET_NAME && ruleset.target === 'branch' && ruleset.enforcement === 'active'
+
+const otherRulesets = (gh, repo, branch, rulesets) =>
+  rulesets
+    .filter(isOtherActive)
+    .filter((ruleset) => targetsBranch(read(gh, `repos/${repo}/rulesets/${ruleset.id}`) ?? {}, branch))
+    .map((ruleset) => ruleset.name)
+
+const otherRulesetsLine = (names) =>
+  `Other active rulesets on the default branch: ${names.join(', ')}. GitHub applies them together with ${RULESET_NAME}, and the strictest rule wins.`
+
 const rulesetRequest = (repo, rulesets, rules) => {
   const existing = rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
   const path = existing ? `repos/${repo}/rulesets/${existing.id}` : `repos/${repo}/rulesets`
@@ -223,11 +243,12 @@ const describe = (request, { repo, current }) => {
   return `${method} ${path} ${JSON.stringify(body)}`
 }
 
-const reportPlan = (log, { repo, state, files, pending, requests, violations, note }) => {
+const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, note }) => {
   log(filesLine(files, pending))
   for (const request of requests) log(describe(request, { repo, current: state.current }))
   log(SECURITY_PR_NOTE)
   if (!state.isPublic) log(NO_CODEQL)
+  if (others.length) log(otherRulesetsLine(others))
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
   if (note) log(note)
 }
@@ -243,7 +264,8 @@ const plan = (gh, { repo, checks, approvals }) => {
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
   if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, note: NO_RULESETS }
   const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals })]
-  return { repo, state, files, pending, requests, violations, note: titleCheckNote(titleCheck, pending) }
+  const others = otherRulesets(gh, repo, state.branch, rulesets)
+  return { repo, state, files, pending, requests, others, violations, note: titleCheckNote(titleCheck, pending) }
 }
 
 export function run(argv, { gh, log }) {
