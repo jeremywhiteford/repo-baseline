@@ -429,3 +429,21 @@ test('a run on a private repo does not turn on private vulnerability reporting',
   const { writes } = runWith(privateRoutes())
   assert.equal(writes.some((call) => call.path === `${BASE}/private-vulnerability-reporting`), false)
 })
+
+const DEFAULT_SETUP = `${BASE}/code-scanning/default-setup`
+
+test('a dry run on a public repo shows the CodeQL default setup request', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  assert.ok(lines.includes(`PATCH ${DEFAULT_SETUP} {"state":"configured"}`))
+})
+
+test('turns on the CodeQL default setup on a public repo', () => {
+  const { writes } = runWith(baseRoutes())
+  assert.ok(writes.some((call) => call.method === 'PATCH' && call.path === DEFAULT_SETUP))
+})
+
+test('skips the CodeQL default setup on a private repo and gives the reason', () => {
+  const { writes, lines } = runWith(privateRoutes())
+  assert.equal(writes.some((call) => call.path === DEFAULT_SETUP), false)
+  assert.equal(lines.filter((line) => line.includes('GitHub Code Security')).length, 1)
+})
