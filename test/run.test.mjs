@@ -534,3 +534,36 @@ test('reads each workflow one time for the action scan and the token warnings', 
   const { calls } = runWith(withWorkflow('steps:\n  - run: git push\n'), [REPO, '--dry-run'])
   assert.equal(calls.filter((call) => call.path === `${BASE}/contents/.github/workflows/ci.yml?ref=main`).length, 1)
 })
+
+const TITLE_ACTION = `amannn/action-semantic-pull-request@${SHA}`
+
+const withTitleAction = () => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'pr-title.yml', path: '.github/workflows/pr-title.yml' }],
+  [`GET ${BASE}/contents/.github/workflows/pr-title.yml?ref=main`]: { content: encode(`- uses: ${TITLE_ACTION}\n`) },
+})
+
+const titleWarning = (lines) => lines.find((line) => line.includes('two title checks'))
+
+test('warns when a workflow on the default branch already checks the PR title', () => {
+  const line = titleWarning(runWith(withTitleAction(), [REPO, '--dry-run']).lines)
+  assert.ok(line.includes(`.github/workflows/pr-title.yml (${TITLE_ACTION})`))
+  assert.ok(line.includes(TITLE_WORKFLOW))
+})
+
+test('reads each workflow one time to find the actions and the title checks', () => {
+  const { calls } = runWith(withTitleAction(), [REPO, '--dry-run'])
+  assert.equal(calls.filter((call) => call.path === `${BASE}/contents/.github/workflows/pr-title.yml?ref=main`).length, 1)
+})
+
+test('gives no title check warning when no workflow checks the PR title', () => {
+  assert.equal(titleWarning(runWith(withWorkflow(`- uses: actions/checkout@${SHA}\n`), [REPO, '--dry-run']).lines), undefined)
+})
+
+test('warns about a second title check when the repo cannot have a ruleset', () => {
+  const routes = { ...withTitleAction(), [`GET ${BASE}`]: privateRoutes()[`GET ${BASE}`] }
+  const { gh } = rulesetsForbidden(routes)
+  const lines = []
+  run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
+  assert.ok(titleWarning(lines))
+})

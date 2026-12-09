@@ -19,6 +19,7 @@ const NO_RULESETS = 'The default branch gets no ruleset, because rulesets on a p
 const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
 const FORMATTER_NOTE = 'The files use the Prettier defaults. If a format check fails, run the formatter of the repo on this branch and push the result.'
 const SECURITY_PR_NOTE = 'After the run, Dependabot can open one security PR for each known vulnerability, many of them in a few minutes.'
+const TITLE_CHECK_ACTIONS = ['amannn/action-semantic-pull-request', 'deepakputhraya/action-pr-title']
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
 
 const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
@@ -121,6 +122,11 @@ const scanLocalAction = (context, reference) => {
   return file ? scanFile(context, file) : [`${reference} (no action.yml)`]
 }
 
+const isTitleCheckAction = (reference) => TITLE_CHECK_ACTIONS.includes(reference.split('@')[0].toLowerCase())
+
+const titleChecksIn = (file) =>
+  file.encoding === 'none' ? [] : actionReferences(decode(file.content)).filter(isTitleCheckAction).map((reference) => `${file.path} (${reference})`)
+
 const PERMISSIONS = /^\s*permissions:/m
 const PUSH_PATTERNS = ['git push', 'changesets/action', 'semantic-release']
 
@@ -135,7 +141,7 @@ const scanWorkflows = (gh, repo, branch) => {
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
   const files = entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
   const violations = files.flatMap((file) => scanFile(context, file))
-  return { violations: [...new Set(violations)], risks: files.map(tokenRisks) }
+  return { violations: [...new Set(violations)], risks: files.map(tokenRisks), titleChecks: files.flatMap(titleChecksIn) }
 }
 
 const permissionsWarning = (risks) => {
@@ -267,7 +273,10 @@ const describe = (request, { repo, current }) => {
   return `${method} ${path} ${JSON.stringify(body)}`
 }
 
-const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, warnings, note }) => {
+const titleChecksLine = (titleChecks) =>
+  `A workflow on the default branch already checks the PR title: ${titleChecks.join(', ')}. With ${TITLE_WORKFLOW}, each PR runs two title checks. Remove the other check, because the command adds ${TITLE_WORKFLOW} again when it is missing.`
+
+const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, warnings, titleChecks, note }) => {
   log(filesLine(files, pending))
   for (const request of requests) log(describe(request, { repo, current: state.current }))
   log(SECURITY_PR_NOTE)
@@ -275,6 +284,7 @@ const reportPlan = (log, { repo, state, files, pending, requests, others = [], v
   if (others.length) log(otherRulesetsLine(others))
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
   for (const warning of warnings) log(warning)
+  if (titleChecks.length) log(titleChecksLine(titleChecks))
   if (note) log(note)
 }
 
@@ -284,14 +294,14 @@ const plan = (gh, { repo, checks, approvals }) => {
   const files = filesToAdd(gh, repo, state.branch, rulesets !== null)
   const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
-  const { violations, risks } = scanWorkflows(gh, repo, state.branch)
+  const { violations, risks, titleChecks } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
-  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, note: NO_RULESETS }
+  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, note: NO_RULESETS }
   const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals })]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  return { repo, state, files, pending, requests, others, violations, warnings, note: titleCheckNote(titleCheck, pending) }
+  return { repo, state, files, pending, requests, others, violations, warnings, titleChecks, note: titleCheckNote(titleCheck, pending) }
 }
 
 export function run(argv, { gh, log }) {
