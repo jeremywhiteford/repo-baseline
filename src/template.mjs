@@ -7,6 +7,7 @@ export const TEMPLATE_PATHS = [
   '.github/dependabot.yml',
   '.github/pull_request_template.md',
   'CONTRIBUTING.md',
+  'SECURITY.md',
 ]
 
 const ROOT = new URL('../', import.meta.url)

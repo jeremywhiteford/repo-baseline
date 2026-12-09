@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "bin": { "repo-baseline": "bin/repo-baseline.mjs" },
-  "files": ["bin", "src", ".github/workflows/conventional-commits.yml", ".github/workflows/dependabot-auto-merge.yml", ".github/scripts", ".github/dependabot.yml", ".github/pull_request_template.md", "CONTRIBUTING.md"],
+  "files": ["bin", "src", ".github/workflows/conventional-commits.yml", ".github/workflows/dependabot-auto-merge.yml", ".github/scripts", ".github/dependabot.yml", ".github/pull_request_template.md", "CONTRIBUTING.md", "SECURITY.md"],
   "engines": { "node": ">=22" },
   "scripts": { "test": "node --test 'test/*.test.mjs'" }
 }

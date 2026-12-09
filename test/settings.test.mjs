@@ -88,3 +88,10 @@ test('the repo allows auto-merge only when it gets a ruleset', () => {
   assert.equal(autoMerge(true), true)
   assert.equal(autoMerge(false), undefined)
 })
+
+test('private vulnerability reporting is turned on only for public repos', () => {
+  const hasReporting = (isPublic) =>
+    Boolean(requestFor(settingsRequests('o/r', { isPublic, lockActions: true }), 'PUT', 'repos/o/r/private-vulnerability-reporting'))
+  assert.equal(hasReporting(true), true)
+  assert.equal(hasReporting(false), false)
+})

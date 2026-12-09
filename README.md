@@ -20,6 +20,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 | `.github/workflows/dependabot-auto-merge.yml` | Turns on auto-merge for each Dependabot PR that updates GitHub Actions. GitHub merges the PR after the required checks pass. A person must merge each other Dependabot PR, such as an npm or security update. |
 | `.github/pull_request_template.md` | Gives each new PR a body outline and a line that closes an issue |
 | `CONTRIBUTING.md` | Tells contributors about the title format and the merge rules |
+| `SECURITY.md` | Tells a reporter how to send a private vulnerability report from the Security tab |
 
 **A ruleset named `baseline` on the default branch.** The ruleset has no bypass, so it applies to admins too.
 
@@ -40,6 +41,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 - Dependabot alerts and Dependabot security updates are on.
 - The workflow token is read-only and cannot approve PRs.
 - Secret scanning and push protection are on for a public repo. A private repo needs GitHub Secret Protection for these, so the command skips them.
+- Private vulnerability reporting is on for a public repo. A researcher can then report a security problem without a public issue. The command skips it on a private repo.
 
 **Actions permissions.** The repo allows only actions that GitHub owns, and each action must be pinned to a full commit SHA. The command reads the workflows on the default branch first, and each local action that they call. If a workflow uses an action that breaks these rules, the command does not change the actions permissions. It names each action that you must pin or replace.
 
