@@ -22,6 +22,50 @@ test('the template Dependabot config gives update PRs a Conventional Commits tit
   assert.match(config.content, /include: scope/)
 })
 
+const templateFile = (path) => readTemplateFiles().find((file) => file.path === path)
+
+test('the template Dependabot config waits 7 days before it proposes a new release', () => {
+  assert.match(templateFile('.github/dependabot.yml').content, /cooldown:\n\s+default-days: 7\n/)
+})
+
+const AUTO_MERGE = '.github/workflows/dependabot-auto-merge.yml'
+
+test('the template Dependabot config puts every action update in one PR', () => {
+  assert.match(templateFile('.github/dependabot.yml').content, /groups:\n\s+github-actions:\n\s+patterns:\n\s+- '\*'/)
+})
+
+test('the auto-merge workflow is a template file', () => {
+  assert.ok(TEMPLATE_PATHS.includes(AUTO_MERGE))
+})
+
+test('the auto-merge workflow uses no action, so the action lock cannot block it', () => {
+  assert.deepEqual(actionReferences(templateFile(AUTO_MERGE).content), [])
+})
+
+test('the auto-merge workflow runs only for Dependabot PRs', () => {
+  assert.match(templateFile(AUTO_MERGE).content, /if: github\.event\.pull_request\.user\.login == 'dependabot\[bot\]'/)
+})
+
+test('the auto-merge workflow skips a push to a Dependabot branch by anyone else', () => {
+  assert.match(templateFile(AUTO_MERGE).content, /&& github\.actor == 'dependabot\[bot\]'/)
+})
+
+test('the auto-merge workflow turns auto-merge off when anyone else pushes to a Dependabot PR', () => {
+  const { content } = templateFile(AUTO_MERGE)
+  assert.match(content, /if: github\.event\.pull_request\.user\.login == 'dependabot\[bot\]' && github\.actor != 'dependabot\[bot\]'/)
+  assert.match(content, /gh pr merge --disable-auto "\$PR_URL"/)
+})
+
+test('the auto-merge workflow uses the pull_request trigger, not pull_request_target', () => {
+  const { content } = templateFile(AUTO_MERGE)
+  assert.match(content, /^\s+pull_request:/m)
+  assert.equal(content.includes('pull_request_target'), false)
+})
+
+test('the auto-merge workflow turns on auto-merge with a squash merge', () => {
+  assert.match(templateFile(AUTO_MERGE).content, /gh pr merge --auto --squash "\$PR_URL"/)
+})
+
 test('keeps only the template files that the target repo does not have', () => {
   const files = [{ path: 'a', content: '1' }, { path: 'b', content: '2' }]
   assert.deepEqual(missingFiles(files, new Set(['a'])), [{ path: 'b', content: '2' }])

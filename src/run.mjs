@@ -9,7 +9,7 @@ const BRANCH = 'repo-baseline'
 const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
 const NO_BRANCH = { branchExists: false }
 const PR_TITLE = 'ci: add the repo baseline'
-const PR_BODY = 'Adds the Conventional Commits check, the Dependabot config for GitHub Actions, and CONTRIBUTING.md from repo-baseline.'
+const PR_BODY = 'Adds the Conventional Commits check, the Dependabot config for GitHub Actions, Dependabot auto-merge, and CONTRIBUTING.md from repo-baseline.'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 const APPROVALS = /^(\d|10)$/
 
