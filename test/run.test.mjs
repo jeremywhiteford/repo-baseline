@@ -46,7 +46,12 @@ test('parses the repo, repeated checks and the dry-run flag', () => {
     checks: ['Tests', 'Lint'],
     dryRun: true,
     approvals: 0,
+    mergeQueue: false,
   })
+})
+
+test('parses the merge queue flag', () => {
+  assert.equal(parseArgs([REPO, '--merge-queue']).mergeQueue, true)
 })
 
 test('parses the number of approvals', () => {
@@ -566,4 +571,48 @@ test('warns about a second title check when the repo cannot have a ruleset', () 
   const lines = []
   run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
   assert.ok(titleWarning(lines))
+})
+
+const ownedBy = (type, visibility = 'public') => ({
+  ...baseRoutes(),
+  [`GET ${BASE}`]: { default_branch: 'main', visibility, permissions: { admin: true }, owner: { type } },
+})
+
+const mergeQueueRun = (routes) => runWith(routes, [REPO, '--merge-queue', '--check', 'Tests'])
+
+const rulesetRules = (writes) => writes.find((call) => call.path === `${BASE}/rulesets`).body.rules
+
+const hasMergeQueue = (writes) => rulesetRules(writes).some((rule) => rule.type === 'merge_queue')
+
+const isStrict = (writes) => rulesetRules(writes).find((rule) => rule.type === 'required_status_checks').parameters.strict_required_status_checks_policy
+
+const hasMergeQueueNote = (lines) => lines.some((line) => line.includes('A merge queue needs a public repo that an organization owns'))
+
+test('adds a merge queue to the baseline ruleset of a public repo that an organization owns', () => {
+  const { writes } = mergeQueueRun(ownedBy('Organization'))
+  assert.equal(hasMergeQueue(writes), true)
+  assert.equal(isStrict(writes), false)
+})
+
+test('applies the baseline without a merge queue to a repo that a personal account owns', () => {
+  const { writes, lines } = mergeQueueRun(ownedBy('User'))
+  assert.equal(hasMergeQueue(writes), false)
+  assert.equal(isStrict(writes), true)
+  assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
+  assert.ok(hasMergeQueueNote(lines))
+})
+
+test('gives no merge queue to a private repo that an organization owns, whatever its plan', () => {
+  const routes = { ...ownedBy('Organization', 'private'), ['GET orgs/octo']: { login: 'octo', plan: { name: 'enterprise' } } }
+  const { writes, lines, calls } = mergeQueueRun(routes)
+  assert.equal(hasMergeQueue(writes), false)
+  assert.equal(isStrict(writes), true)
+  assert.ok(hasMergeQueueNote(lines))
+  assert.equal(calls.some((call) => call.path.startsWith('orgs/')), false)
+})
+
+test('gives only the no-ruleset note when a private repo cannot have a ruleset', () => {
+  const { lines } = runWithoutRulesets([REPO, '--merge-queue', '--dry-run'])
+  assert.equal(hasMergeQueueNote(lines), false)
+  assert.ok(lines.some((line) => /no ruleset/.test(line)))
 })

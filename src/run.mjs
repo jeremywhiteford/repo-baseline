@@ -3,7 +3,7 @@ import { jobNames } from './jobs.mjs'
 import { RULESET_NAME, TITLE_CHECK, rulesetBody, settingsRequests } from './settings.mjs'
 import { missingFiles, readTemplateFiles } from './template.mjs'
 
-export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--dry-run]'
+export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--merge-queue] [--dry-run]'
 
 const BRANCH = 'repo-baseline'
 const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
@@ -12,6 +12,7 @@ const PR_TITLE = 'ci: add the repo baseline'
 const AUTO_MERGE_WORKFLOW = '.github/workflows/dependabot-auto-merge.yml'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 const APPROVALS = /^(\d|10)$/
+const ORGANIZATION = 'Organization'
 const EMPTY_REPO = 409
 const FORBIDDEN = 403
 const NOT_FOUND = 404
@@ -20,6 +21,7 @@ const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL o
 const FORMATTER_NOTE = 'The files use the Prettier defaults. If a format check fails, run the formatter of the repo on this branch and push the result.'
 const SECURITY_PR_NOTE = 'After the run, Dependabot can open one security PR for each known vulnerability, many of them in a few minutes.'
 const TITLE_CHECK_ACTIONS = ['amannn/action-semantic-pull-request', 'deepakputhraya/action-pr-title']
+const NO_MERGE_QUEUE = 'The ruleset gets no merge queue, so each PR branch must still be up to date. A merge queue needs a public repo that an organization owns.'
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
 
 const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
@@ -33,10 +35,11 @@ const parseApprovals = (value) => {
 }
 
 export function parseArgs(argv) {
-  const options = { repo: undefined, checks: [], dryRun: false, approvals: 0 }
+  const options = { repo: undefined, checks: [], dryRun: false, approvals: 0, mergeQueue: false }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--dry-run') options.dryRun = true
+    else if (arg === '--merge-queue') options.mergeQueue = true
     else if (arg === '--check') {
       const name = argv[index + 1]
       if (!name || name.startsWith('--')) throw usageError('--check needs a check name.')
@@ -193,6 +196,8 @@ const otherRulesets = (gh, repo, branch, rulesets) =>
 const otherRulesetsLine = (names) =>
   `Other active rulesets on the default branch: ${names.join(', ')}. GitHub applies them together with ${RULESET_NAME}, and the strictest rule wins.`
 
+const canMergeQueue = ({ isPublic, current }) => isPublic && current.owner?.type === ORGANIZATION
+
 const rulesetRequest = (repo, rulesets, rules) => {
   const existing = rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
   const path = existing ? `repos/${repo}/rulesets/${existing.id}` : `repos/${repo}/rulesets`
@@ -276,7 +281,7 @@ const describe = (request, { repo, current }) => {
 const titleChecksLine = (titleChecks) =>
   `A workflow on the default branch already checks the PR title: ${titleChecks.join(', ')}. With ${TITLE_WORKFLOW}, each PR runs two title checks. Remove the other check, because the command adds ${TITLE_WORKFLOW} again when it is missing.`
 
-const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, warnings, titleChecks, note }) => {
+const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
   for (const request of requests) log(describe(request, { repo, current: state.current }))
   log(SECURITY_PR_NOTE)
@@ -285,10 +290,10 @@ const reportPlan = (log, { repo, state, files, pending, requests, others = [], v
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
   for (const warning of warnings) log(warning)
   if (titleChecks.length) log(titleChecksLine(titleChecks))
-  if (note) log(note)
+  for (const note of notes) log(note)
 }
 
-const plan = (gh, { repo, checks, approvals }) => {
+const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const files = filesToAdd(gh, repo, state.branch, rulesets !== null)
@@ -298,10 +303,12 @@ const plan = (gh, { repo, checks, approvals }) => {
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
-  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, note: NO_RULESETS }
-  const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals })]
+  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS] }
+  const queued = mergeQueue && canMergeQueue(state)
+  const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals, mergeQueue: queued })]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  return { repo, state, files, pending, requests, others, violations, warnings, titleChecks, note: titleCheckNote(titleCheck, pending) }
+  const notes = [titleCheckNote(titleCheck, pending), mergeQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
+  return { repo, state, files, pending, requests, others, violations, warnings, titleChecks, notes }
 }
 
 export function run(argv, { gh, log }) {

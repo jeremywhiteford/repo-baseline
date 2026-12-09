@@ -30,7 +30,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 - Force pushes and branch deletion are blocked.
 - The Conventional Commits check must pass after its workflow is on the default branch. The first run opens the PR that adds the workflow. Merge that PR, then run the command again to require the check.
 - Each `--check` adds one more required check.
-- The PR branch must be up to date with the default branch.
+- The PR branch must be up to date with the default branch. A merge queue replaces this rule.
 
 **Repo settings.**
 
@@ -52,9 +52,20 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 |---|---|
 | `--check <name>` | Adds a required status check. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
+| `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](#merge-queue). |
 | `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Changes nothing. |
 
 Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.
+
+## Merge queue
+
+Give `--merge-queue` to add a merge queue to the `baseline` ruleset. The queue squash merges each PR. It replaces the rule that a PR branch must be up to date.
+
+A merge queue needs a public repo that an organization owns. On each other repo, the command applies the rest of the baseline and keeps the up-to-date rule. It logs a note that gives the reason.
+
+The queue runs the required checks again on a merge group before the merge. Each workflow that you name with `--check` needs the `merge_group` trigger. Without the trigger, the check never reports, and the queue removes the PR. The Conventional Commits workflow has the trigger. It skips the title check on a merge group, because a merge group has no PR title. GitHub counts a skipped check as a pass.
+
+The queue uses the GitHub defaults: a status check timeout of 60 minutes, a build limit of 5 merge groups, groups of 1 to 5 PRs, and a wait of 5 minutes for a full group. Each PR must pass its own checks.
 
 ## Public and private repos
 

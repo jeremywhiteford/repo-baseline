@@ -36,10 +36,23 @@ const pullRequestRule = (approvals) => ({
   },
 })
 
-const statusChecksRule = (checks) => ({
+const MERGE_QUEUE_RULE = {
+  type: 'merge_queue',
+  parameters: {
+    check_response_timeout_minutes: 60,
+    grouping_strategy: 'ALLGREEN',
+    max_entries_to_build: 5,
+    max_entries_to_merge: 5,
+    merge_method: 'SQUASH',
+    min_entries_to_merge: 1,
+    min_entries_to_merge_wait_minutes: 5,
+  },
+}
+
+const statusChecksRule = (checks, strict) => ({
   type: 'required_status_checks',
   parameters: {
-    strict_required_status_checks_policy: true,
+    strict_required_status_checks_policy: strict,
     do_not_enforce_on_create: false,
     required_status_checks: [...new Set(checks)].map((context) => ({
       context,
@@ -48,7 +61,7 @@ const statusChecksRule = (checks) => ({
   },
 })
 
-export function rulesetBody({ checks, approvals }) {
+export function rulesetBody({ checks, approvals, mergeQueue }) {
   return {
     name: RULESET_NAME,
     target: 'branch',
@@ -60,7 +73,8 @@ export function rulesetBody({ checks, approvals }) {
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
       pullRequestRule(approvals),
-      ...(checks.length ? [statusChecksRule(checks)] : []),
+      ...(checks.length ? [statusChecksRule(checks, !mergeQueue)] : []),
+      ...(mergeQueue ? [MERGE_QUEUE_RULE] : []),
     ],
   }
 }
