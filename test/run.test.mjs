@@ -484,3 +484,53 @@ test('skips the CodeQL default setup on a private repo and gives the reason', ()
   assert.equal(writes.some((call) => call.path === DEFAULT_SETUP), false)
   assert.equal(lines.filter((line) => line.includes('GitHub Code Security')).length, 1)
 })
+
+const PERMISSIONS_WARNING = 'no permissions: block'
+const PUSH_WARNING = 'push to the default branch'
+
+const warningLine = (lines, text) => lines.find((line) => line.includes(text))
+
+test('a dry run names each workflow with no permissions block', () => {
+  const { lines } = runWith(withWorkflow('jobs:\n  test:\n    runs-on: ubuntu-latest\n'), [REPO, '--dry-run'])
+  assert.ok(warningLine(lines, PERMISSIONS_WARNING).includes('.github/workflows/ci.yml'))
+})
+
+test('a real run names each workflow with no permissions block', () => {
+  const { lines } = runWith(withWorkflow('jobs:\n  test:\n    runs-on: ubuntu-latest\n'))
+  assert.ok(warningLine(lines, PERMISSIONS_WARNING).includes('.github/workflows/ci.yml'))
+})
+
+test('does not name a workflow that has a permissions block', () => {
+  const { lines } = runWith(withWorkflow('permissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n'), [REPO, '--dry-run'])
+  assert.equal(warningLine(lines, PERMISSIONS_WARNING), undefined)
+})
+
+test('names a workflow that looks like it pushes to the default branch, with the pattern it matches', () => {
+  for (const pattern of ['git push', 'changesets/action', 'semantic-release']) {
+    const { lines } = runWith(withWorkflow(`permissions:\n  contents: write\nsteps:\n  - run: ${pattern}\n`), [REPO, '--dry-run'])
+    assert.ok(warningLine(lines, PUSH_WARNING)?.includes(`.github/workflows/ci.yml (${pattern})`), pattern)
+  }
+})
+
+test('a real run names a workflow that looks like it pushes to the default branch', () => {
+  const { lines } = runWith(withWorkflow('permissions:\n  contents: write\nsteps:\n  - run: git push\n'))
+  assert.ok(warningLine(lines, PUSH_WARNING).includes('.github/workflows/ci.yml'))
+})
+
+test('does not name a workflow that does not push', () => {
+  const { lines } = runWith(withWorkflow('permissions:\n  contents: read\nsteps:\n  - run: npm test\n'), [REPO, '--dry-run'])
+  assert.equal(warningLine(lines, PUSH_WARNING), undefined)
+})
+
+test('does not warn about a push when the repo cannot have a ruleset', () => {
+  const routes = withWorkflow('permissions:\n  contents: write\nsteps:\n  - run: git push\n', privateRoutes())
+  const { gh } = rulesetsForbidden(routes)
+  const lines = []
+  run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
+  assert.equal(warningLine(lines, PUSH_WARNING), undefined)
+})
+
+test('reads each workflow one time for the action scan and the token warnings', () => {
+  const { calls } = runWith(withWorkflow('steps:\n  - run: git push\n'), [REPO, '--dry-run'])
+  assert.equal(calls.filter((call) => call.path === `${BASE}/contents/.github/workflows/ci.yml?ref=main`).length, 1)
+})
