@@ -29,6 +29,21 @@ test('the template Dependabot config waits 7 days before it proposes a new relea
   assert.match(templateFile('.github/dependabot.yml').content, /cooldown:\n\s+default-days: 7\n/)
 })
 
+const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
+
+test('the title workflow runs for a merge queue', () => {
+  const triggers = templateFile(TITLE_WORKFLOW).content.split('\non:\n')[1].split('\n\n')[0]
+  assert.match(triggers, /^ {2}merge_group:/m)
+})
+
+test('the title workflow skips the title check for a merge queue, which has no PR title', () => {
+  assert.match(templateFile(TITLE_WORKFLOW).content, /if: github\.event_name != 'merge_group'/)
+})
+
+test('the title workflow puts each merge queue run in its own concurrency group', () => {
+  assert.match(templateFile(TITLE_WORKFLOW).content, /group: conventional-commits-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}/)
+})
+
 const AUTO_MERGE = '.github/workflows/dependabot-auto-merge.yml'
 
 test('the template Dependabot config puts every action update in one PR', () => {
