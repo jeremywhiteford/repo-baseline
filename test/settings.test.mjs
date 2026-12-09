@@ -102,3 +102,25 @@ test('code scanning default setup with CodeQL is turned on only for public repos
   assert.deepEqual(defaultSetup(true).body, { state: 'configured' })
   assert.equal(defaultSetup(false), undefined)
 })
+
+test('the merge queue option adds a merge queue that squash merges', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0, mergeQueue: true }), 'merge_queue')
+  assert.deepEqual(parameters, {
+    check_response_timeout_minutes: 60,
+    grouping_strategy: 'ALLGREEN',
+    max_entries_to_build: 5,
+    max_entries_to_merge: 5,
+    merge_method: 'SQUASH',
+    min_entries_to_merge: 1,
+    min_entries_to_merge_wait_minutes: 5,
+  })
+})
+
+test('the merge queue option removes the rule that a PR branch must be up to date', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: ['Tests'], approvals: 0, mergeQueue: true }), 'required_status_checks')
+  assert.equal(parameters.strict_required_status_checks_policy, false)
+})
+
+test('the ruleset has no merge queue by default', () => {
+  assert.equal(ruleOf(rulesetBody({ checks: [], approvals: 0 }), 'merge_queue'), undefined)
+})

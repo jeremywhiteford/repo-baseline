@@ -3,17 +3,19 @@ name: Conventional Commits
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
+  merge_group:
 
 permissions:
   contents: read
 
 concurrency:
-  group: conventional-commits-${{ github.event.pull_request.number }}
+  group: conventional-commits-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   conventional-commits:
     name: Conventional Commits
+    if: github.event_name != 'merge_group'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
