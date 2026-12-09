@@ -6,7 +6,7 @@ One command gives a GitHub repo a standard set of rules, settings, and CI checks
 npx github:jeremywhiteford/repo-baseline owner/repo --check Tests
 ```
 
-The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo.
+The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
 
 ## What it changes
 
@@ -59,6 +59,7 @@ The command reads the visibility of the repo from GitHub, so you do not give a f
 
 On a private repo, some features cost money:
 
+- Rulesets need a paid plan for the owner: GitHub Pro, Team, or Enterprise. On a free plan, the command stops before it changes anything.
 - Secret scanning and push protection need a paid GitHub Secret Protection licence. The command skips them on a private repo.
 - Code scanning with CodeQL needs a paid GitHub Code Security licence.
 - Each workflow run uses Actions minutes from the plan of the owner.
