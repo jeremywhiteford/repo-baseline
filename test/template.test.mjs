@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 import { actionReferences, actionViolations } from '../src/actions.mjs'
@@ -64,6 +65,32 @@ test('the auto-merge workflow uses the pull_request trigger, not pull_request_ta
 
 test('the auto-merge workflow turns on auto-merge with a squash merge', () => {
   assert.match(templateFile(AUTO_MERGE).content, /gh pr merge --auto --squash "\$PR_URL"/)
+})
+
+const PR_TEMPLATE = '.github/pull_request_template.md'
+
+test('the pull request template is a template file', () => {
+  assert.ok(TEMPLATE_PATHS.includes(PR_TEMPLATE))
+})
+
+test('the pull request template ends with a line that closes an issue on merge', () => {
+  assert.match(templateFile(PR_TEMPLATE).content, /\nCloses #\n$/)
+})
+
+test('the pull request template has no HTML comment that the squash commit would keep', () => {
+  assert.equal(templateFile(PR_TEMPLATE).content.includes('<!--'), false)
+})
+
+test('CONTRIBUTING.md lists the keywords that link a PR to an issue', () => {
+  const { content } = templateFile('CONTRIBUTING.md')
+  assert.match(content, /## Link an issue/)
+  for (const keyword of ['Closes #6', 'Closes owner/repo#6', 'Refs #6']) assert.ok(content.includes(keyword), keyword)
+})
+
+test('the package ships every template file', async () => {
+  const { files } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const shipped = (path) => files.some((entry) => path === entry || path.startsWith(`${entry}/`))
+  assert.deepEqual(TEMPLATE_PATHS.filter((path) => !shipped(path)), [])
 })
 
 test('keeps only the template files that the target repo does not have', () => {

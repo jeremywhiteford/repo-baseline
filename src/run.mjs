@@ -57,9 +57,16 @@ const write = (gh, { method, path, body }) => {
   return result.data
 }
 
+const requireAdmin = (gh, repo, info) => {
+  if (info.permissions?.admin === true) return
+  const login = read(gh, 'user')?.login ?? 'in use'
+  throw new Error(`The gh account ${login} has no admin access to ${repo}. Log in to gh with an account that has admin access, then run again.`)
+}
+
 const repoState = (gh, repo) => {
   const info = read(gh, `repos/${repo}`)
   if (!info) throw new Error(`Cannot find ${repo}. Check the name and your gh login.`)
+  requireAdmin(gh, repo, info)
   const branch = info.default_branch
   const head = branch && read(gh, `repos/${repo}/git/ref/heads/${branch}`)
   if (!head) throw new Error(`${repo} has no commits. Create it with a README first, for example gh repo create --add-readme.`)
