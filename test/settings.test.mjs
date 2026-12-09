@@ -95,3 +95,10 @@ test('private vulnerability reporting is turned on only for public repos', () =>
   assert.equal(hasReporting(true), true)
   assert.equal(hasReporting(false), false)
 })
+
+test('code scanning default setup with CodeQL is turned on only for public repos', () => {
+  const defaultSetup = (isPublic) =>
+    requestFor(settingsRequests('o/r', { isPublic, lockActions: true }), 'PATCH', 'repos/o/r/code-scanning/default-setup')
+  assert.deepEqual(defaultSetup(true).body, { state: 'configured' })
+  assert.equal(defaultSetup(false), undefined)
+})

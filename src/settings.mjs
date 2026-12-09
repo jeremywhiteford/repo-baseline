@@ -22,6 +22,8 @@ const SECRET_SCANNING = {
   },
 }
 
+const CODEQL_DEFAULT_SETUP = { state: 'configured' }
+
 const pullRequestRule = (approvals) => ({
   type: 'pull_request',
   parameters: {
@@ -66,6 +68,7 @@ export function rulesetBody({ checks, approvals }) {
 const publicRequests = (base) => [
   { method: 'PATCH', path: base, body: SECRET_SCANNING },
   { method: 'PUT', path: `${base}/private-vulnerability-reporting` },
+  { method: 'PATCH', path: `${base}/code-scanning/default-setup`, body: CODEQL_DEFAULT_SETUP },
 ]
 
 const actionLockRequests = (base) => [

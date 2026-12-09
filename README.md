@@ -42,6 +42,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 - The workflow token is read-only and cannot approve PRs.
 - Secret scanning and push protection are on for a public repo. A private repo needs GitHub Secret Protection for these, so the command skips them.
 - Private vulnerability reporting is on for a public repo. A researcher can then report a security problem without a public issue. The command skips it on a private repo.
+- Code scanning default setup with CodeQL is on for a public repo. A private repo needs GitHub Code Security for this, so the command skips it and gives the reason.
 
 **Actions permissions.** The repo allows only actions that GitHub owns, and each action must be pinned to a full commit SHA. The command reads the workflows on the default branch first, and each local action that they call. If a workflow uses an action that breaks these rules, the command does not change the actions permissions. It names each action that you must pin or replace.
 
@@ -63,7 +64,7 @@ On a private repo, some features cost money:
 
 - Rulesets need a paid plan for the owner: GitHub Pro, Team, or Enterprise. On a free plan, the command applies all the other settings and files, but the default branch gets no ruleset. It also leaves out Dependabot auto-merge, because no required check gates the merge. Run the command again after you upgrade the plan.
 - Secret scanning and push protection need a paid GitHub Secret Protection licence. The command skips them on a private repo.
-- Code scanning with CodeQL needs a paid GitHub Code Security licence.
+- Code scanning with CodeQL needs a paid GitHub Code Security licence. The command skips it on a private repo.
 - Each workflow run uses Actions minutes from the plan of the owner.
 
 If you make a private repo public later, run the command again. It then turns on the features for a public repo.

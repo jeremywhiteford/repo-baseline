@@ -16,6 +16,7 @@ const EMPTY_REPO = 409
 const FORBIDDEN = 403
 const NOT_FOUND = 404
 const NO_RULESETS = 'The default branch gets no ruleset, because rulesets on a private repo need a paid GitHub plan: GitHub Pro, Team, or Enterprise. The command also leaves out Dependabot auto-merge, because no required check gates the merge. Upgrade the plan of the owner, or make the repo public, then run again.'
+const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
 const FORMATTER_NOTE = 'The files use the Prettier defaults. If a format check fails, run the formatter of the repo on this branch and push the result.'
 const SECURITY_PR_NOTE = 'After the run, Dependabot can open one security PR for each known vulnerability, many of them in a few minutes.'
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
@@ -226,6 +227,7 @@ const reportPlan = (log, { repo, state, files, pending, requests, violations, no
   log(filesLine(files, pending))
   for (const request of requests) log(describe(request, { repo, current: state.current }))
   log(SECURITY_PR_NOTE)
+  if (!state.isPublic) log(NO_CODEQL)
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
   if (note) log(note)
 }
