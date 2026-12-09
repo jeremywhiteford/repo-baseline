@@ -39,7 +39,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 - Wiki and Projects are off.
 - Dependabot alerts and Dependabot security updates are on.
 - The workflow token is read-only and cannot approve PRs.
-- Secret scanning and push protection are on for a public repo. A private repo needs GitHub Advanced Security for these, so the command skips them.
+- Secret scanning and push protection are on for a public repo. A private repo needs GitHub Secret Protection for these, so the command skips them.
 
 **Actions permissions.** The repo allows only actions that GitHub owns, and each action must be pinned to a full commit SHA. The command reads the workflows on the default branch first, and each local action that they call. If a workflow uses an action that breaks these rules, the command does not change the actions permissions. It names each action that you must pin or replace.
 
@@ -52,6 +52,31 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 | `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Changes nothing. |
 
 Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.
+
+## Public and private repos
+
+The command reads the visibility of the repo from GitHub, so you do not give a flag for it.
+
+On a private repo, some features cost money:
+
+- Secret scanning and push protection need a paid GitHub Secret Protection licence. The command skips them on a private repo.
+- Code scanning with CodeQL needs a paid GitHub Code Security licence.
+- Each workflow run uses Actions minutes from the plan of the owner.
+
+If you make a private repo public later, run the command again. It then turns on the features for a public repo.
+
+## Existing repos and monorepos
+
+Run the command with `--dry-run` first, and read the plan. A run on a repo that already has CI, release bots, or many contributors can change how they work.
+
+| Risk | Severity |
+|---|---|
+| The workflow token becomes read-only. A workflow that pushes, comments, or publishes without its own `permissions:` block fails. | high |
+| The ruleset has no bypass. A release script that pushes to the default branch fails. | high |
+| Merge commits and rebase merges are turned off. | medium |
+| The wiki and Projects are turned off. GitHub keeps the wiki content. | medium |
+| The strict up-to-date rule makes each PR rebase after every merge. | low |
+| Classic branch protection stays, and applies together with the ruleset. | low |
 
 ## Run it again
 
