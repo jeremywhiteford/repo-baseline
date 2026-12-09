@@ -63,6 +63,11 @@ export function rulesetBody({ checks, approvals }) {
   }
 }
 
+const publicRequests = (base) => [
+  { method: 'PATCH', path: base, body: SECRET_SCANNING },
+  { method: 'PUT', path: `${base}/private-vulnerability-reporting` },
+]
+
 const actionLockRequests = (base) => [
   { method: 'PUT', path: `${base}/actions/permissions`, body: { enabled: true, allowed_actions: 'selected', sha_pinning_required: true } },
   { method: 'PUT', path: `${base}/actions/permissions/selected-actions`, body: { github_owned_allowed: true, verified_allowed: false, patterns_allowed: [] } },
@@ -82,6 +87,6 @@ export function settingsRequests(repo, { isPublic, lockActions, hasRuleset }) {
     { method: 'PUT', path: `${base}/automated-security-fixes` },
     { method: 'PUT', path: `${base}/actions/permissions/workflow`, body: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false } },
     ...(lockActions ? actionLockRequests(base) : []),
-    ...(isPublic ? [{ method: 'PATCH', path: base, body: SECRET_SCANNING }] : []),
+    ...(isPublic ? publicRequests(base) : []),
   ]
 }

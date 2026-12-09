@@ -102,3 +102,13 @@ test('keeps only the template files that the target repo does not have', () => {
   const files = [{ path: 'a', content: '1' }, { path: 'b', content: '2' }]
   assert.deepEqual(missingFiles(files, new Set(['a'])), [{ path: 'b', content: '2' }])
 })
+
+test('SECURITY.md is a template file', () => {
+  assert.ok(TEMPLATE_PATHS.includes('SECURITY.md'))
+})
+
+test('SECURITY.md sends a reporter to the Report a vulnerability button on the Security tab', () => {
+  const { content } = templateFile('SECURITY.md')
+  assert.match(content, /Report a vulnerability/)
+  assert.match(content, /Security/)
+})

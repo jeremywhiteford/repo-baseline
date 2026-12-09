@@ -419,3 +419,13 @@ test('a dry run warns that Dependabot can open security PRs after the run', () =
 test('a real run warns that Dependabot can open security PRs after the run', () => {
   assert.ok(runWith(baseRoutes()).lines.some((line) => SECURITY_PR_NOTE.test(line)))
 })
+
+test('a dry run on a public repo shows the request that turns on private vulnerability reporting', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  assert.ok(lines.includes(`PUT ${BASE}/private-vulnerability-reporting`))
+})
+
+test('a run on a private repo does not turn on private vulnerability reporting', () => {
+  const { writes } = runWith(privateRoutes())
+  assert.equal(writes.some((call) => call.path === `${BASE}/private-vulnerability-reporting`), false)
+})
