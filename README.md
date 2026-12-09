@@ -76,6 +76,7 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 | The ruleset has no bypass. A release script that pushes to the default branch fails. | high |
 | Merge commits and rebase merges are turned off. | medium |
 | The wiki and Projects are turned off. GitHub keeps the wiki content. | medium |
+| Dependabot security updates open one PR for each known vulnerability at the same time. A test monorepo got 7 npm PRs in 3 minutes. A person must merge each PR that does not update a GitHub Action. | medium |
 | The strict up-to-date rule makes each PR rebase after every merge. | low |
 | Classic branch protection stays, and applies together with the ruleset. | low |
 
