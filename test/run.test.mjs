@@ -123,6 +123,12 @@ test('leaves out the auto-merge workflow when the repo cannot have a ruleset', (
   assert.ok(paths.includes('.github/workflows/conventional-commits.yml'))
 })
 
+test('does not send the auto-merge setting when the repo cannot have a ruleset', () => {
+  const patches = runWithoutRulesets().writes.filter((call) => call.method === 'PATCH' && call.path === BASE)
+  assert.ok(patches.length)
+  assert.equal(patches.some((call) => 'allow_auto_merge' in call.body), false)
+})
+
 test('warns that the default branch has no ruleset and tells the user how to add one', () => {
   const { lines } = runWithoutRulesets([REPO, '--dry-run'])
   assert.ok(lines.some((line) => /no ruleset/.test(line) && /GitHub Pro, Team, or Enterprise/.test(line) && /run again/.test(line)))

@@ -234,7 +234,7 @@ const plan = (gh, { repo, checks, approvals }) => {
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
   const violations = workflowViolations(gh, repo, state.branch)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
-  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
+  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
   if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, note: NO_RULESETS }
   const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals })]
   return { repo, state, files, pending, requests, violations, note: titleCheckNote(titleCheck, pending) }

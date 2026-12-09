@@ -68,10 +68,16 @@ const actionLockRequests = (base) => [
   { method: 'PUT', path: `${base}/actions/permissions/selected-actions`, body: { github_owned_allowed: true, verified_allowed: false, patterns_allowed: [] } },
 ]
 
-export function settingsRequests(repo, { isPublic, lockActions }) {
+const repoSettings = (hasRuleset) => {
+  if (hasRuleset) return REPO_SETTINGS
+  const { allow_auto_merge, ...settings } = REPO_SETTINGS
+  return settings
+}
+
+export function settingsRequests(repo, { isPublic, lockActions, hasRuleset }) {
   const base = `repos/${repo}`
   return [
-    { method: 'PATCH', path: base, body: REPO_SETTINGS },
+    { method: 'PATCH', path: base, body: repoSettings(hasRuleset) },
     { method: 'PUT', path: `${base}/vulnerability-alerts` },
     { method: 'PUT', path: `${base}/automated-security-fixes` },
     { method: 'PUT', path: `${base}/actions/permissions/workflow`, body: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false } },
