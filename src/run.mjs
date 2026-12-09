@@ -121,12 +121,36 @@ const scanLocalAction = (context, reference) => {
   return file ? scanFile(context, file) : [`${reference} (no action.yml)`]
 }
 
-const workflowViolations = (gh, repo, branch) => {
+const PERMISSIONS = /^\s*permissions:/m
+const PUSH_PATTERNS = ['git push', 'changesets/action', 'semantic-release']
+
+const tokenRisks = (file) => {
+  if (file.encoding === 'none') return { path: file.path, noPermissions: false, pushes: [] }
+  const text = decode(file.content)
+  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: PUSH_PATTERNS.filter((pattern) => text.includes(pattern)) }
+}
+
+const scanWorkflows = (gh, repo, branch) => {
   const context = { gh, repo, branch, visited: new Set() }
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
-  const violations = entries.filter((entry) => YAML_FILE.test(entry.name)).flatMap((entry) => scanFile(context, readFile(context, entry.path)))
-  return [...new Set(violations)]
+  const files = entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
+  const violations = files.flatMap((file) => scanFile(context, file))
+  return { violations: [...new Set(violations)], risks: files.map(tokenRisks) }
 }
+
+const permissionsWarning = (risks) => {
+  const paths = risks.filter((risk) => risk.noPermissions).map((risk) => risk.path)
+  if (!paths.length) return []
+  return [`These workflows have no permissions: block, so a step that pushes, comments, or publishes fails with the read-only token: ${paths.join(', ')}. Add a permissions: block to each.`]
+}
+
+const pushWarning = (risks) => {
+  const pushers = risks.filter((risk) => risk.pushes.length).map((risk) => `${risk.path} (${risk.pushes.join(', ')})`)
+  if (!pushers.length) return []
+  return [`These workflows look like they push to the default branch, and the ${RULESET_NAME} ruleset has no bypass, so the push fails: ${pushers.join(', ')}. Change each to push to a branch and open a PR.`]
+}
+
+const tokenWarnings = (risks, hasRuleset) => [...permissionsWarning(risks), ...(hasRuleset ? pushWarning(risks) : [])]
 
 const filesToAdd = (gh, repo, branch, hasRulesets) => {
   const files = readTemplateFiles().filter((file) => hasRulesets || file.path !== AUTO_MERGE_WORKFLOW)
@@ -243,13 +267,14 @@ const describe = (request, { repo, current }) => {
   return `${method} ${path} ${JSON.stringify(body)}`
 }
 
-const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, note }) => {
+const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, warnings, note }) => {
   log(filesLine(files, pending))
   for (const request of requests) log(describe(request, { repo, current: state.current }))
   log(SECURITY_PR_NOTE)
   if (!state.isPublic) log(NO_CODEQL)
   if (others.length) log(otherRulesetsLine(others))
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
+  for (const warning of warnings) log(warning)
   if (note) log(note)
 }
 
@@ -259,13 +284,14 @@ const plan = (gh, { repo, checks, approvals }) => {
   const files = filesToAdd(gh, repo, state.branch, rulesets !== null)
   const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
-  const violations = workflowViolations(gh, repo, state.branch)
+  const { violations, risks } = scanWorkflows(gh, repo, state.branch)
+  const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
-  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, note: NO_RULESETS }
+  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, note: NO_RULESETS }
   const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals })]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  return { repo, state, files, pending, requests, others, violations, note: titleCheckNote(titleCheck, pending) }
+  return { repo, state, files, pending, requests, others, violations, warnings, note: titleCheckNote(titleCheck, pending) }
 }
 
 export function run(argv, { gh, log }) {
