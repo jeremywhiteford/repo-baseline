@@ -12,6 +12,11 @@ const PR_TITLE = 'ci: add the repo baseline'
 const PR_BODY = 'Adds the Conventional Commits check, the Dependabot config for GitHub Actions, Dependabot auto-merge, and CONTRIBUTING.md from repo-baseline.'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 const APPROVALS = /^(\d|10)$/
+const EMPTY_REPO = 409
+const FORBIDDEN = 403
+const NOT_FOUND = 404
+const PRIVATE_RULESETS = 'Rulesets on a private repo need a paid GitHub plan: GitHub Pro, Team, or Enterprise. Upgrade the plan of the owner, or make the repo public, then run again.'
+const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
 
 const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
 
@@ -63,12 +68,20 @@ const requireAdmin = (gh, repo, info) => {
   throw new Error(`The gh account ${login} has no admin access to ${repo}. Log in to gh with an account that has admin access, then run again.`)
 }
 
+const readHead = (gh, repo, branch) => {
+  const path = `repos/${repo}/git/ref/heads/${branch}`
+  const result = gh('GET', path)
+  if (result.ok) return result.data
+  if (result.status === NOT_FOUND || result.status === EMPTY_REPO) return null
+  throw requestError('GET', path, result)
+}
+
 const repoState = (gh, repo) => {
   const info = read(gh, `repos/${repo}`)
   if (!info) throw new Error(`Cannot find ${repo}. Check the name and your gh login.`)
   requireAdmin(gh, repo, info)
   const branch = info.default_branch
-  const head = branch && read(gh, `repos/${repo}/git/ref/heads/${branch}`)
+  const head = branch && readHead(gh, repo, branch)
   if (!head) throw new Error(`${repo} has no commits. Create it with a README first, for example gh repo create --add-readme.`)
   return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public', current: info }
 }
@@ -117,16 +130,33 @@ const filesToAdd = (gh, repo, branch) => {
   return missingFiles(files, existing)
 }
 
-const rulesetRequest = (gh, repo, rules) => {
-  const existing = (read(gh, `repos/${repo}/rulesets`) ?? []).find((ruleset) => ruleset.name === RULESET_NAME)
+const readRulesets = (gh, repo, isPublic) => {
+  const path = `repos/${repo}/rulesets`
+  const result = gh('GET', path)
+  if (result.ok) return result.data ?? []
+  if (result.status === FORBIDDEN && !isPublic) throw new Error(PRIVATE_RULESETS)
+  if (result.status === NOT_FOUND) return []
+  throw requestError('GET', path, result)
+}
+
+const rulesetRequest = (gh, repo, isPublic, rules) => {
+  const existing = readRulesets(gh, repo, isPublic).find((ruleset) => ruleset.name === RULESET_NAME)
   const path = existing ? `repos/${repo}/rulesets/${existing.id}` : `repos/${repo}/rulesets`
   return { method: existing ? 'PUT' : 'POST', path, body: rulesetBody(rules) }
+}
+
+const writeTree = (gh, repo, body) => {
+  const path = `repos/${repo}/git/trees`
+  const result = gh('POST', path, body)
+  if (result.ok) return result.data
+  if (result.status === NOT_FOUND) throw new Error(WORKFLOW_SCOPE)
+  throw requestError('POST', path, result)
 }
 
 const openPullRequest = (gh, repo, { branch, headSha }, files) => {
   const baseTree = read(gh, `repos/${repo}/git/commits/${headSha}`).tree.sha
   const tree = files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content }))
-  const treeSha = write(gh, { method: 'POST', path: `repos/${repo}/git/trees`, body: { base_tree: baseTree, tree } }).sha
+  const treeSha = writeTree(gh, repo, { base_tree: baseTree, tree }).sha
   const commit = write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree: treeSha, parents: [headSha] } })
   write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha: commit.sha } })
   const pull = { title: PR_TITLE, head: BRANCH, base: branch, body: PR_BODY }
@@ -203,7 +233,7 @@ const plan = (gh, { repo, checks, approvals }) => {
   const violations = workflowViolations(gh, repo, state.branch)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
-  const requests = [...settings, rulesetRequest(gh, repo, { checks: required, approvals })]
+  const requests = [...settings, rulesetRequest(gh, repo, state.isPublic, { checks: required, approvals })]
   return { repo, state, files, pending, requests, violations, note: titleCheckNote(titleCheck, pending) }
 }
 

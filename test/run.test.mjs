@@ -87,6 +87,44 @@ test('a dry run also stops when the gh account has no admin access', () => {
   assert.throws(() => runWith(withoutAdmin(), [REPO, '--dry-run']), /no admin access/)
 })
 
+const failingOn = (routes, match, failure) => {
+  const { gh, calls } = fakeGh(routes)
+  const failing = (method, path, body) => (match(method, path) ? { ok: false, data: null, ...failure } : gh(method, path, body))
+  return { gh: failing, calls }
+}
+
+test('shows the no-commits message when GitHub says the repo is empty', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => path === `${BASE}/git/ref/heads/main`, { status: 409, message: 'Git Repository is empty.' })
+  assert.throws(() => run([REPO, '--dry-run'], { gh, log: () => {} }), /has no commits/)
+})
+
+const privateRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'private', permissions: { admin: true } } })
+
+const rulesetsForbidden = (routes) =>
+  failingOn(routes, (method, path) => method === 'GET' && path === `${BASE}/rulesets`, { status: 403, message: 'Upgrade to GitHub Pro or make this repository public to enable this feature.' })
+
+test('stops before any change when the plan of a private repo has no rulesets', () => {
+  const { gh, calls } = rulesetsForbidden(privateRoutes())
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /Rulesets on a private repo need a paid GitHub plan/)
+  assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
+})
+
+test('tells the user to upgrade the plan or make the repo public', () => {
+  const { gh } = rulesetsForbidden(privateRoutes())
+  assert.throws(() => run([REPO, '--dry-run'], { gh, log: () => {} }), /GitHub Pro, Team, or Enterprise.*or make the repo public/s)
+})
+
+test('keeps the GitHub error for a forbidden ruleset read on a public repo', () => {
+  const { gh } = rulesetsForbidden(baseRoutes())
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 403: Upgrade to GitHub Pro/)
+})
+
+test('tells the user to add the workflow scope when GitHub refuses the workflow files', () => {
+  const { gh, calls } = failingOn(baseRoutes(), (method, path) => method === 'POST' && path === `${BASE}/git/trees`, { status: 404, message: 'Not Found' })
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /gh auth refresh -s workflow/)
+  assert.equal(calls.some((call) => call.path === `${BASE}/rulesets` && call.method === 'POST'), false)
+})
+
 test('a dry run reads the repo but changes nothing', () => {
   const { writes, lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
   assert.deepEqual(writes, [])
