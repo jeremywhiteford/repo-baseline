@@ -24,6 +24,10 @@ test('the template Dependabot config gives update PRs a Conventional Commits tit
 
 const templateFile = (path) => readTemplateFiles().find((file) => file.path === path)
 
+test('the template Dependabot config waits 7 days before it proposes a new release', () => {
+  assert.match(templateFile('.github/dependabot.yml').content, /cooldown:\n\s+default-days: 7\n/)
+})
+
 const AUTO_MERGE = '.github/workflows/dependabot-auto-merge.yml'
 
 test('the template Dependabot config puts every action update in one PR', () => {
