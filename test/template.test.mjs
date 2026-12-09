@@ -32,7 +32,7 @@ test('the template Dependabot config waits 7 days before it proposes a new relea
 const AUTO_MERGE = '.github/workflows/dependabot-auto-merge.yml'
 
 test('the template Dependabot config puts every action update in one PR', () => {
-  assert.match(templateFile('.github/dependabot.yml').content, /groups:\n\s+github-actions:\n\s+patterns:\n\s+- '\*'/)
+  assert.match(templateFile('.github/dependabot.yml').content, /groups:\n\s+github-actions:\n\s+patterns:\n\s+- ["']\*["']/)
 })
 
 test('the auto-merge workflow is a template file', () => {
