@@ -214,7 +214,7 @@ test('stops and names the request when GitHub rejects a change', () => {
 const withBaselineBranch = (openPulls) => ({
   ...baseRoutes(),
   [`GET ${BASE}/git/ref/heads/repo-baseline`]: { object: { sha: 'old-commit' } },
-  [`GET ${BASE}/pulls?head=octo:repo-baseline&state=open`]: openPulls,
+  [`GET ${BASE}/pulls?head=octo%3Arepo-baseline&state=open`]: openPulls,
 })
 
 test('keeps the open baseline PR and still applies the settings on a second run', () => {
