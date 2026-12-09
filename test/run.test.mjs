@@ -200,6 +200,20 @@ test('keeps action permissions and names the actions that block the lock', () =>
   assert.ok(lines.some((line) => line.includes('actions/checkout@v4')))
 })
 
+test('names each action that blocks the lock once when two workflows use it', () => {
+  const routes = {
+    ...baseRoutes(),
+    [`GET ${BASE}/contents/.github/workflows?ref=main`]: [
+      { name: 'ci.yml', path: '.github/workflows/ci.yml' },
+      { name: 'release.yml', path: '.github/workflows/release.yml' },
+    ],
+    [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: encode('- uses: actions/checkout@v4\n- uses: actions/checkout@v4\n') },
+    [`GET ${BASE}/contents/.github/workflows/release.yml?ref=main`]: { content: encode('- uses: actions/checkout@v4\n') },
+  }
+  const line = runWith(routes).lines.find((text) => text.startsWith('Action permissions not changed'))
+  assert.equal(line.split('actions/checkout@v4').length - 1, 1)
+})
+
 test('locks action permissions when every workflow action is pinned and GitHub-owned', () => {
   const routes = {
     ...baseRoutes(),
