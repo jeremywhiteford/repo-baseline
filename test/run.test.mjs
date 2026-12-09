@@ -11,7 +11,8 @@ const SHA = 'a'.repeat(40)
 const encode = (text) => Buffer.from(text).toString('base64')
 
 const baseRoutes = () => ({
-  [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public' },
+  [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', permissions: { admin: true } },
+  ['GET user']: { login: 'octocat' },
   [`GET ${BASE}/git/ref/heads/main`]: { object: { sha: 'head-sha' } },
   [`GET ${BASE}/git/commits/head-sha`]: { tree: { sha: 'tree-sha' } },
   [`GET ${BASE}/rulesets`]: [],
@@ -68,6 +69,22 @@ test('rejects a missing repo, a bad repo name and a check with no name', () => {
 test('stops with a clear error when the repo has no commits', () => {
   const routes = { ...baseRoutes(), [`GET ${BASE}/git/ref/heads/main`]: null }
   assert.throws(() => runWith(routes), /has no commits/)
+})
+
+const withoutAdmin = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', permissions: { admin: false } } })
+
+test('stops before any change when the gh account has no admin access', () => {
+  const { gh, calls } = fakeGh(withoutAdmin())
+  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
+})
+
+test('names the gh account in use when it has no admin access', () => {
+  assert.throws(() => runWith(withoutAdmin()), /The gh account octocat has no admin access to octo\/app/)
+})
+
+test('a dry run also stops when the gh account has no admin access', () => {
+  assert.throws(() => runWith(withoutAdmin(), [REPO, '--dry-run']), /no admin access/)
 })
 
 test('a dry run reads the repo but changes nothing', () => {
@@ -279,7 +296,7 @@ test('keeps action permissions and names a workflow too large to scan', () => {
 })
 
 const dryRunLines = (info) => {
-  const routes = { ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', ...info } }
+  const routes = { ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', permissions: { admin: true }, ...info } }
   return runWith(routes, [REPO, '--dry-run']).lines
 }
 
