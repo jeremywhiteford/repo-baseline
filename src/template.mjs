@@ -5,6 +5,7 @@ export const TEMPLATE_PATHS = [
   '.github/workflows/dependabot-auto-merge.yml',
   '.github/scripts/check-conventional-title.mjs',
   '.github/dependabot.yml',
+  '.github/pull_request_template.md',
   'CONTRIBUTING.md',
 ]
 

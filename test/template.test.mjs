@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 import { actionReferences, actionViolations } from '../src/actions.mjs'
@@ -64,6 +65,22 @@ test('the auto-merge workflow uses the pull_request trigger, not pull_request_ta
 
 test('the auto-merge workflow turns on auto-merge with a squash merge', () => {
   assert.match(templateFile(AUTO_MERGE).content, /gh pr merge --auto --squash "\$PR_URL"/)
+})
+
+const PR_TEMPLATE = '.github/pull_request_template.md'
+
+test('the pull request template is a template file', () => {
+  assert.ok(TEMPLATE_PATHS.includes(PR_TEMPLATE))
+})
+
+test('the pull request template reminds the author to use a Conventional Commits title', () => {
+  assert.match(templateFile(PR_TEMPLATE).content, /Conventional Commits/)
+})
+
+test('the package ships every template file', async () => {
+  const { files } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  const shipped = (path) => files.some((entry) => path === entry || path.startsWith(`${entry}/`))
+  assert.deepEqual(TEMPLATE_PATHS.filter((path) => !shipped(path)), [])
 })
 
 test('keeps only the template files that the target repo does not have', () => {
