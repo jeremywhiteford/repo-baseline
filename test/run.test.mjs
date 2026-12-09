@@ -409,3 +409,13 @@ test('a dry run shows the body of the other requests', () => {
   const lines = dryRunLines({})
   assert.ok(lines.includes(`PUT ${BASE}/actions/permissions/workflow {"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}`))
 })
+
+const SECURITY_PR_NOTE = /Dependabot can open one security PR for each known vulnerability/
+
+test('a dry run warns that Dependabot can open security PRs after the run', () => {
+  assert.ok(runWith(baseRoutes(), [REPO, '--dry-run']).lines.some((line) => SECURITY_PR_NOTE.test(line)))
+})
+
+test('a real run warns that Dependabot can open security PRs after the run', () => {
+  assert.ok(runWith(baseRoutes()).lines.some((line) => SECURITY_PR_NOTE.test(line)))
+})
