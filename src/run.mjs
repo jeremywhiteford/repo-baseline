@@ -122,7 +122,8 @@ const scanLocalAction = (context, reference) => {
 const workflowViolations = (gh, repo, branch) => {
   const context = { gh, repo, branch, visited: new Set() }
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
-  return entries.filter((entry) => YAML_FILE.test(entry.name)).flatMap((entry) => scanFile(context, readFile(context, entry.path)))
+  const violations = entries.filter((entry) => YAML_FILE.test(entry.name)).flatMap((entry) => scanFile(context, readFile(context, entry.path)))
+  return [...new Set(violations)]
 }
 
 const filesToAdd = (gh, repo, branch, hasRulesets) => {
