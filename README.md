@@ -16,7 +16,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 |---|---|
 | `.github/workflows/conventional-commits.yml` | Checks that each PR title follows [Conventional Commits](https://www.conventionalcommits.org/) |
 | `.github/scripts/check-conventional-title.mjs` | The title check, with no dependencies |
-| `.github/dependabot.yml` | Opens a weekly PR to update the pinned actions |
+| `.github/dependabot.yml` | Opens one weekly PR that updates every pinned action |
 | `CONTRIBUTING.md` | Tells contributors about the title format and the merge rules |
 
 **A ruleset named `baseline` on the default branch.** The ruleset has no bypass, so it applies to admins too.

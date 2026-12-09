@@ -22,6 +22,12 @@ test('the template Dependabot config gives update PRs a Conventional Commits tit
   assert.match(config.content, /include: scope/)
 })
 
+const templateFile = (path) => readTemplateFiles().find((file) => file.path === path)
+
+test('the template Dependabot config puts every action update in one PR', () => {
+  assert.match(templateFile('.github/dependabot.yml').content, /groups:\n\s+github-actions:\n\s+patterns:\n\s+- '\*'/)
+})
+
 test('keeps only the template files that the target repo does not have', () => {
   const files = [{ path: 'a', content: '1' }, { path: 'b', content: '2' }]
   assert.deepEqual(missingFiles(files, new Set(['a'])), [{ path: 'b', content: '2' }])
