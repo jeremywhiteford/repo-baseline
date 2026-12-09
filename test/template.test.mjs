@@ -51,6 +51,11 @@ test('the auto-merge workflow skips a push to a Dependabot branch by anyone else
   assert.match(templateFile(AUTO_MERGE).content, /&& github\.actor == 'dependabot\[bot\]'/)
 })
 
+test('the auto-merge workflow turns on auto-merge only for GitHub Actions updates', () => {
+  const enableJob = templateFile(AUTO_MERGE).content.split('disable-auto-merge:')[0]
+  assert.match(enableJob, /if: .*&& startsWith\(github\.event\.pull_request\.head\.ref, 'dependabot\/github_actions\/'\)\n/)
+})
+
 test('the auto-merge workflow turns auto-merge off when anyone else pushes to a Dependabot PR', () => {
   const { content } = templateFile(AUTO_MERGE)
   assert.match(content, /if: github\.event\.pull_request\.user\.login == 'dependabot\[bot\]' && github\.actor != 'dependabot\[bot\]'/)

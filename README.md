@@ -17,7 +17,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 | `.github/workflows/conventional-commits.yml` | Checks that each PR title follows [Conventional Commits](https://www.conventionalcommits.org/) |
 | `.github/scripts/check-conventional-title.mjs` | The title check, with no dependencies |
 | `.github/dependabot.yml` | Opens one weekly PR that updates every pinned action. A new release waits 7 days before Dependabot proposes it. |
-| `.github/workflows/dependabot-auto-merge.yml` | Turns on auto-merge for each Dependabot PR. GitHub merges the PR after the required checks pass. |
+| `.github/workflows/dependabot-auto-merge.yml` | Turns on auto-merge for each Dependabot PR that updates GitHub Actions. GitHub merges the PR after the required checks pass. A person must merge each other Dependabot PR, such as an npm or security update. |
 | `.github/pull_request_template.md` | Gives each new PR a body outline and a line that closes an issue |
 | `CONTRIBUTING.md` | Tells contributors about the title format and the merge rules |
 
