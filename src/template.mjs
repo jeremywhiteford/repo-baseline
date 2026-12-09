@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 
 export const TEMPLATE_PATHS = [
   '.github/workflows/conventional-commits.yml',
+  '.github/workflows/dependabot-auto-merge.yml',
   '.github/scripts/check-conventional-title.mjs',
   '.github/dependabot.yml',
   'CONTRIBUTING.md',
