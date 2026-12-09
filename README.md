@@ -59,7 +59,7 @@ The command reads the visibility of the repo from GitHub, so you do not give a f
 
 On a private repo, some features cost money:
 
-- Rulesets need a paid plan for the owner: GitHub Pro, Team, or Enterprise. On a free plan, the command stops before it changes anything.
+- Rulesets need a paid plan for the owner: GitHub Pro, Team, or Enterprise. On a free plan, the command applies all the other settings and files, but the default branch gets no ruleset. It also leaves out Dependabot auto-merge, because no required check gates the merge. Run the command again after you upgrade the plan.
 - Secret scanning and push protection need a paid GitHub Secret Protection licence. The command skips them on a private repo.
 - Code scanning with CodeQL needs a paid GitHub Code Security licence.
 - Each workflow run uses Actions minutes from the plan of the owner.

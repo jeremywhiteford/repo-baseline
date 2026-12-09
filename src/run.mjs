@@ -9,13 +9,13 @@ const BRANCH = 'repo-baseline'
 const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
 const NO_BRANCH = { branchExists: false }
 const PR_TITLE = 'ci: add the repo baseline'
-const PR_BODY = 'Adds the Conventional Commits check, the Dependabot config for GitHub Actions, Dependabot auto-merge, and CONTRIBUTING.md from repo-baseline.'
+const AUTO_MERGE_WORKFLOW = '.github/workflows/dependabot-auto-merge.yml'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 const APPROVALS = /^(\d|10)$/
 const EMPTY_REPO = 409
 const FORBIDDEN = 403
 const NOT_FOUND = 404
-const PRIVATE_RULESETS = 'Rulesets on a private repo need a paid GitHub plan: GitHub Pro, Team, or Enterprise. Upgrade the plan of the owner, or make the repo public, then run again.'
+const NO_RULESETS = 'The default branch gets no ruleset, because rulesets on a private repo need a paid GitHub plan: GitHub Pro, Team, or Enterprise. The command also leaves out Dependabot auto-merge, because no required check gates the merge. Upgrade the plan of the owner, or make the repo public, then run again.'
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
 
 const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
@@ -124,8 +124,8 @@ const workflowViolations = (gh, repo, branch) => {
   return entries.filter((entry) => YAML_FILE.test(entry.name)).flatMap((entry) => scanFile(context, readFile(context, entry.path)))
 }
 
-const filesToAdd = (gh, repo, branch) => {
-  const files = readTemplateFiles()
+const filesToAdd = (gh, repo, branch, hasRulesets) => {
+  const files = readTemplateFiles().filter((file) => hasRulesets || file.path !== AUTO_MERGE_WORKFLOW)
   const existing = new Set(files.filter((file) => read(gh, `repos/${repo}/contents/${file.path}?ref=${branch}`)).map((file) => file.path))
   return missingFiles(files, existing)
 }
@@ -134,13 +134,13 @@ const readRulesets = (gh, repo, isPublic) => {
   const path = `repos/${repo}/rulesets`
   const result = gh('GET', path)
   if (result.ok) return result.data ?? []
-  if (result.status === FORBIDDEN && !isPublic) throw new Error(PRIVATE_RULESETS)
+  if (result.status === FORBIDDEN && !isPublic) return null
   if (result.status === NOT_FOUND) return []
   throw requestError('GET', path, result)
 }
 
-const rulesetRequest = (gh, repo, isPublic, rules) => {
-  const existing = readRulesets(gh, repo, isPublic).find((ruleset) => ruleset.name === RULESET_NAME)
+const rulesetRequest = (repo, rulesets, rules) => {
+  const existing = rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
   const path = existing ? `repos/${repo}/rulesets/${existing.id}` : `repos/${repo}/rulesets`
   return { method: existing ? 'PUT' : 'POST', path, body: rulesetBody(rules) }
 }
@@ -159,7 +159,8 @@ const openPullRequest = (gh, repo, { branch, headSha }, files) => {
   const treeSha = writeTree(gh, repo, { base_tree: baseTree, tree }).sha
   const commit = write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree: treeSha, parents: [headSha] } })
   write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha: commit.sha } })
-  const pull = { title: PR_TITLE, head: BRANCH, base: branch, body: PR_BODY }
+  const body = `Adds these files from repo-baseline: ${files.map((file) => file.path).join(', ')}.`
+  const pull = { title: PR_TITLE, head: BRANCH, base: branch, body }
   return write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url
 }
 
@@ -227,13 +228,15 @@ const reportPlan = (log, { repo, state, files, pending, requests, violations, no
 
 const plan = (gh, { repo, checks, approvals }) => {
   const state = repoState(gh, repo)
-  const files = filesToAdd(gh, repo, state.branch)
+  const rulesets = readRulesets(gh, repo, state.isPublic)
+  const files = filesToAdd(gh, repo, state.branch, rulesets !== null)
   const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
   const violations = workflowViolations(gh, repo, state.branch)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
-  const requests = [...settings, rulesetRequest(gh, repo, state.isPublic, { checks: required, approvals })]
+  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, note: NO_RULESETS }
+  const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals })]
   return { repo, state, files, pending, requests, violations, note: titleCheckNote(titleCheck, pending) }
 }
 

@@ -103,15 +103,40 @@ const privateRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branc
 const rulesetsForbidden = (routes) =>
   failingOn(routes, (method, path) => method === 'GET' && path === `${BASE}/rulesets`, { status: 403, message: 'Upgrade to GitHub Pro or make this repository public to enable this feature.' })
 
-test('stops before any change when the plan of a private repo has no rulesets', () => {
+const runWithoutRulesets = (argv = [REPO]) => {
   const { gh, calls } = rulesetsForbidden(privateRoutes())
-  assert.throws(() => run([REPO], { gh, log: () => {} }), /Rulesets on a private repo need a paid GitHub plan/)
-  assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
+  const lines = []
+  run(argv, { gh, log: (line) => lines.push(line) })
+  return { lines, writes: calls.filter((call) => call.method !== 'GET') }
+}
+
+test('applies the settings but no ruleset when the plan of a private repo has no rulesets', () => {
+  const { writes } = runWithoutRulesets()
+  assert.ok(writes.some((call) => call.path === `${BASE}/actions/permissions/workflow`))
+  assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/rulesets`)), false)
 })
 
-test('tells the user to upgrade the plan or make the repo public', () => {
-  const { gh } = rulesetsForbidden(privateRoutes())
-  assert.throws(() => run([REPO, '--dry-run'], { gh, log: () => {} }), /GitHub Pro, Team, or Enterprise.*or make the repo public/s)
+test('leaves out the auto-merge workflow when the repo cannot have a ruleset', () => {
+  const tree = runWithoutRulesets().writes.find((call) => call.path === `${BASE}/git/trees`)
+  const paths = tree.body.tree.map((entry) => entry.path)
+  assert.equal(paths.includes('.github/workflows/dependabot-auto-merge.yml'), false)
+  assert.ok(paths.includes('.github/workflows/conventional-commits.yml'))
+})
+
+test('warns that the default branch has no ruleset and tells the user how to add one', () => {
+  const { lines } = runWithoutRulesets([REPO, '--dry-run'])
+  assert.ok(lines.some((line) => /no ruleset/.test(line) && /GitHub Pro, Team, or Enterprise/.test(line) && /run again/.test(line)))
+})
+
+test('does not tell the user to merge the baseline PR to require the title check when no ruleset is possible', () => {
+  const { lines } = runWithoutRulesets([REPO, '--dry-run'])
+  assert.equal(lines.some((line) => line.includes('Merge the baseline PR')), false)
+})
+
+test('lists the added files in the body of the baseline PR', () => {
+  const pull = runWithoutRulesets().writes.find((call) => call.path === `${BASE}/pulls`)
+  assert.ok(pull.body.body.includes('.github/workflows/conventional-commits.yml'))
+  assert.equal(pull.body.body.includes('dependabot-auto-merge.yml'), false)
 })
 
 test('keeps the GitHub error for a forbidden ruleset read on a public repo', () => {
