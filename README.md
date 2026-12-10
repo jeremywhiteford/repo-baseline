@@ -2,6 +2,12 @@
 
 One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have. It helps a solo maintainer, a small agency, or a team admin who starts new repos often and wants each repo to get the same setup.
 
+Go to the steps for your task:
+
+- [Start a new repo](#quickstart-for-a-new-repo)
+- [Preview the changes to an existing repo](#quickstart-for-an-existing-repo)
+- [Contribute to the CLI](CONTRIBUTING.md)
+
 The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
 
 ## What it adds to a starter template
