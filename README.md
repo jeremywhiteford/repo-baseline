@@ -2,13 +2,49 @@
 
 One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
 
+The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
+
+## Quickstart for a new repo
+
+These steps start from a new public repo with a README and no workflows. For a private repo, read [Public and private repos](#public-and-private-repos) first.
+
+1. Create the repo with a README. The command needs one commit on the default branch.
+
+   ```sh
+   gh repo create owner/repo --public --add-readme
+   ```
+
+2. Run the command. It opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
+
+   ```sh
+   npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo
+   ```
+
+3. Merge the baseline PR. The PR needs no approvals.
+
+   ```sh
+   gh pr merge repo-baseline --squash -R owner/repo
+   ```
+
+4. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR.
+
+   ```sh
+   npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo
+   ```
+
+### Add a required check
+
+Add a check only after you see it report on a PR. Add your CI workflow, open a PR, and let the workflow run. Copy the check name that GitHub shows on the PR. Then give the name to `--check`. This example requires a check named `Tests`:
+
 ```sh
 npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo --check Tests
 ```
 
-The `#v0.1.0` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
+A later run without `--check` keeps the check. A required check that never reports blocks every PR.
 
-The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
+### Pin the version
+
+The `#v0.1.0` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
 
 ## What it changes
 
