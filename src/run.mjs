@@ -1,6 +1,6 @@
 import { actionReferences, actionViolations } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
-import { RULESET_NAME, TITLE_CHECK, rulesetBody, settingsRequests } from './settings.mjs'
+import { RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests } from './settings.mjs'
 import { missingFiles, readTemplateFiles } from './template.mjs'
 
 export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--merge-queue] [--dry-run]'
@@ -296,12 +296,23 @@ const filesLine = (files, pending) => {
   return `Add in a PR: ${files.map((file) => file.path).join(', ')}`
 }
 
-const applyRequest = (gh, request) => {
-  try {
-    write(gh, request)
-  } catch (error) {
-    throw new Error(`${error.message}\nThe command applied only part of the baseline. Run the command again to finish.`)
-  }
+const stepName = ({ method, path, body }, repo) =>
+  path === `repos/${repo}` && body ? `${method} ${path} (${Object.keys(body).join(', ')})` : `${method} ${path}`
+
+const partialError = (error, requests, index, repo) => {
+  const names = (list) => list.map((request) => stepName(request, repo)).join(', ') || 'none'
+  const steps = `Applied: ${names(requests.slice(0, index))}.\nNot applied: ${names(requests.slice(index))}.`
+  return new Error(`${error.message}\nThe command applied only part of the baseline.\n${steps}\nRun the command again to finish.`)
+}
+
+const applyRequests = (gh, requests, repo) => {
+  requests.forEach((request, index) => {
+    try {
+      write(gh, request)
+    } catch (error) {
+      throw partialError(error, requests, index, repo)
+    }
+  })
 }
 
 const isFlat = (body) => Object.values(body).every((value) => typeof value !== 'object')
@@ -382,10 +393,10 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
-  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
+  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
   if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const queued = mergeQueue && canMergeQueue(state)
-  const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals, mergeQueue: queued })]
+  const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals, mergeQueue: queued }), autoMergeRequest(repo)]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
   const notes = [titleCheckNote(titleCheck, pending), mergeQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
   const queueWarnings = queued ? mergeGroupWarning(checks, jobs) : []
@@ -399,6 +410,6 @@ export function run(argv, { gh, log }) {
   reportPlan(log, described, steps)
   if (options.dryRun) return
   if (steps.files.length && !steps.pending.branchExists) log(`Opened ${openPullRequest(gh, options.repo, steps.state, steps.files)}`)
-  for (const { request } of described.filter(needsWrite)) applyRequest(gh, request)
+  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), options.repo)
   log(`Applied the baseline to ${options.repo}.`)
 }

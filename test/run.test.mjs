@@ -333,6 +333,47 @@ test('tells the user to run the command again when a setting fails part way', ()
   assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /Run the command again to finish/)
 })
 
+const isAutoMerge = (call) => call.method === 'PATCH' && call.path === BASE && call.body.allow_auto_merge === true
+const isRulesetWrite = (call) => call.method === 'POST' && call.path === `${BASE}/rulesets`
+
+const failingRuleset = (routes = baseRoutes()) => failingOn(routes, (method, path) => isRulesetWrite({ method, path }), { status: 500, message: 'Server Error' })
+
+const captureError = (action) => {
+  try {
+    action()
+  } catch (error) {
+    return error
+  }
+  return null
+}
+
+test('turns on auto-merge after the ruleset on a fresh install', () => {
+  const { writes } = runWith(baseRoutes())
+  const autoMerge = writes.findIndex(isAutoMerge)
+  assert.ok(autoMerge > writes.findIndex(isRulesetWrite), JSON.stringify(writes.map((call) => `${call.method} ${call.path}`)))
+})
+
+test('leaves auto-merge off when the ruleset request fails', () => {
+  const { gh, calls } = failingRuleset()
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 500/)
+  assert.equal(calls.some(isAutoMerge), false)
+})
+
+test('names the steps that succeeded and the steps that remain when a request fails', () => {
+  const { gh } = failingRuleset()
+  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  assert.match(error.message, new RegExp(`Applied: [^\\n]*PUT ${BASE}/vulnerability-alerts`))
+  assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
+})
+
+test('a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge', () => {
+  const { gh } = failingRuleset()
+  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  const { writes } = runWith(withBaselineBranch([{ html_url: 'https://github.com/octo/app/pull/1' }]))
+  assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
+  assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
+})
+
 test('rejects a second repo argument', () => {
   assert.throws(() => parseArgs([REPO, 'octo/other']), /one repo/)
 })
@@ -760,7 +801,7 @@ const requestLine = (routes, path) => requestLines(routes).find((line) => line.s
 
 test('a dry run on a repo with the full baseline shows no change on each request', () => {
   const lines = requestLines(fullBaselineRoutes())
-  assert.equal(lines.length, 10)
+  assert.equal(lines.length, 11)
   assert.deepEqual(lines.filter((line) => !line.endsWith(': no change')), [])
 })
 
