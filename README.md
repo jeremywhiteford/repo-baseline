@@ -3,8 +3,10 @@
 One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
 
 ```sh
-npx github:jeremywhiteford/repo-baseline owner/repo --check Tests
+npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo --check Tests
 ```
+
+The `#v0.1.0` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
 
 The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
 

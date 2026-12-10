@@ -1,0 +1,44 @@
+# Release process
+
+Each release has a version in `package.json`, a tag `vX.Y.Z` on one commit of `main`, and a GitHub release. The README install command uses the tag. A test fails when the tag in the README command and the version in `package.json` are different.
+
+## Tag protection
+
+The `release-tags` ruleset applies to `refs/tags/v*`. It blocks the update and the deletion of a tag, and it has no bypass. A person can make a new tag. While the ruleset is active, nobody can move or delete a tag, so a tag always starts the same commit.
+
+## Steps
+
+Replace `X.Y.Z` with the new version.
+
+1. Open a PR that sets `version` in `package.json` to `X.Y.Z`.
+2. In the same PR, change the README install command to `#vX.Y.Z`.
+3. Merge the PR.
+4. Get the commit SHA of the merge:
+
+   ```sh
+   SHA=$(gh pr view <number> -R jeremywhiteford/repo-baseline --json mergeCommit --jq .mergeCommit.oid)
+   ```
+
+5. Make the tag and the release on that commit:
+
+   ```sh
+   gh release create vX.Y.Z -R jeremywhiteford/repo-baseline --target "$SHA" --title vX.Y.Z --notes "Version X.Y.Z, commit $SHA." --generate-notes
+   ```
+
+6. Make sure that the tag points to the commit. The command must show the same SHA:
+
+   ```sh
+   gh api repos/jeremywhiteford/repo-baseline/git/ref/tags/vX.Y.Z --jq .object.sha
+   ```
+
+7. Make sure that the install command starts the release. The command must show `X.Y.Z`:
+
+   ```sh
+   npx github:jeremywhiteford/repo-baseline#vX.Y.Z --version
+   ```
+
+Do steps 4 to 7 immediately after the merge. Until the tag exists, the README command on `main` fails.
+
+## Release notes
+
+The `--generate-notes` flag lists the title of each PR that merged after the last release. The PR titles follow Conventional Commits, so each line tells a user what changed. Read the notes on the release page, and remove each line that does not change the command for a user.
