@@ -626,3 +626,30 @@ test('gives only the no-ruleset note when a private repo cannot have a ruleset',
   assert.equal(hasMergeQueueNote(lines), false)
   assert.ok(lines.some((line) => /no ruleset/.test(line)))
 })
+
+const QUEUE_WARNING = 'no workflow with a merge_group trigger'
+
+const ciWorkflow = (on) => `name: CI\n${on}\npermissions:\n  contents: read\njobs:\n  test:\n    name: Tests\n    runs-on: ubuntu-latest\n`
+
+const queueRoutes = (on, owner = 'Organization') => ({ ...withWorkflow(ciWorkflow(on)), [`GET ${BASE}`]: ownedBy(owner)[`GET ${BASE}`] })
+
+const queueLines = (routes, argv = [REPO, '--merge-queue', '--check', 'Tests', '--check', 'Lint', '--dry-run']) => runWith(routes, argv).lines
+
+test('names each check that no workflow with a merge_group trigger defines', () => {
+  const line = warningLine(queueLines(queueRoutes('on: [pull_request, push]')), QUEUE_WARNING)
+  assert.ok(line.endsWith(': Tests, Lint. Add the merge_group trigger to the workflow of each check.'), line)
+})
+
+test('does not name a check whose job is in a workflow with a merge_group trigger', () => {
+  const line = warningLine(queueLines(queueRoutes('on: [pull_request, merge_group]')), QUEUE_WARNING)
+  assert.ok(line.includes(': Lint.'), line)
+})
+
+test('gives no merge_group warning without the merge queue flag', () => {
+  const lines = queueLines(queueRoutes('on: pull_request'), [REPO, '--check', 'Tests', '--dry-run'])
+  assert.equal(warningLine(lines, QUEUE_WARNING), undefined)
+})
+
+test('gives no merge_group warning when the merge queue does not apply to the repo', () => {
+  assert.equal(warningLine(queueLines(queueRoutes('on: pull_request', 'User')), QUEUE_WARNING), undefined)
+})

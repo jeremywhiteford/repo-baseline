@@ -65,6 +65,8 @@ A merge queue needs a public repo that an organization owns. On each other repo,
 
 The queue runs the required checks again on a merge group before the merge. Each workflow that you name with `--check` needs the `merge_group` trigger. Without the trigger, the check never reports, and the queue removes the PR. The Conventional Commits workflow has the trigger. It skips the title check on a merge group, because a merge group has no PR title. GitHub counts a skipped check as a pass.
 
+The plan names each `--check` that has no job in a workflow with the `merge_group` trigger. The command compares the check name with the `name:` of each job. It uses the job key when a job has no name. A matrix job and a job in a reusable workflow report a longer check name. The plan can then name a check that runs.
+
 The queue uses the GitHub defaults: a status check timeout of 60 minutes, a build limit of 5 merge groups, groups of 1 to 5 PRs, and a wait of 5 minutes for a full group. Each PR must pass its own checks.
 
 ## Public and private repos

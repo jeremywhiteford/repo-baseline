@@ -1,5 +1,5 @@
 import { actionReferences, actionViolations } from './actions.mjs'
-import { jobNames } from './jobs.mjs'
+import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
 import { RULESET_NAME, TITLE_CHECK, rulesetBody, settingsRequests } from './settings.mjs'
 import { missingFiles, readTemplateFiles } from './template.mjs'
 
@@ -140,12 +140,18 @@ const tokenRisks = (file) => {
   return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: PUSH_PATTERNS.filter((pattern) => text.includes(pattern)) }
 }
 
+const queueJobs = (file) => {
+  if (file.encoding === 'none') return []
+  const text = decode(file.content)
+  return hasMergeGroupTrigger(text) ? jobNames(text) : []
+}
+
 const scanWorkflows = (gh, repo, branch) => {
   const context = { gh, repo, branch, visited: new Set() }
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
   const files = entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
   const violations = files.flatMap((file) => scanFile(context, file))
-  return { violations: [...new Set(violations)], risks: files.map(tokenRisks), titleChecks: files.flatMap(titleChecksIn) }
+  return { violations: [...new Set(violations)], risks: files.map(tokenRisks), titleChecks: files.flatMap(titleChecksIn), queueJobs: files.flatMap(queueJobs) }
 }
 
 const permissionsWarning = (risks) => {
@@ -158,6 +164,12 @@ const pushWarning = (risks) => {
   const pushers = risks.filter((risk) => risk.pushes.length).map((risk) => `${risk.path} (${risk.pushes.join(', ')})`)
   if (!pushers.length) return []
   return [`These workflows look like they push to the default branch, and the ${RULESET_NAME} ruleset has no bypass, so the push fails: ${pushers.join(', ')}. Change each to push to a branch and open a PR.`]
+}
+
+const mergeGroupWarning = (checks, jobs) => {
+  const missing = checks.filter((check) => !jobs.includes(check))
+  if (!missing.length) return []
+  return [`The merge queue waits for each required check, but no workflow with a merge_group trigger has a job with this name: ${missing.join(', ')}. Add the merge_group trigger to the workflow of each check.`]
 }
 
 const tokenWarnings = (risks, hasRuleset) => [...permissionsWarning(risks), ...(hasRuleset ? pushWarning(risks) : [])]
@@ -302,7 +314,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const files = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
   const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
-  const { violations, risks, titleChecks } = scanWorkflows(gh, repo, state.branch)
+  const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
@@ -311,7 +323,8 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals, mergeQueue: queued })]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
   const notes = [titleCheckNote(titleCheck, pending), mergeQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
-  return { repo, state, files, pending, requests, others, violations, warnings, titleChecks, notes }
+  const queueWarnings = queued ? mergeGroupWarning(checks, jobs) : []
+  return { repo, state, files, pending, requests, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
 }
 
 export function run(argv, { gh, log }) {
