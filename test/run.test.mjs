@@ -1359,3 +1359,61 @@ test('a dry run with the reset flag names the required reviewers that the rulese
   const { lines } = runWith(protectedRoutes({ reviews: { required_reviewers: reviewers } }), [REPO, '--reset', '--dry-run'])
   assert.match(removalLine(lines), /pull_request\.required_reviewers/)
 })
+
+const resetDryRunRemovals = (reviews) => removalLine(runWith(protectedRoutes({ reviews }), [REPO, '--reset', '--dry-run']).lines)
+
+test('a dry run with the reset flag does not name a turned-off dismissal restriction', () => {
+  assert.doesNotMatch(resetDryRunRemovals({ dismissal_restriction: { enabled: false, allowed_actors: [] } }), /dismissal_restriction/)
+})
+
+test('a dry run with the reset flag does not name a review field whose nested values are all empty', () => {
+  assert.doesNotMatch(resetDryRunRemovals({ dismissal_restriction: { enabled: false, allowed_actors: [], options: { limit: 0, actors: {} } } }), /dismissal_restriction/)
+})
+
+test('a dry run with the reset flag names a turned-on dismissal restriction with no actors', () => {
+  assert.match(resetDryRunRemovals({ dismissal_restriction: { enabled: true, allowed_actors: [] } }), /pull_request\.dismissal_restriction/)
+})
+
+test('a dry run with the reset flag names a dismissal restriction that lists actors', () => {
+  const dismissal = { enabled: false, allowed_actors: [{ actor_id: 5, actor_type: 'Team' }] }
+  assert.match(resetDryRunRemovals({ dismissal_restriction: dismissal }), /pull_request\.dismissal_restriction/)
+})
+
+const LIVE_REVIEW_PARAMETERS = {
+  required_approving_review_count: 0,
+  dismiss_stale_reviews_on_push: false,
+  required_reviewers: [],
+  require_code_owner_review: false,
+  dismissal_restriction: { enabled: false, allowed_actors: [] },
+  require_last_push_approval: false,
+  required_review_thread_resolution: true,
+  require_extra_approval_for_unattributed_changes: true,
+  allowed_merge_methods: ['squash'],
+}
+
+const liveCheckParameters = (strict) => ({
+  strict_required_status_checks_policy: strict,
+  do_not_enforce_on_create: false,
+  required_status_checks: [
+    { context: TITLE_CHECK, integration_id: GITHUB_ACTIONS_APP_ID },
+    { context: CUSTOM_CHECK, integration_id: GITHUB_ACTIONS_APP_ID },
+  ],
+})
+
+const liveRuleset = (strict) => {
+  const ruleset = installedRuleset([CUSTOM_CHECK])
+  const rules = ruleset.rules.map((rule) => {
+    if (rule.type === 'pull_request') return { ...rule, parameters: LIVE_REVIEW_PARAMETERS }
+    if (rule.type === 'required_status_checks') return { ...rule, parameters: liveCheckParameters(strict) }
+    return rule
+  })
+  return { ...ruleset, rules }
+}
+
+for (const strict of [true, false]) {
+  test(`a dry run with the reset flag names no rule field of a live ruleset with a strict check policy of ${strict}`, () => {
+    const routes = { ...rerunRoutes([CUSTOM_CHECK]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: liveRuleset(strict) }
+    const { lines } = runWith(routes, [REPO, '--reset', '--dry-run'])
+    assert.doesNotMatch(removalLine(lines) ?? '', /pull_request\.|required_status_checks\./)
+  })
+}
