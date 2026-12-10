@@ -197,7 +197,7 @@ On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline
 
 - Squash merge only, with the PR title and body as the commit message.
 - GitHub deletes the PR branch after the merge.
-- Auto-merge is available on a repo that gets a ruleset. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
+- Auto-merge is available on a repo that gets a ruleset. The command turns on auto-merge only when the `baseline` ruleset requires at least one check. On a fresh repo, the first run requires no check, so it leaves auto-merge as it is and the plan tells you to merge the baseline PR, then run again. The second run requires the Conventional Commits check and turns on auto-merge. If the repo already allows auto-merge and no check is required, the baseline PR leaves out `.github/workflows/dependabot-auto-merge.yml`, so that no Dependabot PR merges with no check. A later run with a required check adds the workflow in a new PR. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
 - Wiki and Projects are off. Give `--keep` to keep either setting as it is.
 - Dependabot alerts and Dependabot security updates are on.
 - The workflow token is read-only and cannot approve PRs.
