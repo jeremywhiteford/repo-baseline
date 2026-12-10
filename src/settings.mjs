@@ -10,7 +10,6 @@ const REPO_SETTINGS = {
   squash_merge_commit_title: 'PR_TITLE',
   squash_merge_commit_message: 'PR_BODY',
   delete_branch_on_merge: true,
-  allow_auto_merge: true,
   has_wiki: false,
   has_projects: false,
 }
@@ -90,16 +89,14 @@ const actionLockRequests = (base) => [
   { method: 'PUT', path: `${base}/actions/permissions/selected-actions`, body: { github_owned_allowed: true, verified_allowed: false, patterns_allowed: [] } },
 ]
 
-const repoSettings = (hasRuleset) => {
-  if (hasRuleset) return REPO_SETTINGS
-  const { allow_auto_merge, ...settings } = REPO_SETTINGS
-  return settings
+export function autoMergeRequest(repo) {
+  return { method: 'PATCH', path: `repos/${repo}`, body: { allow_auto_merge: true } }
 }
 
-export function settingsRequests(repo, { isPublic, lockActions, hasRuleset }) {
+export function settingsRequests(repo, { isPublic, lockActions }) {
   const base = `repos/${repo}`
   return [
-    { method: 'PATCH', path: base, body: repoSettings(hasRuleset) },
+    { method: 'PATCH', path: base, body: REPO_SETTINGS },
     { method: 'PUT', path: `${base}/vulnerability-alerts` },
     { method: 'PUT', path: `${base}/automated-security-fixes` },
     { method: 'PUT', path: `${base}/actions/permissions/workflow`, body: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false } },
