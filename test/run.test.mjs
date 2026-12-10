@@ -801,7 +801,26 @@ test('gives the security PR note when Dependabot security updates are off', () =
   assert.ok(runWith(routes, [REPO, '--dry-run']).lines.some((line) => SECURITY_PR_NOTE.test(line)))
 })
 
-test('still applies each request on a real run when the repo has the full baseline', () => {
-  const { writes } = runWith(fullBaselineRoutes())
-  assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/${BASELINE_RULESET_ID}`))
+const writePaths = (writes) => writes.map((call) => `${call.method} ${call.path}`)
+
+test('sends no write on a real run when the repo has the full baseline', () => {
+  assert.deepEqual(writePaths(runWith(fullBaselineRoutes()).writes), [])
+})
+
+test('sends only the writes that the plan shows as a change on a real run', () => {
+  const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [TITLE_CHECK], approvals: 1, mergeQueue: false }).rules }
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/vulnerability-alerts`]: null, [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: ruleset }
+  assert.deepEqual(writePaths(runWith(routes).writes), [`PUT ${BASE}/vulnerability-alerts`, `PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}`])
+})
+
+test('sends the write on a real run when GitHub refuses to read the current value', () => {
+  const path = `${BASE}/code-scanning/default-setup`
+  const { gh, calls } = failingOn(fullBaselineRoutes(), (method, call) => method === 'GET' && call === path, { status: 403, message: 'Forbidden' })
+  run([REPO], { gh, log: () => {} })
+  assert.deepEqual(writePaths(calls.filter((call) => call.method !== 'GET')), [`PATCH ${path}`])
+})
+
+test('reads the current value of each request one time on a real run', () => {
+  const reads = runWith(fullBaselineRoutes()).calls.filter((call) => call.method === 'GET' && call.path === `${BASE}/actions/permissions/workflow`)
+  assert.equal(reads.length, 1)
 })

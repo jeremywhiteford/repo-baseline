@@ -103,7 +103,7 @@ The plan names each workflow with no `permissions:` block. It also names each wo
 
 ## Run it again
 
-The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
+The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. A real run sends only the requests that the plan does not show as `no change`. If GitHub refuses to read the current value, the command sends the request. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
 
 ## Why pin actions to a SHA
 
