@@ -3,7 +3,7 @@ import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
 import { RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests } from './settings.mjs'
 import { missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
-export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--merge-queue] [--dry-run]'
+export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--merge-queue] [--reset] [--dry-run]'
 
 const BRANCH = 'repo-baseline'
 const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
@@ -42,11 +42,12 @@ const parseApprovals = (value) => {
 }
 
 export function parseArgs(argv) {
-  const options = { repo: undefined, checks: [], dryRun: false, approvals: 0, mergeQueue: false }
+  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--dry-run') options.dryRun = true
     else if (arg === '--merge-queue') options.mergeQueue = true
+    else if (arg === '--reset') options.reset = true
     else if (arg === '--check') {
       const name = argv[index + 1]
       if (!name || name.startsWith('--')) throw usageError('--check needs a check name.')
@@ -249,8 +250,29 @@ const otherRulesetsLine = (names) =>
 
 const canMergeQueue = ({ isPublic, current }) => isPublic && current.owner?.type === ORGANIZATION
 
+const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false }
+
+const findBaseline = (rulesets) => rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
+
+const ruleParameters = (rules, type) => rules.find((rule) => rule.type === type)?.parameters
+
+const installedRules = (gh, repo, { id }) => {
+  const rules = read(gh, `repos/${repo}/rulesets/${id}`)?.rules ?? []
+  const checks = ruleParameters(rules, 'required_status_checks')?.required_status_checks ?? []
+  return {
+    approvals: ruleParameters(rules, 'pull_request')?.required_approving_review_count ?? 0,
+    checks: checks.filter((check) => check.context !== TITLE_CHECK),
+    mergeQueue: rules.some((rule) => rule.type === 'merge_queue'),
+  }
+}
+
+const keptRules = (gh, repo, rulesets, reset) => {
+  const existing = findBaseline(rulesets)
+  return existing && !reset ? installedRules(gh, repo, existing) : NOTHING_INSTALLED
+}
+
 const rulesetRequest = (repo, rulesets, rules) => {
-  const existing = rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
+  const existing = findBaseline(rulesets)
   const path = existing ? `repos/${repo}/rulesets/${existing.id}` : `repos/${repo}/rulesets`
   return { method: existing ? 'PUT' : 'POST', path, body: rulesetBody(rules) }
 }
@@ -390,7 +412,7 @@ const reportPlan = (log, described, { repo, state, files, pending, others = [], 
   for (const note of notes) log(note)
 }
 
-const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
+const plan = (gh, { repo, checks, approvals, mergeQueue, reset }) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const files = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
@@ -401,11 +423,15 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
   if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
-  const queued = mergeQueue && canMergeQueue(state)
-  const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals, mergeQueue: queued }), autoMergeRequest(repo)]
+  const kept = keptRules(gh, repo, rulesets, reset)
+  const wantsQueue = mergeQueue || kept.mergeQueue
+  const queued = wantsQueue && canMergeQueue(state)
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued }
+  const requests = [...settings, rulesetRequest(repo, rulesets, rules), autoMergeRequest(repo)]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  const notes = [titleCheckNote(titleCheck, pending), mergeQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
-  const queueWarnings = queued ? mergeGroupWarning(checks, jobs) : []
+  const notes = [titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
+  const queueChecks = [...new Set([...kept.checks.map((check) => check.context), ...checks])]
+  const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
   return { repo, state, files, pending, requests, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
 }
 

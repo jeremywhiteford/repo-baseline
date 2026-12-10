@@ -48,19 +48,24 @@ const MERGE_QUEUE_RULE = {
   },
 }
 
-const statusChecksRule = (checks, strict) => ({
+const statusCheck = (context) => ({ context, integration_id: GITHUB_ACTIONS_APP_ID })
+
+const statusChecks = (checks, kept) => {
+  const keptNames = kept.map((check) => check.context)
+  return [...kept, ...[...new Set(checks)].filter((context) => !keptNames.includes(context)).map(statusCheck)]
+}
+
+const statusChecksRule = (required, strict) => ({
   type: 'required_status_checks',
   parameters: {
     strict_required_status_checks_policy: strict,
     do_not_enforce_on_create: false,
-    required_status_checks: [...new Set(checks)].map((context) => ({
-      context,
-      integration_id: GITHUB_ACTIONS_APP_ID,
-    })),
+    required_status_checks: required,
   },
 })
 
-export function rulesetBody({ checks, approvals, mergeQueue }) {
+export function rulesetBody({ checks, kept = [], approvals, mergeQueue }) {
+  const required = statusChecks(checks, kept)
   return {
     name: RULESET_NAME,
     target: 'branch',
@@ -72,7 +77,7 @@ export function rulesetBody({ checks, approvals, mergeQueue }) {
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
       pullRequestRule(approvals),
-      ...(checks.length ? [statusChecksRule(checks, !mergeQueue)] : []),
+      ...(required.length ? [statusChecksRule(required, !mergeQueue)] : []),
       ...(mergeQueue ? [MERGE_QUEUE_RULE] : []),
     ],
   }

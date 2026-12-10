@@ -46,8 +46,9 @@ test('parses the repo, repeated checks and the dry-run flag', () => {
     repo: REPO,
     checks: ['Tests', 'Lint'],
     dryRun: true,
-    approvals: 0,
+    approvals: undefined,
     mergeQueue: false,
+    reset: false,
   })
 })
 
@@ -838,9 +839,9 @@ test('a dry run shows the body when an allowed action pattern differs', () => {
 })
 
 test('a dry run shows the ruleset body when a rule differs', () => {
-  const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [TITLE_CHECK], approvals: 1, mergeQueue: false }).rules }
+  const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [], approvals: 0, mergeQueue: false }).rules }
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: ruleset }
-  assert.ok(requestLine(routes, `${BASE}/rulesets/${BASELINE_RULESET_ID}`).includes('"required_approving_review_count":0'))
+  assert.ok(requestLine(routes, `${BASE}/rulesets/${BASELINE_RULESET_ID}`).includes(`"context":"${TITLE_CHECK}"`))
 })
 
 test('a dry run shows no change on the ruleset when GitHub lists the rules in another order', () => {
@@ -873,7 +874,7 @@ test('sends no write on a real run when the repo has the full baseline', () => {
 })
 
 test('sends only the writes that the plan shows as a change on a real run', () => {
-  const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [TITLE_CHECK], approvals: 1, mergeQueue: false }).rules }
+  const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [], approvals: 0, mergeQueue: false }).rules }
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/vulnerability-alerts`]: null, [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: ruleset }
   assert.deepEqual(writePaths(runWith(routes).writes), [`PUT ${BASE}/vulnerability-alerts`, `PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}`])
 })
@@ -906,4 +907,87 @@ test('keeps action permissions and names a workflow that uses an anchor', () => 
   const { writes, lines } = runWith(withWorkflow(`on: push\njobs:\n  build:\n    steps:\n      - &checkout { uses: actions/checkout@${SHA} }\n`))
   assert.equal(locksActions(writes), false)
   assert.ok(lines.some((line) => line.includes('.github/workflows/ci.yml (cannot parse: line 5: anchors')))
+})
+
+const CUSTOM_CHECK = 'Tests'
+
+const installedRuleset = (checks) => ({
+  id: BASELINE_RULESET_ID,
+  source_type: 'Repository',
+  ...rulesetBody({ checks, approvals: 2, mergeQueue: true }),
+})
+
+const rerunRoutes = (checks, owner = 'Organization') => ({
+  ...fullBaselineRoutes(),
+  [`GET ${BASE}`]: { ...fullBaselineRepo(), owner: { type: owner } },
+  [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: installedRuleset(checks),
+})
+
+const rulesetWrite = (writes) => writes.find((call) => call.path === `${BASE}/rulesets/${BASELINE_RULESET_ID}`)
+
+const rerunRules = (flags = [], routes = rerunRoutes([CUSTOM_CHECK])) => rulesetWrite(runWith(routes, [REPO, ...flags]).writes).body.rules
+
+const ruleOf = (rules, type) => rules.find((rule) => rule.type === type)
+
+const rerunChecks = (rules) => ruleOf(rules, 'required_status_checks').parameters.required_status_checks.map((check) => check.context)
+
+test('a bare rerun keeps the approvals of the installed ruleset', () => {
+  assert.equal(ruleOf(rerunRules(), 'pull_request').parameters.required_approving_review_count, 2)
+})
+
+test('a bare rerun keeps the custom check and adds the title check when it is ready', () => {
+  assert.deepEqual(rerunChecks(rerunRules()).sort(), [TITLE_CHECK, CUSTOM_CHECK].sort())
+})
+
+test('a bare rerun keeps the merge queue of the installed ruleset', () => {
+  assert.ok(ruleOf(rerunRules(), 'merge_queue'))
+})
+
+test('a bare rerun sends no ruleset write when the installed ruleset already has the title check', () => {
+  const { writes } = runWith(rerunRoutes([TITLE_CHECK, CUSTOM_CHECK]))
+  assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/rulesets`)), false)
+})
+
+test('parses the reset flag', () => {
+  assert.equal(parseArgs([REPO, '--reset']).reset, true)
+})
+
+test('a rerun with the reset flag removes the installed approvals, checks and merge queue', () => {
+  const rules = rerunRules(['--reset'])
+  assert.equal(ruleOf(rules, 'pull_request').parameters.required_approving_review_count, 0)
+  assert.deepEqual(rerunChecks(rules), [TITLE_CHECK])
+  assert.equal(ruleOf(rules, 'merge_queue'), undefined)
+})
+
+test('a rerun with the reset flag uses only the flags of the run', () => {
+  const rules = rerunRules(['--reset', '--approvals', '1', '--check', 'Lint'])
+  assert.equal(ruleOf(rules, 'pull_request').parameters.required_approving_review_count, 1)
+  assert.deepEqual(rerunChecks(rules).sort(), [TITLE_CHECK, 'Lint'].sort())
+})
+
+test('a rerun with an approval count replaces the installed approvals', () => {
+  assert.equal(ruleOf(rerunRules(['--approvals', '0']), 'pull_request').parameters.required_approving_review_count, 0)
+})
+
+test('a rerun with a check adds it to the installed checks', () => {
+  assert.deepEqual(rerunChecks(rerunRules(['--check', 'Lint'])).sort(), [TITLE_CHECK, CUSTOM_CHECK, 'Lint'].sort())
+})
+
+test('a rerun keeps the app of an installed check', () => {
+  const ruleset = installedRuleset([])
+  const statusRule = { type: 'required_status_checks', parameters: { strict_required_status_checks_policy: false, do_not_enforce_on_create: false, required_status_checks: [{ context: 'Deploy', integration_id: 999 }] } }
+  const routes = { ...rerunRoutes([]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: { ...ruleset, rules: [...ruleset.rules, statusRule] } }
+  const checks = ruleOf(rerunRules([], routes), 'required_status_checks').parameters.required_status_checks
+  assert.deepEqual(checks.find((check) => check.context === 'Deploy'), { context: 'Deploy', integration_id: 999 })
+})
+
+test('a bare rerun drops the installed merge queue with a note when the repo can no longer have one', () => {
+  const { writes, lines } = runWith(rerunRoutes([CUSTOM_CHECK], 'User'))
+  assert.equal(ruleOf(rulesetWrite(writes).body.rules, 'merge_queue'), undefined)
+  assert.ok(hasMergeQueueNote(lines))
+})
+
+test('a bare rerun names an installed check that no workflow with a merge_group trigger defines', () => {
+  const lines = runWith(rerunRoutes([CUSTOM_CHECK]), [REPO, '--dry-run']).lines
+  assert.ok(warningLine(lines, QUEUE_WARNING).includes(`: ${CUSTOM_CHECK}.`))
 })
