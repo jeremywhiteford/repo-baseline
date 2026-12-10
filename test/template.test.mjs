@@ -118,8 +118,12 @@ test('the pull request template is a template file', () => {
   assert.ok(TEMPLATE_PATHS.includes(PR_TEMPLATE))
 })
 
-test('the pull request template ends with a line that closes an issue on merge', () => {
-  assert.match(templateFile(PR_TEMPLATE).content, /\nCloses #\n$/)
+test('the pull request template ends with an empty Issue section', () => {
+  assert.match(templateFile(PR_TEMPLATE).content, /\n## Issue\n$/)
+})
+
+test('the pull request template has no GitHub keyword line that assumes a GitHub issue', () => {
+  assert.doesNotMatch(templateFile(PR_TEMPLATE).content, /^(Closes|Fixes|Resolves|Refs) #/m)
 })
 
 test('the pull request template has no HTML comment that the squash commit would keep', () => {
@@ -130,6 +134,18 @@ test('CONTRIBUTING.md lists the keywords that link a PR to an issue', () => {
   const { content } = templateFile('CONTRIBUTING.md')
   assert.match(content, /## Link an issue/)
   for (const keyword of ['Closes #6', 'Closes owner/repo#6', 'Refs #6']) assert.ok(content.includes(keyword), keyword)
+})
+
+const linkSection = () => templateFile('CONTRIBUTING.md').content.split('\n## Link an issue\n')[1].split('\n## ')[0]
+
+test('CONTRIBUTING.md tells a team with a different tracker to put the issue key or link in the PR body', () => {
+  const section = linkSection()
+  assert.match(section, /issue key or the link/)
+  assert.match(section, /ABC-123/)
+})
+
+test('CONTRIBUTING.md tells the author to put the issue in the Issue section of the PR template', () => {
+  assert.match(linkSection(), /`## Issue`/)
 })
 
 test('the package ships the source of every template file', async () => {
