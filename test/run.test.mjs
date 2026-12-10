@@ -425,6 +425,11 @@ test('sends no status check rule when no check is required', () => {
   assert.deepEqual(requiredChecks(writes), [])
 })
 
+test('a bare first run on a fresh repo tells the user to merge the baseline PR and run again', () => {
+  const { lines } = runWith(baseRoutes())
+  assert.ok(lines.includes(`The ${TITLE_CHECK} check is not required yet. Merge the baseline PR, then run again.`))
+})
+
 test('does not require the title check when the existing workflow has no job with that name', () => {
   const { writes, lines } = runWith(withTitleWorkflow('  lint:\n    runs-on: ubuntu-latest\n'))
   assert.deepEqual(requiredChecks(writes), [])
@@ -940,6 +945,10 @@ test('a bare rerun keeps the approvals of the installed ruleset', () => {
 
 test('a bare rerun keeps the custom check and adds the title check when it is ready', () => {
   assert.deepEqual(rerunChecks(rerunRules()).sort(), [TITLE_CHECK, CUSTOM_CHECK].sort())
+})
+
+test('a bare rerun after the baseline PR merges requires the title check', () => {
+  assert.deepEqual(rerunChecks(rerunRules([], rerunRoutes([]))), [TITLE_CHECK])
 })
 
 test('a bare rerun keeps the merge queue of the installed ruleset', () => {
