@@ -1,8 +1,21 @@
 # repo-baseline
 
-One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
+One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have. It helps a solo maintainer, a small agency, or a team admin who starts new repos often and wants each repo to get the same setup.
 
 The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
+
+## What it adds to a starter template
+
+A starter template gives a new repo its files. It does not change the settings of the repo on GitHub. This command adds the missing files in a PR, and it also changes the GitHub settings. For example:
+
+- It adds a `baseline` ruleset that requires a PR for each change to the default branch and blocks force pushes.
+- It makes squash merge the only merge method, and GitHub deletes the PR branch after the merge.
+
+To see the plan before the command changes a repo, add `--dry-run`. A dry run reads the repo and changes nothing.
+
+```sh
+npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo --dry-run
+```
 
 ## Quickstart for a new repo
 
