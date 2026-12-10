@@ -32,7 +32,18 @@ The default branch accepts changes only through a PR. Direct pushes, force pushe
 
 ## Link an issue
 
-Put a keyword and the issue number in the PR body. The repo uses the PR body as the squash commit message, so the link also goes into the history.
+Put the issue in the `## Issue` section of the PR body. The repo uses the PR body as the squash commit message, so the link also goes into the history. Use the form that your tracker reads.
+
+If the team tracks work in a different tracker, such as Jira or Linear, put the issue key or the link:
+
+```text
+ABC-123
+https://example.atlassian.net/browse/ABC-123
+```
+
+You can also put the key in the scope of the PR title, for example `fix(ABC-123): correct the total`.
+
+If the team tracks work in GitHub issues, put a keyword and the issue number:
 
 ```text
 Closes #6
@@ -44,4 +55,6 @@ Refs #6
 - `Closes owner/repo#6` closes an issue in a different repo.
 - `Refs #6` links the issue and keeps it open. Use it when the PR does only part of the work.
 
-Give each issue its own keyword, for example `Closes #6, closes #7`. Delete the empty `Closes #` line from the template if the PR has no issue.
+Give each issue its own keyword, for example `Closes #6, closes #7`.
+
+Delete the `## Issue` section from the PR body if the PR has no issue.
