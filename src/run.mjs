@@ -154,7 +154,7 @@ const scanWorkflows = (gh, repo, branch) => {
 const permissionsWarning = (risks) => {
   const paths = risks.filter((risk) => risk.noPermissions).map((risk) => risk.path)
   if (!paths.length) return []
-  return [`These workflows have no permissions: block, so a step that pushes, comments, or publishes fails with the read-only token: ${paths.join(', ')}. Add a permissions: block to each.`]
+  return [`These workflows have no permissions: block, so a step that pushes, comments, or publishes fails with the read-only token. A step that reads PRs or issues through the API also fails: ${paths.join(', ')}. Add a permissions: block to each.`]
 }
 
 const pushWarning = (risks) => {

@@ -36,7 +36,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 
 - Squash merge only, with the PR title and body as the commit message.
 - GitHub deletes the PR branch after the merge.
-- Auto-merge is available.
+- Auto-merge is available on a repo that gets a ruleset. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
 - Wiki and Projects are off.
 - Dependabot alerts and Dependabot security updates are on.
 - The workflow token is read-only and cannot approve PRs.
@@ -88,7 +88,7 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 
 | Risk | Severity |
 |---|---|
-| The workflow token becomes read-only. A workflow that pushes, comments, or publishes without its own `permissions:` block fails. | high |
+| The workflow token becomes read-only. A workflow without its own `permissions:` block fails when a step pushes, comments, or publishes. A step that reads PRs or issues through the API also fails. | high |
 | The ruleset has no bypass. A release script that pushes to the default branch fails. | high |
 | Merge commits and rebase merges are turned off. | medium |
 | The wiki and Projects are turned off. GitHub keeps the wiki content. | medium |
