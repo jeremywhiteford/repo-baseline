@@ -46,19 +46,14 @@ Each guarantee below links to the test that proves it.
 - A retry after a failed ruleset request opens no second PR. Test: [a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge](test/run.test.mjs)
 - The command uses an open PR from the `repo-baseline` branch only when the PR has the baseline title and targets the default branch. Test: [does not treat an open PR from the branch to another base as the baseline PR](test/run.test.mjs)
 - The command never tells the user to delete the `repo-baseline` branch. Test: [does not tell the user to delete an unrelated branch with the baseline name](test/run.test.mjs)
+- A run with `--keep` does not send the kept repo setting. Test: [applies the other repo settings and leaves out the kept setting](test/run.test.mjs)
+- A compare run sends no write. Test: [a compare run sends no write](test/compare.test.mjs)
+- A compare run does not call a different file outdated. Test: [a compare run does not call a different file outdated](test/compare.test.mjs)
 - The command does not add this guide to a target repo. Test: [the command does not add the agents guide to a target repo](test/agents.test.mjs)
 
 These claims have no test:
 
 - The fake `gh` routes match the real GitHub API responses. Nobody compares them with real calls.
-- The command does not compare the content of an installed template file with the current template.
-
-## Planned fixes
-
-These issues are open. Do not describe their behavior as current.
-
-- [#64](https://github.com/jeremywhiteford/repo-baseline/issues/64): report installed template files that differ from the current templates.
-- [#68](https://github.com/jeremywhiteford/repo-baseline/issues/68): let a user keep selected repo settings.
 
 ## Review questions
 

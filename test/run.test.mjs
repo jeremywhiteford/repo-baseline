@@ -54,6 +54,7 @@ test('parses the repo, repeated checks and the dry-run flag', () => {
     mergeQueue: false,
     reset: false,
     keep: [],
+    compare: false,
   })
 })
 

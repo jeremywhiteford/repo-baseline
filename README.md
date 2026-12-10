@@ -218,6 +218,7 @@ On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline
 | `--keep <setting>` | Leaves the repo setting as it is. Use `has_projects` or `has_wiki`. Repeat the option for each setting. Give the option on each run. See [Keep a repo setting](#keep-a-repo-setting). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. Without the option, a second run keeps the approvals, checks, and merge queue of the ruleset. See [Remove protections](#remove-protections). |
 | `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Shows `no change` for each request that matches the repo. Changes nothing. |
+| `--compare` | Compares the template files in the repo with the current templates, and changes nothing. Takes no option that changes the repo. See [Compare the template files](#compare-the-template-files). |
 
 Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.
 
@@ -282,6 +283,27 @@ npx github:jeremywhiteford/repo-baseline#v0.2.1 owner/repo --reset --approvals 1
 ```
 
 Run the command with `--dry-run` first to see the new ruleset.
+
+## Compare the template files
+
+The command adds only the missing template files. It does not change a template file that the repo already has. A new release can change a template. Give `--compare` to see which files in the repo are different from the current templates:
+
+```sh
+npx github:jeremywhiteford/repo-baseline#v0.2.1 owner/repo --compare
+```
+
+The command reads the repo, sends no write, and puts each template file in one of three groups:
+
+```text
+Same as the template: .github/dependabot.yml
+Missing: SECURITY.md
+Different from the template: CONTRIBUTING.md
+A different file can hold a change that the repo made on purpose. Compare each different file with the template before you change it.
+```
+
+A file can be different because it comes from an earlier release, or because the repo changed it on purpose. The command cannot tell the two apart. It compares the exact text, so a file that the formatter of the repo changed is also different. The command compares each file with the version that a run adds to this repo. A private repo gets no `SECURITY.md`, and a repo with no ruleset gets no auto-merge workflow and no branch rules in `CONTRIBUTING.md`.
+
+`--compare` with `--dry-run` gives the same report. The command stops with an error when `--compare` comes with `--check`, `--app-check`, `--approvals`, `--merge-queue`, `--keep`, or `--reset`.
 
 ## Keep a repo setting
 
