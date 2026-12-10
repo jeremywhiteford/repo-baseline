@@ -52,9 +52,10 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 
 | Option | Effect |
 |---|---|
-| `--check <name>` | Adds a required status check. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
-| `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
+| `--check <name>` | Adds a required status check. Use the job name that GitHub shows on a PR. Repeat the option for each check. A second run adds the check to the checks that the `baseline` ruleset already requires. |
+| `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. A second run without the option keeps the number in the `baseline` ruleset. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](#merge-queue). |
+| `--reset` | Makes the `baseline` ruleset from the options of this run only. Without the option, a second run keeps the approvals, checks, and merge queue of the ruleset. See [Remove protections](#remove-protections). |
 | `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Shows `no change` for each request that matches the repo. Changes nothing. |
 
 Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.
@@ -105,7 +106,19 @@ The plan names each workflow with no `permissions:` block. It also names each wo
 
 ## Run it again
 
-The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. A real run sends only the requests that the plan does not show as `no change`. If GitHub refuses to read the current value, the command sends the request. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
+The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. A second run keeps the approvals, the required checks, and the merge queue of the ruleset. An option that you give changes only its own setting. The command adds the Conventional Commits check when its workflow is on the default branch. A real run sends only the requests that the plan does not show as `no change`. If GitHub refuses to read the current value, the command sends the request. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
+
+## Remove protections
+
+Give `--reset` to remove protections from the `baseline` ruleset. The command then makes the ruleset from the options of this run only. It removes each approval, check, and merge queue that you do not give again. It keeps the Conventional Commits check when its workflow is on the default branch.
+
+For example, this command keeps one approval and the `Tests` check, and removes all other checks and the merge queue:
+
+```sh
+npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo --reset --approvals 1 --check Tests
+```
+
+Run the command with `--dry-run` first to see the new ruleset.
 
 ## What the title check trusts
 
