@@ -17,6 +17,9 @@ All runs used gh 2.106.1 and Node 26.13.0. "Free plan" means a personal account 
 | Setup interrupted after the PR and before the ruleset write | v0.3.3 | 2026-12-10 | Free plan | Pass. The error names the steps that remain. The retry opens no second PR. | [Matrix on v0.3.3][matrix] |
 | Rerun on public and private repos already at the baseline | v0.3.3 | 2026-12-10 | Free plan and org plan | Pass. Each request shows `no change`, and the run sends no write. | [Steps to reproduce](#steps-for-an-existing-repo) |
 | Existing org repos with a second ruleset on the default branch, public and private | v0.3.3 | 2026-12-10 | Org plan | Pass. Both rulesets stay the same, with the merge queue and the checks. The plan names the second ruleset. `--reset --dry-run` named a turned-off setting as a removal ([#118](https://github.com/jeremywhiteford/repo-baseline/issues/118)). | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Rerun on public and private repos already at the baseline | v0.3.4 | 2026-12-10 | Free plan and org plan | Pass. Each request shows `no change`, and the run sends no write or second PR. `--compare` sends no write. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Existing org repos with a second ruleset on the default branch, public and private | v0.3.4 | 2026-12-10 | Org plan | Pass. Both rulesets stay the same. `--reset --dry-run` names only the merge queue and the `Tests` check as removals. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Dry run and `--compare` on the public example after its v0.2.1 setup | v0.3.4 | 2026-12-10 | Free plan | Pass. Each request shows `no change`. The repo state stays the same. | [jeremywhiteford/repo-baseline-example](https://github.com/jeremywhiteford/repo-baseline-example) |
 | Release verification in the README | v0.3.4 | 2026-12-10 | None | Pass. `gh release verify` passes, and `npx` starts at the attested commit. | [Verify the release](README.md#verify-the-release-before-you-run-it) |
 | `--merge-queue` on a new ruleset | none | none | Needs a public org repo | Not tested | |
 | `--app-check` with the ID of a real app | none | none | None | Not tested | |
@@ -33,7 +36,7 @@ All runs used gh 2.106.1 and Node 26.13.0. "Free plan" means a personal account 
 - A ruleset with 2 approvals blocks a solo owner. Nobody can give the second approval, so the baseline PR stays open. Give `--approvals 0` to lower the number, or ask a second person to approve the PR.
 - A required check that never reports blocks each PR. Remove the check from the ruleset, or make the workflow report it.
 - A merge queue needs a public repo that an organization owns. On other repos, the command keeps the up-to-date rule.
-- Before v0.3.4, `--reset --dry-run` named a turned-off dismissal restriction as a removal. Use v0.3.4 or later.
+- Before v0.3.4, `--reset --dry-run` named a turned-off dismissal restriction as a removal. v0.3.4 fixes it, so use v0.3.4 or later.
 
 ## Steps for an existing repo
 
