@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { documentedInvocations, freshDir } from './pinned-cli.mjs'
+
+const readText = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
+const README = readText('README.md')
+const RELEASING = readText('RELEASING.md')
+const PACKAGE_TAG = `v${JSON.parse(readText('package.json')).version}`
+const PINNED_SHA = '#$SHA '
+const ATTESTED_SHA = '0123456789abcdef0123456789abcdef01234567'
+const SHELL_BLOCK = /^ *```sh\n([\s\S]*?)^ *```/gm
+const FIRST_ATTESTED = /(v\d+\.\d+\.\d+) is the first release with an attestation/
+
+const shellBlocks = (text) => [...text.matchAll(SHELL_BLOCK)].map(([, body]) => body)
+const walkthrough = () => shellBlocks(README).find((block) => block.includes(PINNED_SHA)) ?? ''
+
+const fakeCommand = (dir, name, lines) => {
+  writeFileSync(join(dir, name), [`#!${process.execPath}`, `const fs = require('node:fs')`, ...lines].join('\n'))
+  chmodSync(join(dir, name), 0o755)
+}
+
+const runWalkthrough = ({ ghStatus, ghOutput }) => {
+  const dir = freshDir()
+  const log = join(dir, 'calls.jsonl')
+  const record = `fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify([require('node:path').basename(process.argv[1]), ...process.argv.slice(2)]) + '\\n')`
+  fakeCommand(dir, 'gh', [record, `process.stdout.write(${JSON.stringify(ghOutput)})`, `process.exit(${ghStatus})`])
+  fakeCommand(dir, 'npx', [record])
+  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_LOG: log }
+  spawnSync('sh', ['-c', walkthrough()], { encoding: 'utf8', env })
+  const calls = readFileSync(log, { encoding: 'utf8', flag: 'a+' }).trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
+  return { gh: calls.filter(([name]) => name === 'gh'), npx: calls.filter(([name]) => name === 'npx').map(([, ...args]) => args) }
+}
+
+test('the README walkthrough verifies the release of the package version', () => {
+  const { gh } = runWalkthrough({ ghStatus: 0, ghOutput: `${ATTESTED_SHA}\n` })
+  assert.deepEqual(gh.map((call) => call.slice(1, 6)), [['release', 'verify', PACKAGE_TAG, '-R', 'jeremywhiteford/repo-baseline']])
+})
+
+test('the README walkthrough runs a dry run at the commit that the attestation names', () => {
+  const { npx } = runWalkthrough({ ghStatus: 0, ghOutput: `${ATTESTED_SHA}\n` })
+  assert.deepEqual(npx, [[`github:jeremywhiteford/repo-baseline#${ATTESTED_SHA}`, 'owner/repo', '--dry-run']])
+})
+
+test('the README walkthrough does not start the CLI when the verification fails', () => {
+  const { npx } = runWalkthrough({ ghStatus: 1, ghOutput: '' })
+  assert.deepEqual(npx, [])
+})
+
+test('the README walkthrough does not start the CLI when the attestation names no commit', () => {
+  const { npx } = runWalkthrough({ ghStatus: 0, ghOutput: '' })
+  assert.deepEqual(npx, [])
+})
+
+test('the walkthrough command takes the tag that the walkthrough verifies', () => {
+  const pinned = documentedInvocations(README).filter((invocation) => invocation.line.includes(PINNED_SHA))
+  assert.deepEqual(pinned.map((invocation) => invocation.ref), [PACKAGE_TAG])
+})
+
+test('the README and the release process name the same first release with an attestation', () => {
+  const named = [README, RELEASING].map((text) => text.match(FIRST_ATTESTED)?.[1])
+  assert.ok(named[0], 'The README names no first release with an attestation.')
+  assert.deepEqual(named, [named[0], named[0]])
+})

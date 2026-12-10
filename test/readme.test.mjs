@@ -6,6 +6,7 @@ const INSTALL_LINE = /^ *npx github:jeremywhiteford\/repo-baseline\S* .*$/m
 const INSTALL_LINES = /^ *npx github:jeremywhiteford\/repo-baseline\S*.*$/gm
 const CHECK_OPTION = '--check'
 const DRY_RUN_OPTION = '--dry-run'
+const ATTESTED_SHA_REF = 'repo-baseline#$SHA '
 
 const readme = () => readFileSync(new URL('../README.md', import.meta.url), 'utf8')
 const packageVersion = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
@@ -24,7 +25,9 @@ test('the first README install command requires no check that a fresh repo canno
 
 test('each README install command outside the real run pins the tag of the package version', () => {
   const tag = `npx github:jeremywhiteford/repo-baseline#v${packageVersion()} `
-  const unpinned = currentText().match(INSTALL_LINES).filter((line) => !line.trim().startsWith(tag))
+  const unpinned = currentText()
+    .match(INSTALL_LINES)
+    .filter((line) => !line.trim().startsWith(tag) && !line.includes(ATTESTED_SHA_REF))
   assert.deepEqual(unpinned, [])
 })
 

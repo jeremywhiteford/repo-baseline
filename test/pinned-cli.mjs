@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 const INSTALL = /^ *npx github:jeremywhiteford\/repo-baseline#(\S+) (.*)$/gm
-const OPTION_ROW = /^\| `(--[\w-]+)(?: ([^`]+))?` \|/gm
+const VERIFIED_TAG = /gh release verify (v\S+) -R jeremywhiteford\/repo-baseline/
+const ATTESTED_SHA_REF = '$SHA'
+const OPTION_ROW =/^\| `(--[\w-]+)(?: ([^`]+))?` \|/gm
 const OPTIONS_HEADING = '## Options'
 const SAMPLE_REPO = 'owner/repo'
 const SAMPLE_VALUES = { '<name>': 'Tests', '<app-id>:<name>': '9876:Tests', '<n>': '1', '<setting>': 'has_wiki' }
@@ -24,8 +26,11 @@ export const freshDir = () => {
 
 const sectionText = (readme, heading) => readme.split(/^(?=## )/m).find((section) => section.startsWith(heading)) ?? ''
 
+const verifiedTag = (readme) => readme.match(VERIFIED_TAG)?.[1]
+const resolvedRef = (readme, ref) => (ref === ATTESTED_SHA_REF ? verifiedTag(readme) : ref)
+
 const commandInvocations = (readme) =>
-  [...readme.matchAll(INSTALL)].map(([line, ref, args]) => ({ ref, line: line.trim(), args: args.trim().split(/\s+/) }))
+  [...readme.matchAll(INSTALL)].map(([line, ref, args]) => ({ ref: resolvedRef(readme, ref), line: line.trim(), args: args.trim().split(/\s+/) }))
 
 const sampleValue = (placeholder) => {
   const value = SAMPLE_VALUES[placeholder]
