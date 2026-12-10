@@ -1,6 +1,6 @@
 {
   "name": "repo-baseline",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Give every GitHub repo the same rulesets, merge settings, and CI checks.",
   "license": "MIT",
   "type": "module",
