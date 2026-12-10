@@ -44,6 +44,27 @@ test('the title workflow puts each merge queue run in its own concurrency group'
   assert.match(templateFile(TITLE_WORKFLOW).content, /group: conventional-commits-\$\{\{ github\.event\.pull_request\.number \|\| github\.ref \}\}/)
 })
 
+const titleSteps = () => templateFile(TITLE_WORKFLOW).content.split('\n    steps:\n')[1].split('\n      - ')
+
+test('the title workflow runs the title script from the base revision, so a PR cannot change its own check', () => {
+  const [checkout] = titleSteps().filter((step) => step.includes('actions/checkout@'))
+  assert.match(checkout, /ref: \$\{\{ github\.event\.pull_request\.base\.sha \}\}/)
+})
+
+test('the title workflow checks out only the scripts folder of the base revision', () => {
+  const [checkout] = titleSteps().filter((step) => step.includes('actions/checkout@'))
+  assert.match(checkout, /sparse-checkout: \.github\/scripts\n/)
+})
+
+test('the title workflow uses the script from the PR only when the base revision has no script', () => {
+  const fallback = titleSteps().filter((step) => step.includes('actions/checkout@'))[1]
+  assert.match(fallback, /if: hashFiles\('\.github\/scripts\/check-conventional-title\.mjs'\) == ''/)
+})
+
+test('the title workflow gives the job read-only access to the repo', () => {
+  assert.match(templateFile(TITLE_WORKFLOW).content, /\npermissions:\n {2}contents: read\n\n/)
+})
+
 const AUTO_MERGE = '.github/workflows/dependabot-auto-merge.yml'
 
 test('the template Dependabot config puts every action update in one PR', () => {
