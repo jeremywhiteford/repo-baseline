@@ -466,8 +466,14 @@ const requiredChecksLine = (checks) => `Required checks: ${uniqueChecks(checks).
 
 const PROTECTION_SETTINGS = ['dismiss_stale_reviews_on_push', 'require_code_owner_review', 'require_last_push_approval', 'required_review_thread_resolution', 'strict_required_status_checks_policy']
 
+const GITHUB_DEFAULTS = { require_extra_approval_for_unattributed_changes: true }
+
+const isEmptySetting = (value) => value === false || value === null || value === 0 || (Array.isArray(value) && value.length === 0)
+
+const isGitHubDefault = (field, value) => isEmptySetting(value) || GITHUB_DEFAULTS[field] === value
+
 const removedSetting = (type, field, before, after) => {
-  if (!(field in after)) return `${type}.${field}`
+  if (!(field in after)) return isGitHubDefault(field, before) ? null : `${type}.${field}`
   if (PROTECTION_SETTINGS.includes(field) && before === true && after[field] !== true) return `${type}.${field} (true -> ${after[field]})`
   if (field === 'required_approving_review_count' && after[field] < before) return `${type}.${field} (${before} -> ${after[field]})`
   return null

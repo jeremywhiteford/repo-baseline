@@ -1347,3 +1347,15 @@ test('a dry run with the reset flag names each protection that the ruleset write
     `Removes from the baseline ruleset: rule merge_queue, rule required_signatures, check ${CUSTOM_CHECK} from GitHub Actions (app ${GITHUB_ACTIONS_APP_ID}), check ${TITLE_CHECK} from app 9876, pull_request.required_approving_review_count (2 -> 0), pull_request.require_code_owner_review (true -> false)`,
   )
 })
+
+test('a dry run with the reset flag does not name a review field that GitHub fills with its default', () => {
+  const reviews = { required_reviewers: [], require_extra_approval_for_unattributed_changes: true }
+  const { lines } = runWith(protectedRoutes({ reviews }), [REPO, '--reset', '--dry-run'])
+  assert.doesNotMatch(removalLine(lines), /required_reviewers|require_extra_approval_for_unattributed_changes/)
+})
+
+test('a dry run with the reset flag names the required reviewers that the ruleset write removes', () => {
+  const reviewers = [{ minimum_approvals: 1, file_patterns: ['*'], reviewer: { id: 5, type: 'Team' } }]
+  const { lines } = runWith(protectedRoutes({ reviews: { required_reviewers: reviewers } }), [REPO, '--reset', '--dry-run'])
+  assert.match(removalLine(lines), /pull_request\.required_reviewers/)
+})
