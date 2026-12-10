@@ -306,7 +306,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
-  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS] }
+  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const queued = mergeQueue && canMergeQueue(state)
   const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals, mergeQueue: queued })]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
