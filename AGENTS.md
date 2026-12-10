@@ -1,0 +1,71 @@
+# Agents guide
+
+This guide is for agents that change the repo-baseline CLI. The command does not add this file to a target repo. [CONTRIBUTING.md](CONTRIBUTING.md) gives the full contributor steps.
+
+## Commands
+
+Run the tests. The tests use a fake `gh` and make no calls to GitHub.
+
+```sh
+node --test 'test/*.test.mjs'
+```
+
+Run a dry run on a repo that you own. A dry run reads the repo and changes nothing.
+
+```sh
+node bin/repo-baseline.mjs owner/repo --dry-run
+```
+
+## The live apply boundary
+
+A run without `--dry-run` changes the target repo. It changes the repo settings and the `baseline` ruleset, and it opens a PR. Do not run it without the permission of the repo owner. Do not run it on a repo that you do not own.
+
+In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` is the boundary. The code before it only reads. The code after it writes.
+
+## Code map
+
+| Part | Location |
+|---|---|
+| Entry point | [bin/repo-baseline.mjs](bin/repo-baseline.mjs) calls `run()` in [src/run.mjs](src/run.mjs) |
+| Planner | `plan()` in [src/run.mjs](src/run.mjs) reads the repo and makes the list of requests |
+| Writes | `openPullRequest()` and `applyRequests()` in [src/run.mjs](src/run.mjs) |
+| Ruleset builder | `rulesetBody()` in [src/settings.mjs](src/settings.mjs) |
+| Repo settings | `settingsRequests()` in [src/settings.mjs](src/settings.mjs) |
+| Template manifest | `TEMPLATE_PATHS` in [src/template.mjs](src/template.mjs) lists each file that goes to a target repo |
+
+## Guarantees
+
+Each guarantee below links to the test that proves it.
+
+- A dry run sends no write. Test: [a dry run reads the repo but changes nothing](test/run.test.mjs)
+- The command adds only the template files that the target repo does not have. Test: [keeps only the template files that the target repo does not have](test/template.test.mjs)
+- The command opens no PR when the target repo has each template file. Test: [opens no PR when the repo already has every template file](test/run.test.mjs)
+- A real run sends only the writes that the plan shows as a change. Test: [sends only the writes that the plan shows as a change on a real run](test/run.test.mjs)
+- A rerun keeps the approvals of the installed ruleset. Test: [a bare rerun keeps the approvals of the installed ruleset](test/run.test.mjs)
+- A failed request names the steps that succeeded and the steps that remain. Test: [names the steps that succeeded and the steps that remain when a request fails](test/run.test.mjs)
+- A retry after a failed ruleset request opens no second PR. Test: [a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge](test/run.test.mjs)
+- The command does not add this guide to a target repo. Test: [the command does not add the agents guide to a target repo](test/agents.test.mjs)
+
+These claims have no test:
+
+- The fake `gh` routes match the real GitHub API responses. Nobody compares them with real calls.
+- The command does not compare the content of an installed template file with the current template.
+
+## Planned fixes
+
+These issues are open. Do not describe their behavior as current.
+
+- [#63](https://github.com/jeremywhiteford/repo-baseline/issues/63): make sure that the `repo-baseline` branch belongs to the command before the command uses it.
+- [#64](https://github.com/jeremywhiteford/repo-baseline/issues/64): report installed template files that differ from the current templates.
+- [#68](https://github.com/jeremywhiteford/repo-baseline/issues/68): let a user keep selected repo settings.
+
+## Review questions
+
+Ask these questions about each change:
+
+1. Does the change add an API write, or change the body of an API write? Does a dry run show that write?
+2. Does a real run skip the write when the plan shows `no change`?
+3. Does a rerun keep the values that a user set in an earlier run?
+4. If the run stops after this write, does the error name the steps that remain?
+5. Does a second run after a stopped run finish the work with no duplicate PR or ruleset?
+6. Does the change add a file to `TEMPLATE_PATHS`? Each template file must pass `npx prettier --no-config --check`.
