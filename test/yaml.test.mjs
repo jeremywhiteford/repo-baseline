@@ -1,0 +1,81 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { parseYaml } from '../src/yaml.mjs'
+
+const map = (entries) => new Map(entries)
+
+test('parses a block mapping with nested block mappings', () => {
+  assert.deepEqual(parseYaml('on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n'), map([['on', 'push'], ['jobs', map([['build', map([['runs-on', 'ubuntu-latest']])]])]]))
+})
+
+test('parses a block sequence at the same indent as its key', () => {
+  assert.deepEqual(parseYaml('steps:\n- one\n- two\nname: x\n'), map([['steps', ['one', 'two']], ['name', 'x']]))
+})
+
+test('parses a mapping that starts on the line of a sequence item', () => {
+  assert.deepEqual(parseYaml('- name: a\n  uses: b\n- run: c\n'), [map([['name', 'a'], ['uses', 'b']]), map([['run', 'c']])])
+})
+
+test('parses an indented document', () => {
+  assert.deepEqual(parseYaml('    uses: a\n'), map([['uses', 'a']]))
+})
+
+test('parses nested flow mappings and flow sequences', () => {
+  assert.deepEqual(parseYaml('a: {b: c, d: [e, {f: g}], h: }\n'), map([['a', map([['b', 'c'], ['d', ['e', map([['f', 'g']])]], ['h', null]])]]))
+})
+
+test('parses a flow mapping that spans lines', () => {
+  assert.deepEqual(parseYaml('a: {\n    b: c, # note\n    d: e\n  }\n'), map([['a', map([['b', 'c'], ['d', 'e']])]]))
+})
+
+test('parses double-quoted and single-quoted scalars', () => {
+  assert.deepEqual(parseYaml(`a: "x \\"y\\" #z"\nb: 'it''s'\n`), map([['a', 'x "y" #z'], ['b', "it's"]]))
+})
+
+test('parses quoted keys in block and flow mappings', () => {
+  assert.deepEqual(parseYaml(`"a": 1\n'b': {"c":2}\n`), map([['a', '1'], ['b', map([['c', '2']])]]))
+})
+
+test('reads a block scalar as text and not as structure', () => {
+  assert.deepEqual(parseYaml('run: |\n  - uses: x\n  echo\nnext: y\n'), map([['run', '- uses: x\necho'], ['next', 'y']]))
+})
+
+test('reads a block scalar that is a sequence item', () => {
+  assert.deepEqual(parseYaml('- >-\n  a: b\n- c\n'), ['a: b', 'c'])
+})
+
+test('removes a comment from a plain scalar', () => {
+  assert.deepEqual(parseYaml('a: b # c\n# d\n'), map([['a', 'b']]))
+})
+
+test('joins a plain scalar that spans lines', () => {
+  assert.deepEqual(parseYaml('if: a &&\n  b\n'), map([['if', 'a && b']]))
+})
+
+test('gives null for a key with no value', () => {
+  assert.deepEqual(parseYaml('a:\nb: c\n'), map([['a', null], ['b', 'c']]))
+})
+
+test('accepts a document start marker on the first line', () => {
+  assert.deepEqual(parseYaml('---\na: b\n'), map([['a', 'b']]))
+})
+
+const rejects = (name, text, pattern) => test(name, () => assert.throws(() => parseYaml(text), pattern))
+
+rejects('rejects a flow mapping that is not closed', 'a: {b: c\n', /line 1: .*not closed/)
+rejects('rejects an anchor', 'a: &x b\n', /line 1: anchors/)
+rejects('rejects an alias', 'a: b\nc: *x\n', /line 2: anchors/)
+rejects('rejects an anchor on a block node', 'a: &x\n  b: c\n', /line 1: anchors/)
+rejects('rejects an alias in a flow sequence', 'a: [b, *x]\n', /anchors/)
+rejects('rejects a tag', 'if: !cancelled()\n', /line 1: tags/)
+rejects('rejects a second document', 'a: b\n---\nc: d\n', /line 2: .*document/)
+rejects('rejects a directive', '%YAML 1.2\na: b\n', /line 1: directives/)
+rejects('rejects a duplicate key', 'a: b\na: c\n', /line 2: duplicate key a/)
+rejects('rejects a duplicate key in a flow mapping', 'a: {b: 1, b: 2}\n', /duplicate key b/)
+rejects('rejects indentation with a tab', 'a:\n\tb: c\n', /line 2: tab/)
+rejects('rejects a complex key', '? a\n: b\n', /line 1: complex keys/)
+rejects('rejects a line indented deeper than its siblings', 'a:\n    b: 1\n  c: 2\n', /line 3: .*indent/)
+rejects('rejects an unknown escape in a double-quoted scalar', 'a: "\\u0061"\n', /escape/)
+rejects('rejects text after a flow mapping', 'a: {b: c} d\n', /line 1: /)
+rejects('rejects a quoted scalar that is not closed', 'a: "b\n', /not closed/)

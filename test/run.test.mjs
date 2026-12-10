@@ -824,3 +824,21 @@ test('reads the current value of each request one time on a real run', () => {
   const reads = runWith(fullBaselineRoutes()).calls.filter((call) => call.method === 'GET' && call.path === `${BASE}/actions/permissions/workflow`)
   assert.equal(reads.length, 1)
 })
+
+test('keeps action permissions and names a workflow that cannot be parsed', () => {
+  const { writes, lines } = runWith(withWorkflow('on: push\njobs:\n  build:\n    steps:\n      - { uses: actions/checkout@v4\n'))
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.startsWith('Action permissions not changed') && line.includes('.github/workflows/ci.yml')))
+})
+
+test('keeps action permissions when a workflow step uses an unpinned action in a flow mapping', () => {
+  const { writes, lines } = runWith(withWorkflow('on: push\njobs:\n  build:\n    steps:\n      - { uses: third/party@v1 }\n'))
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.includes('third/party@v1')))
+})
+
+test('keeps action permissions and names a workflow that uses an anchor', () => {
+  const { writes, lines } = runWith(withWorkflow(`on: push\njobs:\n  build:\n    steps:\n      - &checkout { uses: actions/checkout@${SHA} }\n`))
+  assert.equal(locksActions(writes), false)
+  assert.ok(lines.some((line) => line.includes('.github/workflows/ci.yml (cannot parse: line 5: anchors')))
+})
