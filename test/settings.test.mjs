@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { RULESET_NAME, TITLE_CHECK, rulesetBody, settingsRequests } from '../src/settings.mjs'
+import { RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests } from '../src/settings.mjs'
 
 const requestFor = (requests, method, path) => requests.find((r) => r.method === method && r.path === path)
 
@@ -82,11 +82,13 @@ test('secret scanning and push protection are turned on only for public repos', 
   assert.equal(hasScanning(false), false)
 })
 
-test('the repo allows auto-merge only when it gets a ruleset', () => {
-  const autoMerge = (hasRuleset) =>
-    requestFor(settingsRequests('o/r', { isPublic: false, lockActions: true, hasRuleset }), 'PATCH', 'repos/o/r').body.allow_auto_merge
-  assert.equal(autoMerge(true), true)
-  assert.equal(autoMerge(false), undefined)
+test('the repo settings leave auto-merge to its own request', () => {
+  const body = requestFor(settingsRequests('o/r', { isPublic: false, lockActions: true }), 'PATCH', 'repos/o/r').body
+  assert.equal('allow_auto_merge' in body, false)
+})
+
+test('the auto-merge request turns on auto-merge for the repo', () => {
+  assert.deepEqual(autoMergeRequest('o/r'), { method: 'PATCH', path: 'repos/o/r', body: { allow_auto_merge: true } })
 })
 
 test('private vulnerability reporting is turned on only for public repos', () => {
