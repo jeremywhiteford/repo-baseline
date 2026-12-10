@@ -8,7 +8,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 
 A starter template gives a new repo its files. It does not change the settings of the repo on GitHub. This command adds the missing files in a PR, and it also changes the GitHub settings. For example:
 
-- It adds a `baseline` ruleset that requires a PR for each change to the default branch and blocks force pushes.
+- It adds a `baseline` ruleset that requires a PR for each change to the default branch and blocks force pushes. A private repo on a free plan gets no ruleset, as [Public and private repos](#public-and-private-repos) explains.
 - It makes squash merge the only merge method, and GitHub deletes the PR branch after the merge.
 
 To see the plan before the command changes a repo, add `--dry-run`. A dry run reads the repo and changes nothing.
