@@ -17,7 +17,7 @@ These steps start from a new public repo with a README and no workflows. For a p
 2. Run the command. It opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo
    ```
 
 3. Merge the baseline PR. The PR needs no approvals.
@@ -29,7 +29,7 @@ These steps start from a new public repo with a README and no workflows. For a p
 4. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo
    ```
 
 ### Add a required check
@@ -37,14 +37,14 @@ These steps start from a new public repo with a README and no workflows. For a p
 Add a check only after you see it report on a PR. Add your CI workflow, open a PR, and let the workflow run. Copy the check name that GitHub shows on the PR. Then give the name to `--check`. This example requires a check named `Tests`:
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo --check Tests
+npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo --check Tests
 ```
 
 A later run without `--check` keeps the check. A required check that never reports blocks every PR.
 
 ### Pin the version
 
-The `#v0.1.0` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
+The `#v0.2.0` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
 
 ## Quickstart for an existing repo
 
@@ -192,7 +192,7 @@ Give `--reset` to remove protections from the `baseline` ruleset. The command th
 For example, this command keeps one approval and the `Tests` check, and removes all other checks and the merge queue:
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo --reset --approvals 1 --check Tests
+npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo --reset --approvals 1 --check Tests
 ```
 
 Run the command with `--dry-run` first to see the new ruleset.
