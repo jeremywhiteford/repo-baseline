@@ -114,13 +114,23 @@ const readText = (context, path) => {
   return file ? decode(file.content) : null
 }
 
-const scanText = (context, text) => {
-  const references = actionReferences(text)
+const referencesIn = (text) => {
+  try {
+    return { references: actionReferences(text) }
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    return { references: [], problem: error.message }
+  }
+}
+
+const scanText = (context, path, text) => {
+  const { references, problem } = referencesIn(text)
+  if (problem) return [`${path} (cannot parse: ${problem})`]
   return [...actionViolations(references), ...references.filter(isLocalAction).flatMap((reference) => scanLocalAction(context, reference))]
 }
 
 const scanFile = (context, file) =>
-  file.encoding === 'none' ? [`${file.path} (over 1 MB, not scanned)`] : scanText(context, decode(file.content))
+  file.encoding === 'none' ? [`${file.path} (over 1 MB, not scanned)`] : scanText(context, file.path, decode(file.content))
 
 const scanLocalAction = (context, reference) => {
   const folder = reference.slice(2).replace(/\/$/, '')
@@ -133,7 +143,7 @@ const scanLocalAction = (context, reference) => {
 const isTitleCheckAction = (reference) => TITLE_CHECK_ACTIONS.includes(reference.split('@')[0].toLowerCase())
 
 const titleChecksIn = (file) =>
-  file.encoding === 'none' ? [] : actionReferences(decode(file.content)).filter(isTitleCheckAction).map((reference) => `${file.path} (${reference})`)
+  file.encoding === 'none' ? [] : referencesIn(decode(file.content)).references.filter(isTitleCheckAction).map((reference) => `${file.path} (${reference})`)
 
 const PERMISSIONS = /^\s*permissions:/m
 const PUSH_PATTERNS = ['changesets/action', 'semantic-release']

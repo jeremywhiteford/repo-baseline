@@ -27,3 +27,46 @@ test('reports actions from other owners even when pinned', () => {
     'docker://alpine:3',
   ])
 })
+
+const workflowWith = (steps) => `on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n${steps}`
+
+test('finds an action reference in a block mapping step where uses is not the first key', () => {
+  const workflow = workflowWith('      - name: Changed files\n        uses: third/party@v1\n')
+  assert.deepEqual(actionReferences(workflow), ['third/party@v1'])
+})
+
+test('finds an action reference in a flow mapping step', () => {
+  assert.deepEqual(actionReferences(workflowWith('      - { uses: third/party@v1 }\n')), ['third/party@v1'])
+})
+
+test('finds an action reference in a flow mapping step with other keys', () => {
+  assert.deepEqual(actionReferences(workflowWith('      - {name: Changed files, uses: third/party@v1, with: {depth: 1}}\n')), ['third/party@v1'])
+})
+
+test('finds action references in a flow sequence of steps', () => {
+  const workflow = 'on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps: [{uses: third/party@v1}, {uses: other/party@v2}]\n'
+  assert.deepEqual(actionReferences(workflow), ['third/party@v1', 'other/party@v2'])
+})
+
+test('finds an action reference under a double-quoted uses key', () => {
+  assert.deepEqual(actionReferences(workflowWith('      - "uses": third/party@v1\n')), ['third/party@v1'])
+})
+
+test('finds an action reference under a single-quoted uses key', () => {
+  assert.deepEqual(actionReferences(workflowWith("      - 'uses': third/party@v1\n")), ['third/party@v1'])
+})
+
+test('finds a reusable workflow reference on a job', () => {
+  const workflow = `on: push\njobs:\n  call:\n    uses: org/shared/.github/workflows/ci.yml@v1\n`
+  assert.deepEqual(actionReferences(workflow), ['org/shared/.github/workflows/ci.yml@v1'])
+})
+
+test('ignores uses-like lines inside the shell text of a run step', () => {
+  const workflow = workflowWith(`      - uses: actions/checkout@${SHA}\n      - run: |\n          cat <<YAML > out.yml\n          - uses: third/party@v1\n          YAML\n`)
+  assert.deepEqual(actionReferences(workflow), [`actions/checkout@${SHA}`])
+})
+
+test('finds an action reference in a flow mapping step of a composite action', () => {
+  const action = 'name: Setup\nruns:\n  using: composite\n  steps:\n    - {uses: third/party@v1}\n'
+  assert.deepEqual(actionReferences(action), ['third/party@v1'])
+})

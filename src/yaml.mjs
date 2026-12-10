@@ -1,0 +1,266 @@
+const COMMENT_ONLY = /^\s*(#.*)?$/
+const LEADING_SPACES = /^ */
+const DOCUMENT_START = /^---\s*(#.*)?$/
+const DOCUMENT_MARKER = /^(---|\.\.\.)(\s|$)/
+const SEQUENCE_ITEM = /^-(\s+|$)/
+const COMPLEX_KEY = /^\?(\s|$)/
+const PLAIN_KEY = /^(.*?):(?:\s+|$)(.*)$/
+const QUOTED_KEY_END = /^\s*:(?:\s+|$)(.*)$/
+const BLOCK_SCALAR = /^[|>][-+0-9]*\s*(#.*)?$/
+const FLOW_START = /^["'{[]/
+const FLOW_INDICATOR = /[,[\]{}]/
+const FLOW_PLAIN_END = /[\s,[\]{}]/
+const SPACE_OR_COMMENT = /(?:\s+|#[^\n]*)*/y
+const INLINE_COMMENT = /(^|\s)#.*$/
+const LINE_BREAK = /[ \t]*\n[ \t]*/g
+const SINGLE_BODY = /^((?:[^']|'')*)'/
+const DOUBLE_BODY = /^((?:[^"\\]|\\[\s\S])*)"/
+const ESCAPE = /\\([\s\S])/g
+const ESCAPES = { '\\': '\\', '"': '"', '/': '/', ' ': ' ', n: '\n', t: '\t', r: '\r', 0: '\0' }
+const ANCHORS = 'anchors and aliases are not supported'
+const PROPERTIES = { '&': ANCHORS, '*': ANCHORS, '!': 'tags are not supported', '@': 'the @ character is reserved', '`': 'the ` character is reserved' }
+const INDENT = 'the indentation does not match the lines above'
+
+const fail = (number, message) => {
+  throw new SyntaxError(`line ${number}: ${message}`)
+}
+
+const checkProperty = (number, char) => {
+  if (char in PROPERTIES) fail(number, PROPERTIES[char])
+}
+
+const checkMarker = (line, first) => {
+  if (line.indent > 0) return
+  if (line.raw.startsWith('%')) fail(line.number, 'directives are not supported')
+  if (DOCUMENT_MARKER.test(line.raw) && !(first && DOCUMENT_START.test(line.raw))) fail(line.number, 'only one document is supported')
+}
+
+const structuralLines = (text) => {
+  const lines = text
+    .split('\n')
+    .map((raw, index) => ({ raw, number: index + 1, indent: LEADING_SPACES.exec(raw)[0].length }))
+    .filter((line) => !COMMENT_ONLY.test(line.raw))
+  lines.forEach((line, index) => checkMarker(line, index === 0))
+  return lines.length && DOCUMENT_START.test(lines[0].raw) ? lines.slice(1) : lines
+}
+
+const skipSpace = (reader) => {
+  SPACE_OR_COMMENT.lastIndex = reader.position
+  SPACE_OR_COMMENT.exec(reader.text)
+  reader.position = SPACE_OR_COMMENT.lastIndex
+}
+
+const peek = (reader) => reader.text[reader.position]
+
+const fold = (text) => text.replace(LINE_BREAK, ' ')
+
+const unescape = (text, number) => text.replace(ESCAPE, (_, char) => (char in ESCAPES ? ESCAPES[char] : fail(number, `the escape \\${char} is not supported`)))
+
+const readQuotedBody = (reader, body) => {
+  const match = body.exec(reader.text.slice(reader.position + 1))
+  if (!match) fail(reader.number, 'a quoted scalar is not closed')
+  reader.position += match[0].length + 1
+  return fold(match[1])
+}
+
+const readQuoted = (reader) =>
+  peek(reader) === "'" ? readQuotedBody(reader, SINGLE_BODY).replaceAll("''", "'") : unescape(readQuotedBody(reader, DOUBLE_BODY), reader.number)
+
+const endsFlowPlain = (text, index) => {
+  const char = text[index]
+  if (FLOW_INDICATOR.test(char)) return true
+  if (char === ':') return index + 1 === text.length || FLOW_PLAIN_END.test(text[index + 1])
+  return char === '#' && /\s/.test(text[index - 1])
+}
+
+const readFlowPlain = (reader) => {
+  const start = reader.position
+  while (reader.position < reader.text.length && !endsFlowPlain(reader.text, reader.position)) reader.position += 1
+  return reader.text.slice(start, reader.position).replace(/\s+/g, ' ').trim() || null
+}
+
+const closes = (reader, char, name) => {
+  skipSpace(reader)
+  if (reader.position >= reader.text.length) fail(reader.number, `a flow ${name} is not closed`)
+  return peek(reader) === char
+}
+
+const expectComma = (reader) => {
+  if (peek(reader) !== ',') fail(reader.number, `expected a comma, found ${peek(reader)}`)
+  reader.position += 1
+}
+
+const addEntry = (entries, number, key, value) => {
+  if (entries.has(key)) fail(number, `duplicate key ${key}`)
+  entries.set(key, value)
+}
+
+const readFlowEntry = (reader) => {
+  const key = readFlowNode(reader)
+  if (typeof key !== 'string') fail(reader.number, 'complex keys are not supported')
+  skipSpace(reader)
+  if (peek(reader) !== ':') return [key, null]
+  reader.position += 1
+  skipSpace(reader)
+  return [key, ',}'.includes(peek(reader) ?? '') ? null : readFlowNode(reader)]
+}
+
+const readFlowCollection = (reader, close, name, readItem) => {
+  reader.position += 1
+  const items = []
+  while (!closes(reader, close, name)) {
+    items.push(readItem(reader))
+    if (!closes(reader, close, name)) expectComma(reader)
+  }
+  reader.position += 1
+  return items
+}
+
+const readFlowMapping = (reader) => {
+  const entries = new Map()
+  for (const [key, value] of readFlowCollection(reader, '}', 'mapping', readFlowEntry)) addEntry(entries, reader.number, key, value)
+  return entries
+}
+
+const readFlowNode = (reader) => {
+  skipSpace(reader)
+  const char = peek(reader)
+  checkProperty(reader.number, char)
+  if (char === '{') return readFlowMapping(reader)
+  if (char === '[') return readFlowCollection(reader, ']', 'sequence', readFlowNode)
+  if (char === '"' || char === "'") return readQuoted(reader)
+  return readFlowPlain(reader)
+}
+
+const readBlockPlain = (text) =>
+  text
+    .split('\n')
+    .map((line) => line.replace(INLINE_COMMENT, '').trim())
+    .filter(Boolean)
+    .join(' ') || null
+
+const parseValueText = (text, number) => {
+  const value = text.trimStart()
+  checkProperty(number, value[0])
+  if (!FLOW_START.test(value)) return readBlockPlain(value)
+  const reader = { text: value, position: 0, number }
+  const node = readFlowNode(reader)
+  skipSpace(reader)
+  if (reader.position < value.length) fail(number, 'unexpected text after a value')
+  return node
+}
+
+const splitQuotedKey = (number, text) => {
+  const reader = { text, position: 0, number }
+  const key = readQuoted(reader)
+  const match = QUOTED_KEY_END.exec(text.slice(reader.position))
+  return match && { key, rest: match[1].startsWith('#') ? '' : match[1] }
+}
+
+const splitKey = (number, text) => {
+  if (text.startsWith('"') || text.startsWith("'")) return splitQuotedKey(number, text)
+  if (FLOW_START.test(text) || SEQUENCE_ITEM.test(text)) return null
+  const match = PLAIN_KEY.exec(text)
+  if (!match || !match[1] || /(^|\s)#/.test(match[1])) return null
+  return { key: match[1].trimEnd(), rest: match[2].startsWith('#') ? '' : match[2] }
+}
+
+const current = (state) => state.lines[state.index]
+
+const columnOf = (state) => (state.offset?.index === state.index ? state.offset.column : current(state).indent)
+
+const textAt = (state, column) => {
+  const line = current(state)
+  const text = line.raw.slice(column)
+  if (text.startsWith('\t')) fail(line.number, 'tab characters are not allowed in indentation')
+  return text
+}
+
+const isAt = (state, column) => Boolean(current(state)) && columnOf(state) === column
+
+const takeDeeper = (state, parent) => {
+  const start = state.index
+  while (current(state) && current(state).indent > parent) state.index += 1
+  return state.lines.slice(start, state.index)
+}
+
+const readBlockScalar = (state, parent) => {
+  const lines = takeDeeper(state, parent)
+  const indent = lines.length ? lines[0].indent : 0
+  return lines.map((line) => line.raw.slice(Math.min(indent, line.indent))).join('\n')
+}
+
+const parseInlineValue = (state, text, parent) => {
+  const { number } = current(state)
+  state.index += 1
+  if (BLOCK_SCALAR.test(text)) return readBlockScalar(state, parent)
+  const continuation = takeDeeper(state, parent).map((line) => line.raw)
+  return parseValueText([text, ...continuation].join('\n'), number)
+}
+
+const deeperLine = (state, column) => {
+  state.index += 1
+  const next = current(state)
+  return next && next.indent > column ? next : null
+}
+
+const parseEntryValue = (state, rest, column) => {
+  if (rest) return parseInlineValue(state, rest, column)
+  const deeper = deeperLine(state, column)
+  if (deeper) return parseNode(state, deeper.indent, column)
+  return isAt(state, column) && SEQUENCE_ITEM.test(textAt(state, column)) ? parseSequence(state, column) : null
+}
+
+const checkEnd = (state, column) => {
+  const line = current(state)
+  if (line && line.indent > column) fail(line.number, INDENT)
+}
+
+const parseMapping = (state, column) => {
+  const entries = new Map()
+  while (isAt(state, column)) {
+    const { number } = current(state)
+    const split = splitKey(number, textAt(state, column))
+    if (!split) fail(number, INDENT)
+    addEntry(entries, number, split.key, parseEntryValue(state, split.rest, column))
+  }
+  checkEnd(state, column)
+  return entries
+}
+
+const parseItem = (state, column) => {
+  const text = textAt(state, column)
+  const content = text.replace(SEQUENCE_ITEM, '')
+  if (!content || content.startsWith('#')) {
+    const deeper = deeperLine(state, column)
+    return deeper ? parseNode(state, deeper.indent, column) : null
+  }
+  state.offset = { index: state.index, column: column + text.length - content.length }
+  return parseNode(state, state.offset.column, column)
+}
+
+const parseSequence = (state, column) => {
+  const items = []
+  while (isAt(state, column) && SEQUENCE_ITEM.test(textAt(state, column))) items.push(parseItem(state, column))
+  checkEnd(state, column)
+  return items
+}
+
+const parseNode = (state, column, parent) => {
+  const { number } = current(state)
+  const text = textAt(state, column)
+  checkProperty(number, text[0])
+  if (SEQUENCE_ITEM.test(text)) return parseSequence(state, column)
+  if (COMPLEX_KEY.test(text)) fail(number, 'complex keys are not supported')
+  if (splitKey(number, text)) return parseMapping(state, column)
+  return parseInlineValue(state, text, parent)
+}
+
+export function parseYaml(text) {
+  const state = { lines: structuralLines(text), index: 0, offset: null }
+  if (!state.lines.length) return null
+  const value = parseNode(state, state.lines[0].indent, -1)
+  const rest = current(state)
+  if (rest) fail(rest.number, INDENT)
+  return value
+}
