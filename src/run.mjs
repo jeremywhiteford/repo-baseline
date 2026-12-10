@@ -17,6 +17,7 @@ const ORGANIZATION = 'Organization'
 const EMPTY_REPO = 409
 const FORBIDDEN = 403
 const NOT_FOUND = 404
+const PLAN_LIMIT = 'Upgrade to GitHub Pro or make this repository public'
 const NO_RULESETS = 'The default branch gets no ruleset, because rulesets on a private repo need a paid GitHub plan: GitHub Pro, Team, or Enterprise. The command also leaves out Dependabot auto-merge, because no required check gates the merge. Upgrade the plan of the owner, or make the repo public, then run again.'
 const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
 const NO_SECRET_SCANNING = 'The command skips secret scanning and push protection, because they need a paid GitHub Secret Protection licence on a private repo.'
@@ -199,11 +200,13 @@ const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic }) => {
   return missingFiles(files, existing)
 }
 
+const isPlanLimit = ({ status, message }) => status === FORBIDDEN && (message ?? '').startsWith(PLAN_LIMIT)
+
 const readRulesets = (gh, repo, isPublic) => {
   const path = `repos/${repo}/rulesets`
   const result = gh('GET', path)
   if (result.ok) return result.data ?? []
-  if (result.status === FORBIDDEN && !isPublic) return null
+  if (isPlanLimit(result) && !isPublic) return null
   if (result.status === NOT_FOUND) return []
   throw requestError('GET', path, result)
 }
