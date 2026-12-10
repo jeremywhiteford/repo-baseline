@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -9,7 +9,7 @@ import { checkTargetName, duplicateArtifacts, redact, requestEntry, requireToken
 import { installShim } from './integration/gh-shim.mjs'
 
 const OWNER = 'octo'
-const TARGET = `${OWNER}/repo-baseline-test-fresh-1`
+const TARGET = `${OWNER}/repo-baseline-test-fresh-123-1`
 const TOKEN = `ghp_${'x'.repeat(36)}`
 
 const dirs = []
@@ -21,7 +21,7 @@ const freshDir = () => {
   return dir
 }
 
-const targetInfo = (overrides = {}) => ({ full_name: TARGET, name: 'repo-baseline-test-fresh-1', owner: { login: OWNER }, permissions: { admin: true }, ...overrides })
+const targetInfo = (overrides = {}) => ({ full_name: TARGET, name: 'repo-baseline-test-fresh-123-1', owner: { login: OWNER }, permissions: { admin: true }, ...overrides })
 
 const fakeGh = (info) => {
   const calls = []
@@ -39,6 +39,18 @@ test('accepts a target whose name starts with repo-baseline-test- under the allo
 
 test('refuses each target whose name does not match repo-baseline-test-*', () => {
   for (const repo of ['octo/repo-baseline', 'octo/app', 'octo/repo-baseline-test-', 'octo/my-repo-baseline-test-a', 'octo/repo-baseline-test-a/b', 'repo-baseline-test-a']) {
+    assert.throws(() => checkTargetName(repo, OWNER), /Refused target/, repo)
+  }
+})
+
+test('accepts the generated name of each scenario and each run ID form', () => {
+  for (const repo of ['octo/repo-baseline-test-partial-failure-48658014310-2', 'octo/repo-baseline-test-rerun-local-1a2b3c4d']) {
+    assert.doesNotThrow(() => checkTargetName(repo, OWNER), repo)
+  }
+})
+
+test('refuses a permanent test repo whose name only starts with repo-baseline-test-', () => {
+  for (const repo of ['octo/repo-baseline-test-private', 'octo/repo-baseline-test-fresh', 'octo/repo-baseline-test-other-123-1', 'octo/repo-baseline-test-fresh-local-xyz', 'octo/repo-baseline-test-fresh-123']) {
     assert.throws(() => checkTargetName(repo, OWNER), /Refused target/, repo)
   }
 })
@@ -152,22 +164,22 @@ const runShim = ({ args, input, inject }) => {
   installShim(shimDir)
   const env = { ...process.env, REAL_GH: real.path, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
   const result = spawnSync(join(shimDir, 'gh'), args, { input, encoding: 'utf8', env })
-  return { result, log: readFileSync(log, 'utf8'), called: spawnSync('cat', [join(real.dir, 'called')], { encoding: 'utf8' }) }
+  return { result, log: readFileSync(log, 'utf8'), calledFile: join(real.dir, 'called') }
 }
 
 test('the gh shim logs the method and path but not the request body', () => {
   const args = ['api', '--method', 'POST', `repos/${TARGET}/rulesets`, '--input', '-']
-  const { result, log, called } = runShim({ args, input: JSON.stringify({ token: TOKEN }) })
+  const { result, log, calledFile } = runShim({ args, input: JSON.stringify({ token: TOKEN }) })
   assert.equal(result.status, 0)
   assert.deepEqual(JSON.parse(log), { method: 'POST', path: `repos/${TARGET}/rulesets` })
   assert.equal(log.includes(TOKEN), false)
-  assert.equal(called.stdout, JSON.stringify({ token: TOKEN }))
+  assert.equal(readFileSync(calledFile, 'utf8'), JSON.stringify({ token: TOKEN }))
 })
 
 test('the gh shim fails the injected request without calling GitHub', () => {
   const args = ['api', '--method', 'POST', `repos/${TARGET}/rulesets`, '--input', '-']
-  const { result, called } = runShim({ args, input: '{}', inject: `POST repos/${TARGET}/rulesets` })
+  const { result, calledFile } = runShim({ args, input: '{}', inject: `POST repos/${TARGET}/rulesets` })
   assert.equal(result.status, 1)
   assert.match(result.stderr, /HTTP 500/)
-  assert.notEqual(called.status, 0)
+  assert.equal(existsSync(calledFile), false)
 })
