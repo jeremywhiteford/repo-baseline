@@ -6,7 +6,7 @@ import { join } from 'node:path'
 const INSTALL = /^ *npx github:jeremywhiteford\/repo-baseline#(\S+) (.*)$/gm
 const VERIFIED_TAG = /gh release verify (v\S+) -R jeremywhiteford\/repo-baseline/
 const ATTESTED_SHA_REF = '$SHA'
-const OPTION_ROW =/^\| `(--[\w-]+)(?: ([^`]+))?` \|/gm
+const OPTION_ROW = /^\| `(--[\w-]+)(?: ([^`]+))?` \|/gm
 const OPTIONS_HEADING = '## Options'
 const SAMPLE_REPO = 'owner/repo'
 const SAMPLE_VALUES = { '<name>': 'Tests', '<app-id>:<name>': '9876:Tests', '<n>': '1', '<setting>': 'has_wiki' }
