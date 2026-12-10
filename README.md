@@ -52,13 +52,16 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 
 | Option | Effect |
 |---|---|
-| `--check <name>` | Adds a required status check. Use the job name that GitHub shows on a PR. Repeat the option for each check. A second run adds the check to the checks that the `baseline` ruleset already requires. |
+| `--check <name>` | Adds a required status check that GitHub Actions must report. Use the job name that GitHub shows on a PR. Repeat the option for each check. A second run adds the check to the checks that the `baseline` ruleset already requires. |
+| `--app-check <app-id>:<name>` | Adds a required status check that the GitHub App with this ID must report. Use it for a check from an external CI service. The app ID is a positive whole number. Repeat the option for each check. To require one check name from two apps, give the name with each app. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. A second run without the option keeps the number in the `baseline` ruleset. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](#merge-queue). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. Without the option, a second run keeps the approvals, checks, and merge queue of the ruleset. See [Remove protections](#remove-protections). |
 | `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Shows `no change` for each request that matches the repo. Changes nothing. |
 
 Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.
+
+The plan shows the app that must report each required check. An installed check with no app shows as `from any app`, and a second run keeps it that way.
 
 ## Merge queue
 
@@ -68,7 +71,7 @@ A merge queue needs a public repo that an organization owns. On each other repo,
 
 The queue runs the required checks again on a merge group before the merge. Each workflow that you name with `--check` needs the `merge_group` trigger. Without the trigger, the check never reports, and the queue removes the PR. The Conventional Commits workflow has the trigger. It skips the title check on a merge group, because a merge group has no PR title. GitHub counts a skipped check as a pass.
 
-The plan names each `--check` that has no job in a workflow with the `merge_group` trigger. The command compares the check name with the `name:` of each job. It uses the job key when a job has no name. A matrix job and a job in a reusable workflow report a longer check name. The plan can then name a check that runs.
+The plan names each GitHub Actions check that has no job in a workflow with the `merge_group` trigger. These checks come from `--check` and from the `baseline` ruleset. The plan does not name a check from another app, because no workflow reports it. The command compares the check name with the `name:` of each job. It uses the job key when a job has no name. A matrix job and a job in a reusable workflow report a longer check name. The plan can then name a check that runs.
 
 The queue uses the GitHub defaults: a status check timeout of 60 minutes, a build limit of 5 merge groups, groups of 1 to 5 PRs, and a wait of 5 minutes for a full group. Each PR must pass its own checks.
 

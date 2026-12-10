@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
 import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { parseArgs, run } from '../src/run.mjs'
 
@@ -44,7 +44,10 @@ const runWith = (routes, argv = [REPO]) => {
 test('parses the repo, repeated checks and the dry-run flag', () => {
   assert.deepEqual(parseArgs([REPO, '--check', 'Tests', '--check', 'Lint', '--dry-run']), {
     repo: REPO,
-    checks: ['Tests', 'Lint'],
+    checks: [
+      { context: 'Tests', appId: GITHUB_ACTIONS_APP_ID },
+      { context: 'Lint', appId: GITHUB_ACTIONS_APP_ID },
+    ],
     dryRun: true,
     approvals: undefined,
     mergeQueue: false,
@@ -783,7 +786,7 @@ const fullBaselineRepo = () => ({
 const fullBaselineRuleset = () => ({
   id: BASELINE_RULESET_ID,
   source_type: 'Repository',
-  ...rulesetBody({ checks: [TITLE_CHECK], approvals: 0, mergeQueue: false }),
+  ...rulesetBody({ checks: [{ context: TITLE_CHECK, appId: GITHUB_ACTIONS_APP_ID }], approvals: 0, mergeQueue: false }),
 })
 
 const fullBaselineRoutes = () => {
@@ -914,7 +917,7 @@ const CUSTOM_CHECK = 'Tests'
 const installedRuleset = (checks) => ({
   id: BASELINE_RULESET_ID,
   source_type: 'Repository',
-  ...rulesetBody({ checks, approvals: 2, mergeQueue: true }),
+  ...rulesetBody({ checks: checks.map((context) => ({ context, appId: GITHUB_ACTIONS_APP_ID })), approvals: 2, mergeQueue: true }),
 })
 
 const rerunRoutes = (checks, owner = 'Organization') => ({
@@ -990,4 +993,102 @@ test('a bare rerun drops the installed merge queue with a note when the repo can
 test('a bare rerun names an installed check that no workflow with a merge_group trigger defines', () => {
   const lines = runWith(rerunRoutes([CUSTOM_CHECK]), [REPO, '--dry-run']).lines
   assert.ok(warningLine(lines, QUEUE_WARNING).includes(`: ${CUSTOM_CHECK}.`))
+})
+
+const statusChecks = (writes) => {
+  const ruleset = writes.find((call) => call.path === `${BASE}/rulesets`)
+  return ruleset.body.rules.find((entry) => entry.type === 'required_status_checks').parameters.required_status_checks
+}
+
+test('requires a --check from the GitHub Actions app', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
+  assert.deepEqual(statusChecks(writes), [{ context: 'Tests', integration_id: GITHUB_ACTIONS_APP_ID }])
+})
+
+test('requires an --app-check from the app that it names', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--app-check', '9876:Tests'])
+  assert.deepEqual(statusChecks(writes), [{ context: 'Tests', integration_id: 9876 }])
+})
+
+test('requires the same check name from GitHub Actions and from an external app', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests', '--app-check', '9876:Tests'])
+  assert.deepEqual(statusChecks(writes), [
+    { context: 'Tests', integration_id: GITHUB_ACTIONS_APP_ID },
+    { context: 'Tests', integration_id: 9876 },
+  ])
+})
+
+test('keeps each colon after the first in the name of an app check', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--app-check', '9876:ci: lint'])
+  assert.deepEqual(statusChecks(writes), [{ context: 'ci: lint', integration_id: 9876 }])
+})
+
+test('rejects an app check with an unsupported provider before any request', () => {
+  for (const value of ['circleci:Tests', 'actions:Tests', '0:Tests', '-1:Tests', '9876', '9876:', ':Tests']) {
+    const { gh, calls } = fakeGh(baseRoutes())
+    assert.throws(() => run([REPO, '--app-check', value], { gh, log: () => {} }), /--app-check needs a GitHub App ID and a check name/, value)
+    assert.deepEqual(calls, [], value)
+  }
+})
+
+test('rejects an option in the place of an app check', () => {
+  assert.throws(() => parseArgs([REPO, '--app-check', '--dry-run']), /--app-check needs a GitHub App ID and a check name/)
+})
+
+test('a dry run shows the app that must report each required check', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--check', 'Tests', '--app-check', '9876:Tests', '--dry-run'])
+  assert.ok(lines.includes('Required checks: Tests from GitHub Actions (app 15368), Tests from app 9876'), lines.join('\n'))
+})
+
+test('does not name an app check in the merge_group warning', () => {
+  const lines = queueLines(queueRoutes('on: [pull_request, merge_group]'), [REPO, '--merge-queue', '--check', 'Tests', '--app-check', '9876:Deploy', '--dry-run'])
+  assert.equal(warningLine(lines, QUEUE_WARNING), undefined)
+})
+
+const withInstalledCheck = (check) => {
+  const ruleset = installedRuleset([CUSTOM_CHECK])
+  const rules = ruleset.rules.map((rule) =>
+    rule.type === 'required_status_checks' ? { ...rule, parameters: { ...rule.parameters, required_status_checks: [...rule.parameters.required_status_checks, check] } } : rule,
+  )
+  return { ...rerunRoutes([CUSTOM_CHECK]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: { ...ruleset, rules } }
+}
+
+const rerunStatusChecks = (flags, routes) => ruleOf(rerunRules(flags, routes), 'required_status_checks').parameters.required_status_checks
+
+test('a rerun with a check that the ruleset already requires from GitHub Actions adds no second entry', () => {
+  const checks = rerunStatusChecks(['--check', CUSTOM_CHECK], rerunRoutes([CUSTOM_CHECK]))
+  assert.deepEqual(checks.filter((check) => check.context === CUSTOM_CHECK), [{ context: CUSTOM_CHECK, integration_id: GITHUB_ACTIONS_APP_ID }])
+})
+
+test('a rerun with an app check that matches an installed check by name and app adds no second entry', () => {
+  const checks = rerunStatusChecks(['--app-check', '999:Deploy'], withInstalledCheck({ context: 'Deploy', integration_id: 999 }))
+  assert.deepEqual(checks.filter((check) => check.context === 'Deploy'), [{ context: 'Deploy', integration_id: 999 }])
+})
+
+test('a rerun with an app check requires an installed check name from one more app', () => {
+  const checks = rerunStatusChecks(['--app-check', `9876:${CUSTOM_CHECK}`], rerunRoutes([CUSTOM_CHECK]))
+  assert.deepEqual(checks.filter((check) => check.context === CUSTOM_CHECK), [
+    { context: CUSTOM_CHECK, integration_id: GITHUB_ACTIONS_APP_ID },
+    { context: CUSTOM_CHECK, integration_id: 9876 },
+  ])
+})
+
+const requiredChecksPlanLine = (routes) => runWith(routes, [REPO, '--dry-run']).lines.find((line) => line.startsWith('Required checks: '))
+
+test('a dry run shows the app of each installed check', () => {
+  assert.ok(requiredChecksPlanLine(withInstalledCheck({ context: 'Deploy', integration_id: 999 })).includes('Deploy from app 999'))
+})
+
+test('a dry run says that any app can report an installed check with no app', () => {
+  assert.ok(requiredChecksPlanLine(withInstalledCheck({ context: 'Deploy' })).includes('Deploy from any app'))
+})
+
+test('a rerun keeps an installed check with no app without an app', () => {
+  const checks = rerunStatusChecks([], withInstalledCheck({ context: 'Deploy' }))
+  assert.equal('integration_id' in checks.find((check) => check.context === 'Deploy'), false)
+})
+
+test('a bare rerun does not name an installed app check in the merge_group warning', () => {
+  const lines = runWith(withInstalledCheck({ context: 'Deploy', integration_id: 999 }), [REPO, '--dry-run']).lines
+  assert.ok(!warningLine(lines, QUEUE_WARNING).includes('Deploy'))
 })

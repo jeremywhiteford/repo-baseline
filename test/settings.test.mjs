@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests } from '../src/settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests } from '../src/settings.mjs'
 
 const requestFor = (requests, method, path) => requests.find((r) => r.method === method && r.path === path)
 
 const ruleOf = (body, type) => body.rules.find((rule) => rule.type === type)
+
+const actionsCheck = (context) => ({ context, appId: GITHUB_ACTIONS_APP_ID })
 
 test('the ruleset protects the default branch with no bypass', () => {
   const body = rulesetBody({ checks: [], approvals: 0 })
@@ -29,7 +31,7 @@ test('the ruleset requires a squash-merged PR with resolved conversations and no
 })
 
 test('the ruleset requires each given check once', () => {
-  const { parameters } = ruleOf(rulesetBody({ checks: [TITLE_CHECK, 'Tests', TITLE_CHECK], approvals: 0 }), 'required_status_checks')
+  const { parameters } = ruleOf(rulesetBody({ checks: [TITLE_CHECK, 'Tests', TITLE_CHECK].map(actionsCheck), approvals: 0 }), 'required_status_checks')
   assert.deepEqual(parameters.required_status_checks.map((check) => check.context), [TITLE_CHECK, 'Tests'])
   assert.equal(parameters.strict_required_status_checks_policy, true)
 })
@@ -119,10 +121,28 @@ test('the merge queue option adds a merge queue that squash merges', () => {
 })
 
 test('the merge queue option removes the rule that a PR branch must be up to date', () => {
-  const { parameters } = ruleOf(rulesetBody({ checks: ['Tests'], approvals: 0, mergeQueue: true }), 'required_status_checks')
+  const { parameters } = ruleOf(rulesetBody({ checks: [actionsCheck('Tests')], approvals: 0, mergeQueue: true }), 'required_status_checks')
   assert.equal(parameters.strict_required_status_checks_policy, false)
 })
 
 test('the ruleset has no merge queue by default', () => {
   assert.equal(ruleOf(rulesetBody({ checks: [], approvals: 0 }), 'merge_queue'), undefined)
+})
+
+const statusChecksOf = (checks) => ruleOf(rulesetBody({ checks, approvals: 0 }), 'required_status_checks').parameters.required_status_checks
+
+test('a check from GitHub Actions must come from the GitHub Actions app', () => {
+  assert.deepEqual(statusChecksOf([actionsCheck('Tests')]), [{ context: 'Tests', integration_id: GITHUB_ACTIONS_APP_ID }])
+})
+
+test('a check from an external app must come from that app', () => {
+  assert.deepEqual(statusChecksOf([{ context: 'Tests', appId: 9876 }]), [{ context: 'Tests', integration_id: 9876 }])
+})
+
+test('the ruleset requires a check name once for each app that reports it', () => {
+  const checks = [actionsCheck('Tests'), { context: 'Tests', appId: 9876 }, { context: 'Tests', appId: 9876 }]
+  assert.deepEqual(statusChecksOf(checks), [
+    { context: 'Tests', integration_id: GITHUB_ACTIONS_APP_ID },
+    { context: 'Tests', integration_id: 9876 },
+  ])
 })
