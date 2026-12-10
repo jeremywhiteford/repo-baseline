@@ -33,3 +33,12 @@ export function withoutSection(content, heading) {
 export function missingFiles(files, existingPaths) {
   return files.filter((file) => !existingPaths.has(file.path))
 }
+
+const fileStatus = (content, current) => {
+  if (current === undefined) return 'missing'
+  return current === content ? 'same' : 'different'
+}
+
+export function compareFiles(files, installed) {
+  return files.map(({ path, content }) => ({ path, status: fileStatus(content, installed.get(path)) }))
+}
