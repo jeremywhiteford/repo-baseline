@@ -105,6 +105,14 @@ The plan names each workflow with no `permissions:` block. It also names each wo
 
 The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. A real run sends only the requests that the plan does not show as `no change`. If GitHub refuses to read the current value, the command sends the request. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
 
+## What the title check trusts
+
+The title workflow runs the title script from the base revision of the PR. A PR that changes `.github/scripts/check-conventional-title.mjs` cannot change the check of its own title. The new script applies only after the PR merges. The job has read-only access to the repo.
+
+On the first PR that adds the workflow, the base revision has no script. The workflow then runs the script from the PR. The check is not required on this PR.
+
+The workflow file comes from the PR. A PR that changes `.github/workflows/conventional-commits.yml` can skip the check or remove it. Review each change to `.github/workflows/` before you merge it.
+
 ## Why pin actions to a SHA
 
 The owner of an action repo can move a tag such as `@v4` to different code. In March 2025, an attacker moved the tags of `tj-actions/changed-files`, and the changed action printed secrets into the build logs of many repos. Nobody can change the code that a commit SHA points to. Dependabot keeps the pinned SHAs up to date.
