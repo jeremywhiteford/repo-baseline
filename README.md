@@ -53,7 +53,7 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
 1. Run the command with `--dry-run`, and read the plan.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo --dry-run
+   npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo --dry-run
    ```
 
    The plan below shows three types of line. The first two lines are an example. The third line comes from a real dry run.
@@ -73,7 +73,7 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
 2. Fix each problem that the plan names. Then run the command without `--dry-run`. It applies the settings and the ruleset, and opens the baseline PR.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo
    ```
 
 3. Merge the baseline PR.
