@@ -298,25 +298,56 @@ const changedFields = (body, current) =>
     .filter(([field, value]) => current[field] !== value)
     .map(([field, value]) => `${field}: ${current[field]} -> ${value}`)
 
-const describeSettings = ({ method, path, body }, current) => {
-  const changes = changedFields(body, current)
-  return `${method} ${path}: ${changes.length ? changes.join(', ') : 'no change'}`
+const describeSettings = ({ method, path, body }, current) => `${method} ${path}: ${changedFields(body, current).join(', ')}`
+
+const ENABLED = { enabled: true }
+const VULNERABILITY_ALERTS = '/vulnerability-alerts'
+const SECURITY_FIXES = '/automated-security-fixes'
+
+const isObject = (value) => value !== null && typeof value === 'object'
+
+const containsList = (current, expected) =>
+  Array.isArray(current) && current.length === expected.length && expected.every((item) => current.some((entry) => contains(entry, item)))
+
+const contains = (current, expected) => {
+  if (Array.isArray(expected)) return containsList(current, expected)
+  if (isObject(expected)) return isObject(current) && Object.entries(expected).every(([field, value]) => contains(current[field], value))
+  return current === expected
+}
+
+const readOptional = (gh, path) => {
+  const result = gh('GET', path)
+  return result.ok ? result.data : null
+}
+
+const readEnabled = (gh, path) => ({ enabled: gh('GET', path).ok })
+
+const readCurrent = (gh, { method, path }, { repo, current }) => {
+  if (path === `repos/${repo}`) return current
+  if (method === 'POST') return null
+  if (path.endsWith(VULNERABILITY_ALERTS)) return readEnabled(gh, path)
+  return readOptional(gh, path)
 }
 
 const describe = (request, { repo, current }) => {
   const { method, path, body } = request
+  if (contains(current, body ?? ENABLED)) return `${method} ${path}: no change`
   if (!body) return `${method} ${path}`
   if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return describeSettings(request, current)
   return `${method} ${path} ${JSON.stringify(body)}`
 }
 
+const turnsOnSecurityFixes = (described) =>
+  described.some(({ request, current }) => request.path.endsWith(SECURITY_FIXES) && !contains(current, ENABLED))
+
 const titleChecksLine = (titleChecks) =>
   `A workflow on the default branch already checks the PR title: ${titleChecks.join(', ')}. With ${TITLE_WORKFLOW}, each PR runs two title checks. Remove the other check, because the command adds ${TITLE_WORKFLOW} again when it is missing.`
 
-const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, warnings, titleChecks, notes }) => {
+const reportPlan = (log, gh, { repo, state, files, pending, requests, others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
-  for (const request of requests) log(describe(request, { repo, current: state.current }))
-  log(SECURITY_PR_NOTE)
+  const described = requests.map((request) => ({ request, current: readCurrent(gh, request, { repo, current: state.current }) }))
+  for (const { request, current } of described) log(describe(request, { repo, current }))
+  if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
   if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
   if (others.length) log(otherRulesetsLine(others))
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
@@ -347,7 +378,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
 export function run(argv, { gh, log }) {
   const options = parseArgs(argv)
   const steps = plan(gh, options)
-  reportPlan(log, steps)
+  reportPlan(log, gh, steps)
   if (options.dryRun) return
   if (steps.files.length && !steps.pending.branchExists) log(`Opened ${openPullRequest(gh, options.repo, steps.state, steps.files)}`)
   for (const request of steps.requests) applyRequest(gh, request)

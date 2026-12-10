@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { TEMPLATE_PATHS } from '../src/template.mjs'
+import { TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
+import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { parseArgs, run } from '../src/run.mjs'
 
 const REPO = 'octo/app'
@@ -234,10 +235,10 @@ test('does not name another ruleset that excludes the default branch or targets 
   }
 })
 
-test('does not read the detail of the baseline ruleset or of an inactive ruleset', () => {
+test('does not read the detail of an inactive ruleset', () => {
   const routes = withOtherRuleset(listedRuleset(9, 'main protection', { enforcement: 'disabled' }), rulesetDetail(['~DEFAULT_BRANCH']))
   const { calls, lines } = runWith(routes, [REPO, '--dry-run'])
-  assert.equal(calls.some((call) => /\/rulesets\/\d+$/.test(call.path) && call.method === 'GET'), false)
+  assert.equal(calls.some((call) => call.path === `${BASE}/rulesets/9` && call.method === 'GET'), false)
   assert.equal(lines.some((line) => line.includes('main protection')), false)
 })
 
@@ -693,4 +694,109 @@ test('gives no merge_group warning without the merge queue flag', () => {
 
 test('gives no merge_group warning when the merge queue does not apply to the repo', () => {
   assert.equal(warningLine(queueLines(queueRoutes('on: pull_request', 'User')), QUEUE_WARNING), undefined)
+})
+
+const BASELINE_RULESET_ID = 7
+
+const fullBaselineRepo = () => ({
+  default_branch: 'main', visibility: 'public', permissions: { admin: true },
+  allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, squash_merge_commit_title: 'PR_TITLE',
+  squash_merge_commit_message: 'PR_BODY', delete_branch_on_merge: true, allow_auto_merge: true, has_wiki: false, has_projects: false,
+  security_and_analysis: {
+    secret_scanning: { status: 'enabled' },
+    secret_scanning_push_protection: { status: 'enabled' },
+    dependabot_security_updates: { status: 'enabled' },
+  },
+})
+
+const fullBaselineRuleset = () => ({
+  id: BASELINE_RULESET_ID,
+  source_type: 'Repository',
+  ...rulesetBody({ checks: [TITLE_CHECK], approvals: 0, mergeQueue: false }),
+})
+
+const fullBaselineRoutes = () => {
+  const routes = {
+    ...baseRoutes(),
+    [`GET ${BASE}`]: fullBaselineRepo(),
+    [`GET ${BASE}/rulesets`]: [{ id: BASELINE_RULESET_ID, name: 'baseline' }],
+    [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: fullBaselineRuleset(),
+    [`GET ${BASE}/vulnerability-alerts`]: {},
+    [`GET ${BASE}/automated-security-fixes`]: { enabled: true, paused: false },
+    [`GET ${BASE}/actions/permissions/workflow`]: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false },
+    [`GET ${BASE}/actions/permissions`]: { enabled: true, allowed_actions: 'selected', sha_pinning_required: true, selected_actions_url: 'url' },
+    [`GET ${BASE}/actions/permissions/selected-actions`]: { github_owned_allowed: true, verified_allowed: false, patterns_allowed: [] },
+    [`GET ${BASE}/private-vulnerability-reporting`]: { enabled: true },
+    [`GET ${BASE}/code-scanning/default-setup`]: { state: 'configured', languages: ['javascript-typescript'], query_suite: 'default' },
+  }
+  for (const file of readTemplateFiles()) routes[`GET ${BASE}/contents/${file.path}?ref=main`] = { content: encode(file.content) }
+  return routes
+}
+
+const REQUEST_LINE = /^(PUT|POST|PATCH) /
+
+const requestLines = (routes) => runWith(routes, [REPO, '--dry-run']).lines.filter((line) => REQUEST_LINE.test(line))
+
+const requestLine = (routes, path) => requestLines(routes).find((line) => line.startsWith(`PUT ${path}`) || line.startsWith(`PATCH ${path}`))
+
+test('a dry run on a repo with the full baseline shows no change on each request', () => {
+  const lines = requestLines(fullBaselineRoutes())
+  assert.equal(lines.length, 10)
+  assert.deepEqual(lines.filter((line) => !line.endsWith(': no change')), [])
+})
+
+test('a dry run shows the request when Dependabot alerts are off', () => {
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/vulnerability-alerts`]: null }
+  assert.equal(requestLine(routes, `${BASE}/vulnerability-alerts`), `PUT ${BASE}/vulnerability-alerts`)
+})
+
+test('a dry run shows the request when private vulnerability reporting is off', () => {
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/private-vulnerability-reporting`]: { enabled: false } }
+  assert.equal(requestLine(routes, `${BASE}/private-vulnerability-reporting`), `PUT ${BASE}/private-vulnerability-reporting`)
+})
+
+test('a dry run shows the body when a nested setting differs', () => {
+  const repo = fullBaselineRepo()
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}`]: { ...repo, security_and_analysis: { secret_scanning: { status: 'disabled' } } } }
+  assert.ok(requestLines(routes).some((line) => line.startsWith(`PATCH ${BASE} {"security_and_analysis"`)))
+})
+
+test('a dry run shows the body when an allowed action pattern differs', () => {
+  const path = `${BASE}/actions/permissions/selected-actions`
+  const routes = { ...fullBaselineRoutes(), [`GET ${path}`]: { github_owned_allowed: true, verified_allowed: false, patterns_allowed: ['third/*'] } }
+  assert.ok(requestLine(routes, path).includes('"patterns_allowed":[]'))
+})
+
+test('a dry run shows the ruleset body when a rule differs', () => {
+  const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [TITLE_CHECK], approvals: 1, mergeQueue: false }).rules }
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: ruleset }
+  assert.ok(requestLine(routes, `${BASE}/rulesets/${BASELINE_RULESET_ID}`).includes('"required_approving_review_count":0'))
+})
+
+test('a dry run shows no change on the ruleset when GitHub lists the rules in another order', () => {
+  const ruleset = fullBaselineRuleset()
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: { ...ruleset, rules: [...ruleset.rules].reverse() } }
+  assert.equal(requestLine(routes, `${BASE}/rulesets/${BASELINE_RULESET_ID}`), `PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}: no change`)
+})
+
+test('a dry run shows the request when GitHub refuses to read the current value', () => {
+  const path = `${BASE}/code-scanning/default-setup`
+  const { gh } = failingOn(fullBaselineRoutes(), (method, call) => method === 'GET' && call === path, { status: 403, message: 'Forbidden' })
+  const lines = []
+  run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
+  assert.ok(lines.includes(`PATCH ${path} {"state":"configured"}`))
+})
+
+test('gives no security PR note when Dependabot security updates are already on', () => {
+  assert.equal(runWith(fullBaselineRoutes(), [REPO, '--dry-run']).lines.some((line) => SECURITY_PR_NOTE.test(line)), false)
+})
+
+test('gives the security PR note when Dependabot security updates are off', () => {
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/automated-security-fixes`]: { enabled: false, paused: false } }
+  assert.ok(runWith(routes, [REPO, '--dry-run']).lines.some((line) => SECURITY_PR_NOTE.test(line)))
+})
+
+test('still applies each request on a real run when the repo has the full baseline', () => {
+  const { writes } = runWith(fullBaselineRoutes())
+  assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/${BASELINE_RULESET_ID}`))
 })
