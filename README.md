@@ -36,7 +36,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 
 - Squash merge only, with the PR title and body as the commit message.
 - GitHub deletes the PR branch after the merge.
-- Auto-merge is available.
+- Auto-merge is available on a repo that gets a ruleset. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
 - Wiki and Projects are off.
 - Dependabot alerts and Dependabot security updates are on.
 - The workflow token is read-only and cannot approve PRs.
