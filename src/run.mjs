@@ -329,6 +329,11 @@ const readCurrent = (gh, { method, path }, { repo, current }) => {
   return readOptional(gh, path)
 }
 
+const readStates = (gh, { repo, state, requests }) =>
+  requests.map((request) => ({ request, current: readCurrent(gh, request, { repo, current: state.current }) }))
+
+const needsWrite = ({ request, current }) => !contains(current, request.body ?? ENABLED)
+
 const describe = (request, { repo, current }) => {
   const { method, path, body } = request
   if (contains(current, body ?? ENABLED)) return `${method} ${path}: no change`
@@ -343,9 +348,8 @@ const turnsOnSecurityFixes = (described) =>
 const titleChecksLine = (titleChecks) =>
   `A workflow on the default branch already checks the PR title: ${titleChecks.join(', ')}. With ${TITLE_WORKFLOW}, each PR runs two title checks. Remove the other check, because the command adds ${TITLE_WORKFLOW} again when it is missing.`
 
-const reportPlan = (log, gh, { repo, state, files, pending, requests, others = [], violations, warnings, titleChecks, notes }) => {
+const reportPlan = (log, described, { repo, state, files, pending, others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
-  const described = requests.map((request) => ({ request, current: readCurrent(gh, request, { repo, current: state.current }) }))
   for (const { request, current } of described) log(describe(request, { repo, current }))
   if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
   if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
@@ -378,9 +382,10 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
 export function run(argv, { gh, log }) {
   const options = parseArgs(argv)
   const steps = plan(gh, options)
-  reportPlan(log, gh, steps)
+  const described = readStates(gh, steps)
+  reportPlan(log, described, steps)
   if (options.dryRun) return
   if (steps.files.length && !steps.pending.branchExists) log(`Opened ${openPullRequest(gh, options.repo, steps.state, steps.files)}`)
-  for (const request of steps.requests) applyRequest(gh, request)
+  for (const { request } of described.filter(needsWrite)) applyRequest(gh, request)
   log(`Applied the baseline to ${options.repo}.`)
 }
