@@ -42,6 +42,8 @@ Each guarantee below links to the test that proves it.
 - The command opens no PR when the target repo has each template file. Test: [opens no PR when the repo already has every template file](test/run.test.mjs)
 - A real run sends only the writes that the plan shows as a change. Test: [sends only the writes that the plan shows as a change on a real run](test/run.test.mjs)
 - A rerun keeps the approvals of the installed ruleset. Test: [a bare rerun keeps the approvals of the installed ruleset](test/run.test.mjs)
+- A rerun keeps the signed commits rule and the other protections of the installed ruleset. Test: [a bare rerun keeps the approvals, checks and signed commits of the installed ruleset together](test/run.test.mjs)
+- A dry run names each protection that a ruleset write removes. Test: [a dry run with the reset flag names each protection that the ruleset write removes](test/run.test.mjs)
 - A failed request names the steps that succeeded and the steps that remain. Test: [names the steps that succeeded and the steps that remain when a request fails](test/run.test.mjs)
 - A retry after a failed ruleset request opens no second PR. Test: [a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge](test/run.test.mjs)
 - The command uses an open PR from the `repo-baseline` branch only when the PR has the baseline title and targets the default branch. Test: [does not treat an open PR from the branch to another base as the baseline PR](test/run.test.mjs)
