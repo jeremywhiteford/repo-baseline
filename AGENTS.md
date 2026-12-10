@@ -44,6 +44,8 @@ Each guarantee below links to the test that proves it.
 - A rerun keeps the approvals of the installed ruleset. Test: [a bare rerun keeps the approvals of the installed ruleset](test/run.test.mjs)
 - A failed request names the steps that succeeded and the steps that remain. Test: [names the steps that succeeded and the steps that remain when a request fails](test/run.test.mjs)
 - A retry after a failed ruleset request opens no second PR. Test: [a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge](test/run.test.mjs)
+- The command uses an open PR from the `repo-baseline` branch only when the PR has the baseline title and targets the default branch. Test: [does not treat an open PR from the branch to another base as the baseline PR](test/run.test.mjs)
+- The command never tells the user to delete the `repo-baseline` branch. Test: [does not tell the user to delete an unrelated branch with the baseline name](test/run.test.mjs)
 - The command does not add this guide to a target repo. Test: [the command does not add the agents guide to a target repo](test/agents.test.mjs)
 
 These claims have no test:
@@ -55,7 +57,6 @@ These claims have no test:
 
 These issues are open. Do not describe their behavior as current.
 
-- [#63](https://github.com/jeremywhiteford/repo-baseline/issues/63): make sure that the `repo-baseline` branch belongs to the command before the command uses it.
 - [#64](https://github.com/jeremywhiteford/repo-baseline/issues/64): report installed template files that differ from the current templates.
 - [#68](https://github.com/jeremywhiteford/repo-baseline/issues/68): let a user keep selected repo settings.
 
