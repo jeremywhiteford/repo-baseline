@@ -11,3 +11,12 @@ test('takes the GitHub message and each validation error from stdout', () => {
 test('falls back to stderr when stdout is not JSON', () => {
   assert.equal(errorMessage('', 'gh: Not Found (HTTP 404)\n'), 'gh: Not Found (HTTP 404)')
 })
+
+test('takes the error text when GitHub gives errors as a string', () => {
+  const stdout = JSON.stringify({ message: 'Conflict', errors: 'All actions and workflows are allowed on this repository', status: '409' })
+  assert.equal(errorMessage(stdout, 'gh: Conflict (HTTP 409)'), 'Conflict: All actions and workflows are allowed on this repository')
+})
+
+test('takes only the GitHub message when the body has no errors', () => {
+  assert.equal(errorMessage(JSON.stringify({ message: 'Not Found', status: '404' }), 'gh: Not Found (HTTP 404)'), 'Not Found')
+})

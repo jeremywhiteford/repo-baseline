@@ -14,10 +14,12 @@ const parseOrNull = (stdout) => {
 
 const errorText = (error) => (typeof error === 'string' ? error : error?.message)
 
+const errorList = (errors) => (Array.isArray(errors) ? errors : [errors])
+
 export function errorMessage(stdout, stderr) {
   const body = parseOrNull(stdout)
   if (!body?.message) return stderr.trim()
-  const details = (body.errors ?? []).map(errorText).filter(Boolean)
+  const details = errorList(body.errors).map(errorText).filter(Boolean)
   return details.length ? `${body.message}: ${details.join(', ')}` : body.message
 }
 
