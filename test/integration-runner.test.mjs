@@ -7,6 +7,7 @@ import { after, test } from 'node:test'
 
 import { parseArgs } from './integration/run.mjs'
 import { SCENARIOS } from './integration/scenarios.mjs'
+import { SCENARIO_NAMES } from './integration/guard.mjs'
 
 const RUNNER = new URL('./integration/run.mjs', import.meta.url).pathname
 
@@ -49,4 +50,8 @@ test('takes the owner from the workflow when no owner is given', () => {
 test('needs an owner and a scenario', () => {
   assert.throws(() => parseArgs(['--scenario', 'fresh'], {}), /--owner/)
   assert.throws(() => parseArgs(['--owner', 'octo'], {}), /--scenario/)
+})
+
+test('the target guard knows each scenario name', () => {
+  assert.deepEqual(SCENARIO_NAMES, Object.keys(SCENARIOS))
 })

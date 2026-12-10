@@ -3,7 +3,10 @@ export const TOKEN_VARIABLE = 'REPO_BASELINE_INTEGRATION_TOKEN'
 export const BASELINE_RULESET = 'baseline'
 export const BASELINE_TITLE = 'ci: add the repo baseline'
 
-const TARGET_NAME = /^repo-baseline-test-[a-z0-9][a-z0-9-]*$/
+export const SCENARIO_NAMES = ['fresh', 'protected', 'monorepo', 'rerun', 'partial-failure']
+
+const TARGET_NAME = new RegExp(`^${TARGET_PREFIX}(${SCENARIO_NAMES.join('|')})-(local-[0-9a-f]+|\\d+-\\d+)$`)
+const TARGET_FORM = `${TARGET_PREFIX}<scenario>-<run-id>`
 const REPO_PARTS = /^([\w.-]+)\/([\w.-]+)$/
 const TOKEN_SHAPES = /\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})/g
 const REDACTED = '[redacted]'
@@ -16,7 +19,7 @@ export function checkTargetName(repo, owner) {
   const match = REPO_PARTS.exec(repo)
   if (!match) throw refuse(repo, 'give the target as owner/name')
   if (!sameName(match[1], owner)) throw refuse(repo, `the owner must be ${owner}`)
-  if (!TARGET_NAME.test(match[2])) throw refuse(repo, `the repo name must match ${TARGET_PREFIX}*`)
+  if (!TARGET_NAME.test(match[2])) throw refuse(repo, `the repo name must match ${TARGET_FORM}`)
 }
 
 const identityProblem = (info, repo, owner) => {

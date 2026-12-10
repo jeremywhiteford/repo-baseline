@@ -46,7 +46,7 @@ Open the **Integration** workflow on the Actions tab, select **Run workflow**, a
 
 The runner does these checks:
 
-1. It refuses each target whose name does not match `repo-baseline-test-*` or whose owner is not `--owner`.
+1. It refuses each target whose name does not have the generated form `repo-baseline-test-<scenario>-<run-id>`. The scenario is a name from the table above. The run ID is `<digits>-<digits>` or `local-<hex>`. It also refuses each target whose owner is not `--owner`.
 2. Before the first write to a target, it reads the repo through the API. The full name, the owner, and the name must match, and the token must have admin access.
 3. It checks the target identity again before it deletes the target.
 4. A shim named `gh` records the method and path of each request that the CLI sends. The shim does not record the request body or the token.
@@ -72,7 +72,7 @@ The runner keeps the target repo of each failed scenario, so that you can look a
 1. List the test repos of the owner:
 
    ```sh
-   gh repo list <owner> --limit 200 --json name --jq '.[].name | select(startswith("repo-baseline-test-"))'
+   gh repo list <owner> --limit 200 --json name --jq '.[].name | select(test("^repo-baseline-test-(fresh|protected|monorepo|rerun|partial-failure)-(local-[0-9a-f]+|[0-9]+-[0-9]+)$"))'
    ```
 
 2. Delete each test repo that you do not need:
@@ -87,4 +87,4 @@ The runner keeps the target repo of each failed scenario, so that you can look a
    gh auth refresh -s delete_repo
    ```
 
-Delete only repos whose names start with `repo-baseline-test-`.
+The owner can hold other repos whose names start with `repo-baseline-test-`, for example permanent test repos. The runner never writes to or deletes such a repo. Delete only repos with the generated form `repo-baseline-test-<scenario>-<run-id>`.
