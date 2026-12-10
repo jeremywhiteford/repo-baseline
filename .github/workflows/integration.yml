@@ -1,0 +1,44 @@
+name: Integration
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: The scenario to run
+        type: choice
+        default: all
+        options:
+          - all
+          - fresh
+          - protected
+          - monorepo
+          - rerun
+          - partial-failure
+
+permissions:
+  contents: read
+
+jobs:
+  scenarios:
+    name: Integration scenarios
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that the integration token is set
+        env:
+          TOKEN: ${{ secrets.REPO_BASELINE_INTEGRATION_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::The secret REPO_BASELINE_INTEGRATION_TOKEN is not set. Add it in the repo settings, then run again."
+            exit 1
+          fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Run the scenarios
+        env:
+          REPO_BASELINE_INTEGRATION_TOKEN: ${{ secrets.REPO_BASELINE_INTEGRATION_TOKEN }}
+          SCENARIO: ${{ inputs.scenario }}
+        run: node test/integration/run.mjs --scenario "$SCENARIO"
