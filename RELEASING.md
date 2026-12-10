@@ -37,7 +37,15 @@ Replace `X.Y.Z` with the new version.
    npx github:jeremywhiteford/repo-baseline#vX.Y.Z --version
    ```
 
-Do steps 4 to 7 immediately after the merge. Until the tag exists, the README command on `main` fails.
+8. Make sure that the published tag accepts each README command. On an up-to-date `main`, run the test. The `Checked tags` line must show `vX.Y.Z`:
+
+   ```sh
+   git fetch --tags && node --test test/cli-options.test.mjs
+   ```
+
+Do steps 4 to 8 immediately after the merge. Until the tag exists, the README command on `main` fails.
+
+Before the release, the test checks the `vX.Y.Z` commands on the packed candidate. The test does not check the tag, because the tag does not exist yet. The test fails when another tag in the README is missing, or when it checks no tag.
 
 ## Release notes
 
