@@ -97,7 +97,7 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 | Classic branch protection stays, and applies together with the ruleset. | low |
 | Other rulesets on the default branch stay, and apply together with the ruleset. The strictest rule wins. The plan names each active ruleset that targets the default branch. | low |
 
-The plan names each workflow with no `permissions:` block. It also names each workflow that looks like it pushes to the default branch. A workflow looks like it pushes when it contains `git push`, `changesets/action`, or `semantic-release`. The plan gives the matched text next to each workflow. On a repo with no ruleset, the plan does not name the workflows that push.
+The plan names each workflow with no `permissions:` block. It also names each workflow that looks like it pushes to the default branch. A workflow looks like it pushes when it contains `git push`, `changesets/action`, or `semantic-release`. A `git push` that pushes only tags (`--tags`, or a `refs/tags/` refspec) does not count, because the ruleset applies only to the default branch. The plan gives the matched text next to each workflow. For `git push`, the matched text is the full command. On a repo with no ruleset, the plan does not name the workflows that push.
 
 ## Run it again
 

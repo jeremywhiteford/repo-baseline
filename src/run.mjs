@@ -132,12 +132,26 @@ const titleChecksIn = (file) =>
   file.encoding === 'none' ? [] : actionReferences(decode(file.content)).filter(isTitleCheckAction).map((reference) => `${file.path} (${reference})`)
 
 const PERMISSIONS = /^\s*permissions:/m
-const PUSH_PATTERNS = ['git push', 'changesets/action', 'semantic-release']
+const PUSH_PATTERNS = ['changesets/action', 'semantic-release']
+const GIT_PUSH = /git push[^\n;&|]*/g
+const TAGS_OPTION = '--tags'
+const TAG_REF = 'refs/tags/'
+
+const pushesOnlyTags = (command) => {
+  const words = command.split(/\s+/).slice(2)
+  const refspecs = words.filter((word) => !word.startsWith('-')).slice(1)
+  if (!refspecs.every((refspec) => refspec.includes(TAG_REF))) return false
+  return refspecs.length > 0 || words.includes(TAGS_OPTION)
+}
+
+const gitPushes = (text) => [...new Set((text.match(GIT_PUSH) ?? []).map((command) => command.trim()))].filter((command) => !pushesOnlyTags(command))
+
+const pushesIn = (text) => [...gitPushes(text), ...PUSH_PATTERNS.filter((pattern) => text.includes(pattern))]
 
 const tokenRisks = (file) => {
   if (file.encoding === 'none') return { path: file.path, noPermissions: false, pushes: [] }
   const text = decode(file.content)
-  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: PUSH_PATTERNS.filter((pattern) => text.includes(pattern)) }
+  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: pushesIn(text) }
 }
 
 const scanWorkflows = (gh, repo, branch) => {
