@@ -468,7 +468,10 @@ const PROTECTION_SETTINGS = ['dismiss_stale_reviews_on_push', 'require_code_owne
 
 const GITHUB_DEFAULTS = { require_extra_approval_for_unattributed_changes: true }
 
-const isEmptySetting = (value) => value === false || value === null || value === 0 || (Array.isArray(value) && value.length === 0)
+const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isEmptySetting = (value) =>
+  value === false || value === null || value === 0 || (Array.isArray(value) && value.length === 0) || (isPlainObject(value) && Object.values(value).every(isEmptySetting))
 
 const isGitHubDefault = (field, value) => isEmptySetting(value) || GITHUB_DEFAULTS[field] === value
 
