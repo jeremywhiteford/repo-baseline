@@ -1,9 +1,9 @@
 import { actionReferences, actionViolations } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
 import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
-import { missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
+import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
-export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep <setting>]... [--reset] [--dry-run]'
+export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep <setting>]... [--reset] [--dry-run] [--compare]'
 
 const BRANCH = 'repo-baseline'
 const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
@@ -32,6 +32,14 @@ const TITLE_CHECK_ACTIONS = ['amannn/action-semantic-pull-request', 'deepakputhr
 const NO_MERGE_QUEUE = 'The ruleset gets no merge queue, so each PR branch must still be up to date. A merge queue needs a public repo that an organization owns.'
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
 
+const COMPARE_CONFLICT = '--compare changes nothing, so it takes no --check, --app-check, --approvals, --merge-queue, --keep, or --reset.'
+const COMPARE_GROUPS = [
+  ['same', 'Same as the template'],
+  ['missing', 'Missing'],
+  ['different', 'Different from the template'],
+]
+const DIFFERENT_NOTE = 'A different file can hold a change that the repo made on purpose. Compare each different file with the template before you change it.'
+
 const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
 
 const requestError = (method, path, { status, message }) =>
@@ -55,11 +63,15 @@ const parseKeep = (value) => {
   return value
 }
 
+const changesRepo = ({ checks, approvals, mergeQueue, reset, keep }) =>
+  checks.length > 0 || approvals !== undefined || mergeQueue || reset || keep.length > 0
+
 export function parseArgs(argv) {
-  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false, keep: [] }
+  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false, keep: [], compare: false }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--dry-run') options.dryRun = true
+    else if (arg === '--compare') options.compare = true
     else if (arg === '--merge-queue') options.mergeQueue = true
     else if (arg === '--reset') options.reset = true
     else if (arg === '--check') {
@@ -81,6 +93,7 @@ export function parseArgs(argv) {
     else options.repo = arg
   }
   if (!REPO_NAME.test(options.repo ?? '')) throw usageError('Give the repo as owner/repo.')
+  if (options.compare && changesRepo(options)) throw usageError(COMPARE_CONFLICT)
   return options
 }
 
@@ -230,11 +243,14 @@ const tokenWarnings = (risks, hasRuleset) => [...permissionsWarning(risks), ...(
 const withoutBranchRules = (file) =>
   file.path === CONTRIBUTING_GUIDE ? { ...file, content: withoutSection(file.content, BRANCH_RULES) } : file
 
-const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic }) => {
-  const files = readTemplateFiles()
+const templateFilesFor = ({ hasRulesets, isPublic }) =>
+  readTemplateFiles()
     .filter((file) => hasRulesets || file.path !== AUTO_MERGE_WORKFLOW)
     .filter((file) => isPublic || file.path !== SECURITY_POLICY)
     .map((file) => (hasRulesets ? file : withoutBranchRules(file)))
+
+const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic }) => {
+  const files = templateFilesFor({ hasRulesets, isPublic })
   const existing = new Set(files.filter((file) => read(gh, `repos/${repo}/contents/${file.path}?ref=${branch}`)).map((file) => file.path))
   return missingFiles(files, existing)
 }
@@ -472,8 +488,27 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   return { repo, state, files, pending, keep, requests, required: [...kept.checks, ...required], others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
 }
 
+const installedFiles = (context, files) =>
+  new Map(files.map((file) => [file.path, readText(context, file.path)]).filter(([, text]) => text !== null))
+
+const reportComparison = (log, results) => {
+  for (const [status, label] of COMPARE_GROUPS) {
+    const paths = results.filter((result) => result.status === status).map((result) => result.path)
+    if (paths.length) log(`${label}: ${paths.join(', ')}`)
+  }
+  if (results.some((result) => result.status === 'different')) log(DIFFERENT_NOTE)
+}
+
+const compareTemplates = (gh, repo, log) => {
+  const state = repoState(gh, repo)
+  const rulesets = readRulesets(gh, repo, state.isPublic)
+  const files = templateFilesFor({ hasRulesets: rulesets !== null, isPublic: state.isPublic })
+  reportComparison(log, compareFiles(files, installedFiles({ gh, repo, branch: state.branch }, files)))
+}
+
 export function run(argv, { gh, log }) {
   const options = parseArgs(argv)
+  if (options.compare) return compareTemplates(gh, options.repo, log)
   const steps = plan(gh, options)
   const described = readStates(gh, steps)
   reportPlan(log, described, steps)
