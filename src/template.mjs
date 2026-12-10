@@ -1,21 +1,22 @@
 import { readFileSync } from 'node:fs'
 
-export const TEMPLATE_PATHS = [
-  '.github/workflows/conventional-commits.yml',
-  '.github/workflows/dependabot-auto-merge.yml',
-  '.github/scripts/check-conventional-title.mjs',
-  '.github/dependabot.yml',
-  '.github/pull_request_template.md',
-  'CONTRIBUTING.md',
-  'SECURITY.md',
-]
+export const TEMPLATE_SOURCES = {
+  '.github/workflows/conventional-commits.yml': '.github/workflows/conventional-commits.yml',
+  '.github/workflows/dependabot-auto-merge.yml': '.github/workflows/dependabot-auto-merge.yml',
+  '.github/scripts/check-conventional-title.mjs': '.github/scripts/check-conventional-title.mjs',
+  '.github/dependabot.yml': '.github/dependabot.yml',
+  '.github/pull_request_template.md': '.github/pull_request_template.md',
+  'CONTRIBUTING.md': 'templates/CONTRIBUTING.md',
+  'SECURITY.md': 'SECURITY.md',
+}
 
-const TEMPLATE_SOURCES = { 'CONTRIBUTING.md': 'templates/CONTRIBUTING.md' }
+export const TEMPLATE_PATHS = Object.keys(TEMPLATE_SOURCES)
 
 const ROOT = new URL('../', import.meta.url)
 
 export function templateSource(path) {
-  return TEMPLATE_SOURCES[path] ?? path
+  if (!Object.hasOwn(TEMPLATE_SOURCES, path)) throw new Error(`No template source for ${path}`)
+  return TEMPLATE_SOURCES[path]
 }
 
 export function readTemplateFiles() {

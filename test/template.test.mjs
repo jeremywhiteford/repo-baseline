@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { actionReferences, actionViolations } from '../src/actions.mjs'
-import { TEMPLATE_PATHS, missingFiles, readTemplateFiles, templateSource, withoutSection } from '../src/template.mjs'
+import { TEMPLATE_PATHS, TEMPLATE_SOURCES, missingFiles, readTemplateFiles, templateSource, withoutSection } from '../src/template.mjs'
 
 test('reads every template file from this repo', () => {
   const files = readTemplateFiles()
@@ -145,8 +149,41 @@ test('the target CONTRIBUTING.md comes from the templates folder, not from the g
   assert.equal(templateFile('CONTRIBUTING.md').content, source)
 })
 
+const SHARED_PATHS = [
+  '.github/workflows/conventional-commits.yml',
+  '.github/workflows/dependabot-auto-merge.yml',
+  '.github/scripts/check-conventional-title.mjs',
+  '.github/dependabot.yml',
+  '.github/pull_request_template.md',
+  'SECURITY.md',
+]
+
 test('a shared template file comes from its own path in this repo', () => {
-  assert.equal(templateSource('SECURITY.md'), 'SECURITY.md')
+  assert.deepEqual(SHARED_PATHS.map(templateSource), SHARED_PATHS)
+})
+
+test('the manifest names the source of each template path', () => {
+  assert.deepEqual(Object.keys(TEMPLATE_SOURCES), TEMPLATE_PATHS)
+})
+
+test('the command adds exactly the shared files and the target CONTRIBUTING.md', () => {
+  assert.deepEqual([...TEMPLATE_PATHS].sort(), [...SHARED_PATHS, 'CONTRIBUTING.md'].sort())
+})
+
+test('a path that the manifest does not list has no template source', () => {
+  assert.throws(() => templateSource('README.md'), /README\.md/)
+})
+
+const packedFiles = () => {
+  const env = { ...process.env, npm_config_cache: mkdtempSync(join(tmpdir(), 'npm-cache-')) }
+  const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { env, encoding: 'utf8' })
+  return JSON.parse(output)[0].files.map((file) => file.path)
+}
+
+test('npm pack ships the source of every template file and not the guide of this project', () => {
+  const files = packedFiles()
+  assert.deepEqual(TEMPLATE_PATHS.map(templateSource).filter((path) => !files.includes(path)), [])
+  assert.equal(files.includes('CONTRIBUTING.md'), false)
 })
 
 const projectGuide = () => readFile(new URL('../CONTRIBUTING.md', import.meta.url), 'utf8')

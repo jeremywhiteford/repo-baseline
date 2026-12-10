@@ -24,10 +24,10 @@ The tests use a fake `gh`, so they make no calls to GitHub.
 
 ## Change a template file
 
-`TEMPLATE_PATHS` in `src/template.mjs` lists each file that the command adds to a target repo. Each entry is the path in the target repo.
+`TEMPLATE_SOURCES` in `src/template.mjs` lists each file that the command adds to a target repo. Each key is the path in the target repo, and each value is the source path in this repo. A file with no entry is not a template file.
 
-- Most template files are also files of this repo, at the same path. A change to one of them changes this repo and each new target repo.
-- `templates/CONTRIBUTING.md` becomes `CONTRIBUTING.md` in the target repo. `TEMPLATE_SOURCES` in `src/template.mjs` maps the target path to the source path.
+- A shared file has the same path as its source. A change to a shared file changes this repo and each new target repo.
+- `templates/CONTRIBUTING.md` becomes `CONTRIBUTING.md` in the target repo. Put each other file that must be different in the target repo under `templates/`, at its path in the target repo.
 - On a repo with no ruleset, the command removes the `## Branch rules` section from the target guide. Put each claim about the ruleset in that section.
 
 Each template file must pass the Prettier defaults. Prettier is not a dependency of this repo:
