@@ -1191,3 +1191,78 @@ test('the reset option still leaves out the kept setting', () => {
   const [settings] = repoSettingsWrites(runWith(routes, [REPO, '--keep', 'has_projects', '--reset']).writes)
   assert.equal('has_projects' in settings.body, false)
 })
+
+const APP_TITLE_CHECK = { context: TITLE_CHECK, integration_id: 9876 }
+
+const protectedRuleset = ({ reviews = {} } = {}) => {
+  const ruleset = installedRuleset([CUSTOM_CHECK])
+  const rules = ruleset.rules.map((rule) => {
+    if (rule.type === 'required_status_checks') return { ...rule, parameters: { ...rule.parameters, required_status_checks: [...rule.parameters.required_status_checks, APP_TITLE_CHECK] } }
+    if (rule.type === 'pull_request') return { ...rule, parameters: { ...rule.parameters, ...reviews } }
+    return rule
+  })
+  return { ...ruleset, rules: [...rules, { type: 'required_signatures' }] }
+}
+
+const protectedRoutes = (options) => ({ ...rerunRoutes([CUSTOM_CHECK]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: protectedRuleset(options) })
+
+const removalLine = (lines) => lines.find((line) => line.startsWith('Removes from the baseline ruleset: '))
+
+test('a bare rerun keeps a required check with the title check name from another app', () => {
+  const checks = rerunStatusChecks([], protectedRoutes())
+  assert.deepEqual(checks.filter((check) => check.context === TITLE_CHECK), [APP_TITLE_CHECK, { context: TITLE_CHECK, integration_id: GITHUB_ACTIONS_APP_ID }])
+})
+
+test('a bare rerun keeps the signed commits rule of the installed ruleset', () => {
+  assert.deepEqual(ruleOf(rerunRules([], protectedRoutes()), 'required_signatures'), { type: 'required_signatures' })
+})
+
+test('a bare rerun keeps the approvals, checks and signed commits of the installed ruleset together', () => {
+  const rules = rerunRules([], protectedRoutes())
+  assert.equal(ruleOf(rules, 'pull_request').parameters.required_approving_review_count, 2)
+  assert.ok(ruleOf(rules, 'required_signatures'))
+  assert.deepEqual(rerunStatusChecks([], protectedRoutes()), [
+    { context: CUSTOM_CHECK, integration_id: GITHUB_ACTIONS_APP_ID },
+    APP_TITLE_CHECK,
+    { context: TITLE_CHECK, integration_id: GITHUB_ACTIONS_APP_ID },
+  ])
+})
+
+test('a bare rerun keeps each review setting that the installed ruleset turns on', () => {
+  const reviews = { require_code_owner_review: true, dismiss_stale_reviews_on_push: true, require_last_push_approval: true }
+  const parameters = ruleOf(rerunRules([], protectedRoutes({ reviews })), 'pull_request').parameters
+  assert.deepEqual([parameters.require_code_owner_review, parameters.dismiss_stale_reviews_on_push, parameters.require_last_push_approval], [true, true, true])
+})
+
+test('a bare rerun keeps a review parameter that the command does not set', () => {
+  const reviewers = [{ minimum_approvals: 1, file_patterns: ['*'], reviewer: { id: 5, type: 'Team' } }]
+  const parameters = ruleOf(rerunRules([], protectedRoutes({ reviews: { required_reviewers: reviewers } })), 'pull_request').parameters
+  assert.deepEqual(parameters.required_reviewers, reviewers)
+})
+
+test('a dry run shows no ruleset change when the installed ruleset has more protections than the baseline', () => {
+  const ruleset = protectedRuleset()
+  const titleRule = (rule) => rule.type === 'required_status_checks' ? { ...rule, parameters: { ...rule.parameters, required_status_checks: [...rule.parameters.required_status_checks, { context: TITLE_CHECK, integration_id: GITHUB_ACTIONS_APP_ID }] } } : rule
+  const routes = { ...rerunRoutes([CUSTOM_CHECK]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: { ...ruleset, rules: ruleset.rules.map(titleRule) } }
+  assert.equal(requestLine(routes, `${BASE}/rulesets/${BASELINE_RULESET_ID}`), `PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}: no change`)
+})
+
+test('a bare rerun shows no removal in the preview', () => {
+  const { lines } = runWith(protectedRoutes({ reviews: { require_code_owner_review: true } }), [REPO, '--dry-run'])
+  assert.equal(removalLine(lines), undefined)
+})
+
+test('a rerun with the reset flag removes the signed commits rule, the other app check and the review settings', () => {
+  const rules = rerunRules(['--reset'], protectedRoutes({ reviews: { require_code_owner_review: true } }))
+  assert.equal(ruleOf(rules, 'required_signatures'), undefined)
+  assert.deepEqual(rerunChecks(rules), [TITLE_CHECK])
+  assert.equal(ruleOf(rules, 'pull_request').parameters.require_code_owner_review, false)
+})
+
+test('a dry run with the reset flag names each protection that the ruleset write removes', () => {
+  const { lines } = runWith(protectedRoutes({ reviews: { require_code_owner_review: true } }), [REPO, '--reset', '--dry-run'])
+  assert.equal(
+    removalLine(lines),
+    `Removes from the baseline ruleset: rule merge_queue, rule required_signatures, check ${CUSTOM_CHECK} from GitHub Actions (app ${GITHUB_ACTIONS_APP_ID}), check ${TITLE_CHECK} from app 9876, pull_request.required_approving_review_count (2 -> 0), pull_request.require_code_owner_review (true -> false)`,
+  )
+})

@@ -1,6 +1,6 @@
 import { actionReferences, actionViolations } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
-import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
 export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep <setting>]... [--reset] [--dry-run] [--compare]'
@@ -288,19 +288,29 @@ const otherRulesetsLine = (names) =>
 
 const canMergeQueue = ({ isPublic, current }) => isPublic && current.owner?.type === ORGANIZATION
 
-const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false }
+const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false, reviews: {}, otherRules: [] }
 
 const findBaseline = (rulesets) => rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
 
 const ruleParameters = (rules, type) => rules.find((rule) => rule.type === type)?.parameters
 
+const ruleChecks = (rules) =>
+  (ruleParameters(rules, 'required_status_checks')?.required_status_checks ?? []).map(({ context, integration_id }) => ({ context, appId: integration_id }))
+
+const isManagedTitleCheck = ({ context, appId }) => context === TITLE_CHECK && appId === GITHUB_ACTIONS_APP_ID
+
+const unmanagedRules = (rules) =>
+  rules.filter((rule) => !MANAGED_RULE_TYPES.includes(rule.type)).map(({ type, parameters }) => (parameters === undefined ? { type } : { type, parameters }))
+
 const installedRules = (gh, repo, { id }) => {
   const rules = read(gh, `repos/${repo}/rulesets/${id}`)?.rules ?? []
-  const checks = ruleParameters(rules, 'required_status_checks')?.required_status_checks ?? []
+  const reviews = ruleParameters(rules, 'pull_request') ?? {}
   return {
-    approvals: ruleParameters(rules, 'pull_request')?.required_approving_review_count ?? 0,
-    checks: checks.filter((check) => check.context !== TITLE_CHECK).map(({ context, integration_id }) => ({ context, appId: integration_id })),
+    approvals: reviews.required_approving_review_count ?? 0,
+    checks: ruleChecks(rules).filter((check) => !isManagedTitleCheck(check)),
     mergeQueue: rules.some((rule) => rule.type === 'merge_queue'),
+    reviews,
+    otherRules: unmanagedRules(rules),
   }
 }
 
@@ -449,11 +459,47 @@ const checkSource = ({ context, appId }) => {
 
 const requiredChecksLine = (checks) => `Required checks: ${uniqueChecks(checks).map(checkSource).join(', ')}`
 
+const PROTECTION_SETTINGS = ['dismiss_stale_reviews_on_push', 'require_code_owner_review', 'require_last_push_approval', 'required_review_thread_resolution', 'strict_required_status_checks_policy']
+
+const removedSetting = (type, field, before, after) => {
+  if (!(field in after)) return `${type}.${field}`
+  if (PROTECTION_SETTINGS.includes(field) && before === true && after[field] !== true) return `${type}.${field} (true -> ${after[field]})`
+  if (field === 'required_approving_review_count' && after[field] < before) return `${type}.${field} (${before} -> ${after[field]})`
+  return null
+}
+
+const removedSettings = (before, after) =>
+  before.flatMap(({ type, parameters = {} }) => {
+    const kept = ruleParameters(after, type)
+    if (!kept) return []
+    return Object.entries(parameters).map(([field, value]) => removedSetting(type, field, value, kept)).filter(Boolean)
+  })
+
+const rulesetRemovals = (before, after) => {
+  const types = new Set(after.map((rule) => rule.type))
+  const keys = new Set(ruleChecks(after).map(checkSource))
+  return [
+    ...before.filter((rule) => !types.has(rule.type)).map((rule) => `rule ${rule.type}`),
+    ...ruleChecks(before).map(checkSource).filter((source) => !keys.has(source)).map((source) => `check ${source}`),
+    ...removedSettings(before, after),
+  ]
+}
+
+const isRulesetUpdate = ({ request, current }, repo) => request.method === 'PUT' && request.path.startsWith(`repos/${repo}/rulesets/`) && current !== null
+
+const removalLines = (described, repo) =>
+  described
+    .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
+    .map(({ request, current }) => rulesetRemovals(current.rules ?? [], request.body.rules))
+    .filter((removals) => removals.length)
+    .map((removals) => `Removes from the ${RULESET_NAME} ruleset: ${removals.join(', ')}`)
+
 const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
 
 const reportPlan = (log, described, { repo, state, files, pending, keep, required = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
   for (const { request, current } of described) log(describe(request, { repo, current }))
+  for (const line of removalLines(described, repo)) log(line)
   if (required.length) log(requiredChecksLine(required))
   if (keep.length) log(keptLine(keep, state.current))
   if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
@@ -479,7 +525,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const kept = keptRules(gh, repo, rulesets, reset)
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued }
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, reviews: kept.reviews, otherRules: kept.otherRules }
   const requests = [...settings, rulesetRequest(repo, rulesets, rules), autoMergeRequest(repo)]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
   const notes = [titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)

@@ -27,15 +27,21 @@ const SECRET_SCANNING = {
 
 const CODEQL_DEFAULT_SETUP = { state: 'configured' }
 
-const pullRequestRule = (approvals) => ({
+const REVIEW_PROTECTIONS = ['dismiss_stale_reviews_on_push', 'require_code_owner_review', 'require_last_push_approval']
+
+const reviewsTurnedOn = (installed) => Object.fromEntries(REVIEW_PROTECTIONS.filter((field) => installed[field] === true).map((field) => [field, true]))
+
+const pullRequestRule = (approvals, installed) => ({
   type: 'pull_request',
   parameters: {
+    ...installed,
     required_approving_review_count: approvals,
     dismiss_stale_reviews_on_push: false,
     require_code_owner_review: false,
     require_last_push_approval: false,
     required_review_thread_resolution: true,
     allowed_merge_methods: ['squash'],
+    ...reviewsTurnedOn(installed),
   },
 })
 
@@ -71,7 +77,9 @@ const statusChecksRule = (required, strict) => ({
   },
 })
 
-export function rulesetBody({ checks, kept = [], approvals, mergeQueue }) {
+export const MANAGED_RULE_TYPES = ['deletion', 'non_fast_forward', 'required_linear_history', 'pull_request', 'required_status_checks', 'merge_queue']
+
+export function rulesetBody({ checks, kept = [], approvals, mergeQueue, reviews = {}, otherRules = [] }) {
   const required = statusChecks(checks, kept)
   return {
     name: RULESET_NAME,
@@ -83,9 +91,10 @@ export function rulesetBody({ checks, kept = [], approvals, mergeQueue }) {
       { type: 'deletion' },
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
-      pullRequestRule(approvals),
+      pullRequestRule(approvals, reviews),
       ...(required.length ? [statusChecksRule(required, !mergeQueue)] : []),
       ...(mergeQueue ? [MERGE_QUEUE_RULE] : []),
+      ...otherRules,
     ],
   }
 }

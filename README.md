@@ -216,7 +216,7 @@ On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. A second run without the option keeps the number in the `baseline` ruleset. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](#merge-queue). |
 | `--keep <setting>` | Leaves the repo setting as it is. Use `has_projects` or `has_wiki`. Repeat the option for each setting. Give the option on each run. See [Keep a repo setting](#keep-a-repo-setting). |
-| `--reset` | Makes the `baseline` ruleset from the options of this run only. Without the option, a second run keeps the approvals, checks, and merge queue of the ruleset. See [Remove protections](#remove-protections). |
+| `--reset` | Makes the `baseline` ruleset from the options of this run only. Without the option, a second run keeps the approvals, checks, merge queue, review settings, and other rules of the ruleset. See [Remove protections](#remove-protections). |
 | `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Shows `no change` for each request that matches the repo. Changes nothing. |
 | `--compare` | Compares the template files in the repo with the current templates, and changes nothing. Takes no option that changes the repo. See [Compare the template files](#compare-the-template-files). |
 
@@ -270,11 +270,11 @@ The plan names each workflow with no `permissions:` block. It also names each wo
 
 ## Run it again
 
-The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. A second run keeps the approvals, the required checks, and the merge queue of the ruleset. An option that you give changes only its own setting. The command adds the Conventional Commits check when its workflow is on the default branch. A real run sends only the requests that the plan does not show as `no change`. If GitHub refuses to read the current value, the command sends the request. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
+The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. A second run keeps the approvals, the required checks, and the merge queue of the ruleset. It keeps a check with the Conventional Commits name from an app other than GitHub Actions. It also keeps each rule that the command does not make, such as signed commits. It keeps each review setting that is on, such as code owner review. An option that you give changes only its own setting. The command adds the Conventional Commits check when its workflow is on the default branch. A real run sends only the requests that the plan does not show as `no change`. If GitHub refuses to read the current value, the command sends the request. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
 
 ## Remove protections
 
-Give `--reset` to remove protections from the `baseline` ruleset. The command then makes the ruleset from the options of this run only. It removes each approval, check, and merge queue that you do not give again. It keeps the Conventional Commits check when its workflow is on the default branch.
+Give `--reset` to remove protections from the `baseline` ruleset. The command then makes the ruleset from the options of this run only. It removes each approval, check, and merge queue that you do not give again. It also removes each rule that the command does not make, such as signed commits, and turns off each review setting that the baseline does not turn on. It keeps the Conventional Commits check from GitHub Actions when its workflow is on the default branch.
 
 For example, this command keeps one approval and the `Tests` check, and removes all other checks and the merge queue:
 
@@ -282,7 +282,7 @@ For example, this command keeps one approval and the `Tests` check, and removes 
 npx github:jeremywhiteford/repo-baseline#v0.3.0 owner/repo --reset --approvals 1 --check Tests
 ```
 
-Run the command with `--dry-run` first to see the new ruleset.
+Run the command with `--dry-run` first to see the new ruleset. The plan names each rule, check, and setting that the ruleset write removes, for example `Removes from the baseline ruleset: rule required_signatures, check Conventional Commits from app 9876`.
 
 ## Compare the template files
 
