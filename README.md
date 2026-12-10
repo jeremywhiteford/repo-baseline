@@ -46,6 +46,44 @@ A later run without `--check` keeps the check. A required check that never repor
 
 The `#v0.1.0` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
 
+## Quickstart for an existing repo
+
+Start with a dry run. It shows the plan and changes nothing in the repo.
+
+1. Run the command with `--dry-run`, and read the plan.
+
+   ```sh
+   npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo --dry-run
+   ```
+
+   The plan below shows three types of line. The first two lines are an example. The third line comes from a real dry run.
+
+   ```text
+   Add in a PR: CONTRIBUTING.md
+   PATCH repos/owner/repo: delete_branch_on_merge: false -> true
+   Action permissions not changed because of: actions/checkout@v7, amannn/action-semantic-pull-request@v6. Pin each action to a full commit SHA, or replace it.
+   ```
+
+   - `Add in a PR` names each file that the command adds. The file goes into the baseline PR. The repo gets the file only when you merge the PR.
+   - `PATCH repos/owner/repo` gives each repo setting that changes, with its old and new value. The command applies the setting during the run. The PR does not contain settings.
+   - `not changed because of` names a change that the command skips. Here, two actions are not pinned to a commit SHA, so the actions permissions stay the same.
+
+   The `baseline` ruleset also applies during the run. Read [Existing repos and monorepos](#existing-repos-and-monorepos) for the risks to CI and release workflows.
+
+2. Fix each problem that the plan names. Then run the command without `--dry-run`. It applies the settings and the ruleset, and opens the baseline PR.
+
+   ```sh
+   npx github:jeremywhiteford/repo-baseline#v0.1.0 owner/repo
+   ```
+
+3. Merge the baseline PR.
+
+   ```sh
+   gh pr merge repo-baseline --squash -R owner/repo
+   ```
+
+4. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR. To require a check from your CI, read [Add a required check](#add-a-required-check).
+
 ## What it changes
 
 **Files, in one pull request.** The command adds each file below that the repo does not have. It never changes a file that is already there.
