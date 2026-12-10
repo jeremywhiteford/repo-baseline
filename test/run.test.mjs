@@ -102,7 +102,7 @@ test('a dry run also stops when the gh account has no admin access', () => {
 
 const failingOn = (routes, match, failure) => {
   const { gh, calls } = fakeGh(routes)
-  const failing = (method, path, body) => (match(method, path) ? { ok: false, data: null, ...failure } : gh(method, path, body))
+  const failing = (method, path, body) => (match(method, path, body) ? { ok: false, data: null, ...failure } : gh(method, path, body))
   return { gh: failing, calls }
 }
 
@@ -396,29 +396,29 @@ const captureError = (action) => {
   return null
 }
 
-test('turns on auto-merge after the ruleset on a fresh install', () => {
-  const { writes } = runWith(baseRoutes())
+test('turns on auto-merge after the ruleset on a fresh install with a required check', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
   const autoMerge = writes.findIndex(isAutoMerge)
   assert.ok(autoMerge > writes.findIndex(isRulesetWrite), JSON.stringify(writes.map((call) => `${call.method} ${call.path}`)))
 })
 
 test('leaves auto-merge off when the ruleset request fails', () => {
   const { gh, calls } = failingRuleset()
-  assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 500/)
+  assert.throws(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }), /HTTP 500/)
   assert.equal(calls.some(isAutoMerge), false)
 })
 
 test('names the steps that succeeded and the steps that remain when a request fails', () => {
   const { gh } = failingRuleset()
-  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
   assert.match(error.message, new RegExp(`Applied: [^\\n]*PUT ${BASE}/vulnerability-alerts`))
   assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
 test('a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge', () => {
   const { gh } = failingRuleset()
-  assert.throws(() => run([REPO], { gh, log: () => {} }))
-  const { writes } = runWith(withBaselineBranch([pullRequest()]))
+  assert.throws(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
+  const { writes } = runWith(withBaselineBranch([pullRequest()]), [REPO, '--check', 'Tests'])
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
   assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
 })
@@ -469,6 +469,87 @@ test('does not require the title check when the existing workflow has no job wit
   const { writes, lines } = runWith(withTitleWorkflow('  lint:\n    runs-on: ubuntu-latest\n'))
   assert.deepEqual(requiredChecks(writes), [])
   assert.ok(lines.some((line) => line.includes('has no job named Conventional Commits')))
+})
+
+const TITLE_JOB = '  title:\n    name: Conventional Commits\n'
+const AUTO_MERGE_WORKFLOW = '.github/workflows/dependabot-auto-merge.yml'
+const DEFER_NOTE = /does not turn on auto-merge yet, because the baseline ruleset requires no check/
+const LEFT_OUT_NOTE = new RegExp(`leaves out ${AUTO_MERGE_WORKFLOW}, because the repo already allows auto-merge and the baseline ruleset requires no check`)
+const failingAutoMerge = (routes) => failingOn(routes, (method, path, body) => isAutoMerge({ method, path, body: body ?? {} }), { status: 500, message: 'Server Error' })
+
+const allowingAutoMerge = (routes) => ({ ...routes, [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], allow_auto_merge: true } })
+
+const withOnlyMissing = (routes, missing) => ({
+  ...Object.fromEntries(TEMPLATE_PATHS.filter((path) => path !== missing).map((path) => [`GET ${BASE}/contents/${path}?ref=main`, { content: encode('x') }])),
+  ...routes,
+})
+
+test('defers auto-merge when the ruleset requires no check', () => {
+  const { writes } = runWith(baseRoutes())
+  assert.equal(writes.some(isAutoMerge), false)
+})
+
+test('a dry run explains the next step when it defers auto-merge', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => DEFER_NOTE.test(line)), lines.join('\n'))
+})
+
+test('keeps the baseline PR mergeable while it defers auto-merge', () => {
+  const { writes } = runWith(baseRoutes())
+  const ruleset = writes.find(isRulesetWrite).body
+  assert.equal(ruleset.rules.find((rule) => rule.type === 'pull_request').parameters.required_approving_review_count, 0)
+  assert.deepEqual(requiredChecks(writes), [])
+})
+
+test('turns on auto-merge after the ruleset on the follow-up run that requires the title check', () => {
+  const { writes, lines } = runWith(withTitleWorkflow(TITLE_JOB))
+  assert.deepEqual(requiredChecks(writes), [TITLE_CHECK])
+  assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
+  assert.equal(lines.some((line) => DEFER_NOTE.test(line)), false)
+})
+
+test('names auto-merge as not applied when it fails on the follow-up run', () => {
+  const { gh } = failingAutoMerge(withTitleWorkflow(TITLE_JOB))
+  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  assert.match(error.message, new RegExp(`Applied: [^\\n]*POST ${BASE}/rulesets`))
+  assert.match(error.message, new RegExp(`Not applied: PATCH ${BASE} \\(allow_auto_merge\\)`))
+})
+
+test('a retry after a failed auto-merge request turns on auto-merge', () => {
+  const { gh } = failingAutoMerge(withTitleWorkflow(TITLE_JOB))
+  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  assert.ok(runWith(withTitleWorkflow(TITLE_JOB)).writes.some(isAutoMerge))
+})
+
+test('leaves the auto-merge workflow out of the baseline PR when the repo already allows auto-merge and no check is required', () => {
+  const { writes } = runWith(allowingAutoMerge(baseRoutes()))
+  assert.equal(treePaths(writes).includes(AUTO_MERGE_WORKFLOW), false)
+  assert.ok(treePaths(writes).includes(TITLE_WORKFLOW))
+})
+
+test('a dry run names the left-out auto-merge workflow and says why', () => {
+  const { lines } = runWith(allowingAutoMerge(baseRoutes()), [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => LEFT_OUT_NOTE.test(line)), lines.join('\n'))
+  assert.equal(lines.some((line) => DEFER_NOTE.test(line)), false)
+})
+
+test('adds the left-out auto-merge workflow in a new PR once a check is required', () => {
+  const routes = withOnlyMissing(allowingAutoMerge(withTitleWorkflow(TITLE_JOB)), AUTO_MERGE_WORKFLOW)
+  const { writes } = runWith(routes)
+  assert.deepEqual(treePaths(writes), [AUTO_MERGE_WORKFLOW])
+  assert.equal(writes.filter((call) => call.path === `${BASE}/pulls`).length, 1)
+})
+
+test('opens no second PR for the auto-merge workflow while the baseline PR is open', () => {
+  const routes = { ...withBaselineBranch([pullRequest()]), ...withOnlyMissing(allowingAutoMerge(withTitleWorkflow(TITLE_JOB)), AUTO_MERGE_WORKFLOW) }
+  const { writes } = runWith(routes)
+  assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
+})
+
+test('warns when the installed auto-merge workflow can merge Dependabot PRs with no required check', () => {
+  const routes = withOnlyMissing(allowingAutoMerge(baseRoutes()), 'none')
+  const { lines } = runWith(routes, [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => line.includes(`${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check`)), lines.join('\n'))
 })
 
 test('gives only the rename warning when the title workflow is missing', () => {

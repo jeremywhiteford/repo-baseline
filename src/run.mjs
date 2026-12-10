@@ -30,6 +30,11 @@ const FORMATTER_NOTE = 'The files use the Prettier defaults. If a format check f
 const SECURITY_PR_NOTE = 'After the run, Dependabot can open one security PR for each known vulnerability, many of them in a few minutes.'
 const TITLE_CHECK_ACTIONS = ['amannn/action-semantic-pull-request', 'deepakputhraya/action-pr-title']
 const NO_MERGE_QUEUE = 'The ruleset gets no merge queue, so each PR branch must still be up to date. A merge queue needs a public repo that an organization owns.'
+const DEFERRED_AUTO_MERGE = 'The command does not turn on auto-merge yet, because the baseline ruleset requires no check.'
+const LEFT_OUT_WORKFLOW = `The baseline PR leaves out ${AUTO_MERGE_WORKFLOW}, because the repo already allows auto-merge and the baseline ruleset requires no check. With the workflow, Dependabot PRs merge with no check. A later run with a required check adds the workflow in a new PR.`
+const UNGATED_WORKFLOW = `${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check, because the repo allows auto-merge and the baseline ruleset requires no check.`
+const MERGE_THEN_RERUN = 'Merge the baseline PR, or give a check with --check, then run again.'
+const CHECK_THEN_RERUN = 'Give a check with --check, then run again.'
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
 
 const COMPARE_CONFLICT = '--compare changes nothing, so it takes no --check, --app-check, --approvals, --merge-queue, --keep, or --reset.'
@@ -511,24 +516,42 @@ const reportPlan = (log, described, { repo, state, files, pending, keep, require
   for (const note of notes) log(note)
 }
 
+const pendingFor = (gh, repo, branch, files) => (files.length ? existingPullRequest(gh, repo, branch) : NO_BRANCH)
+
+const isAutoMergeWorkflow = (file) => file.path === AUTO_MERGE_WORKFLOW
+
+const autoMergeReason = (allowed, candidates) => {
+  if (!allowed) return DEFERRED_AUTO_MERGE
+  return candidates.some(isAutoMergeWorkflow) ? LEFT_OUT_WORKFLOW : UNGATED_WORKFLOW
+}
+
+const autoMergeNote = ({ gated, allowed, candidates, files, pending }) => {
+  if (gated) return null
+  const nextStep = files.length && !isStale(pending) ? MERGE_THEN_RERUN : CHECK_THEN_RERUN
+  return `${autoMergeReason(allowed, candidates)} ${nextStep}`
+}
+
 const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
-  const files = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
-  const pending = files.length ? existingPullRequest(gh, repo, state.branch) : NO_BRANCH
+  const candidates = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
   const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep })
-  if (rulesets === null) return { repo, state, files, pending, keep, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
+  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const kept = keptRules(gh, repo, rulesets, reset)
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
   const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, reviews: kept.reviews, otherRules: kept.otherRules }
-  const requests = [...settings, rulesetRequest(repo, rulesets, rules), autoMergeRequest(repo)]
+  const gated = kept.checks.length + required.length > 0
+  const allowed = state.current.allow_auto_merge === true
+  const files = !gated && allowed ? candidates.filter((file) => !isAutoMergeWorkflow(file)) : candidates
+  const pending = pendingFor(gh, repo, state.branch, files)
+  const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...(gated ? [autoMergeRequest(repo)] : [])]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  const notes = [titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
+  const notes = [titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, autoMergeNote({ gated, allowed, candidates, files, pending })].filter(Boolean)
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
   return { repo, state, files, pending, keep, requests, required: [...kept.checks, ...required], others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
