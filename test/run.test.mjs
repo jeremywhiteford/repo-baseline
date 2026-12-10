@@ -129,6 +129,16 @@ test('leaves out the auto-merge workflow when the repo cannot have a ruleset', (
   assert.ok(paths.includes('.github/workflows/conventional-commits.yml'))
 })
 
+const addedGuide = (writes) => writes.find((call) => call.path === `${BASE}/git/trees`).body.tree.find((entry) => entry.path === 'CONTRIBUTING.md').content
+
+test('the contributing guide describes the branch rules when the repo gets a ruleset', () => {
+  assert.match(addedGuide(runWith(baseRoutes()).writes), /Direct pushes, force pushes, and branch deletion are blocked/)
+})
+
+test('the contributing guide claims no branch protection when the repo cannot have a ruleset', () => {
+  assert.doesNotMatch(addedGuide(runWithoutRulesets().writes), /blocked|accepts changes only through a PR|must resolve all review conversations/)
+})
+
 test('does not send the auto-merge setting when the repo cannot have a ruleset', () => {
   const patches = runWithoutRulesets().writes.filter((call) => call.method === 'PATCH' && call.path === BASE)
   assert.ok(patches.length)

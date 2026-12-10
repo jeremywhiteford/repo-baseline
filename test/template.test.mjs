@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
 
 import { actionReferences, actionViolations } from '../src/actions.mjs'
-import { TEMPLATE_PATHS, missingFiles, readTemplateFiles } from '../src/template.mjs'
+import { TEMPLATE_PATHS, missingFiles, readTemplateFiles, templateSource, withoutSection } from '../src/template.mjs'
 
 test('reads every template file from this repo', () => {
   const files = readTemplateFiles()
@@ -128,10 +128,39 @@ test('CONTRIBUTING.md lists the keywords that link a PR to an issue', () => {
   for (const keyword of ['Closes #6', 'Closes owner/repo#6', 'Refs #6']) assert.ok(content.includes(keyword), keyword)
 })
 
-test('the package ships every template file', async () => {
+test('the package ships the source of every template file', async () => {
   const { files } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   const shipped = (path) => files.some((entry) => path === entry || path.startsWith(`${entry}/`))
-  assert.deepEqual(TEMPLATE_PATHS.filter((path) => !shipped(path)), [])
+  assert.deepEqual(TEMPLATE_PATHS.map(templateSource).filter((path) => !shipped(path)), [])
+})
+
+test('the package does not ship the contributing guide of this project', async () => {
+  const { files } = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.equal(files.includes('CONTRIBUTING.md'), false)
+})
+
+test('the target CONTRIBUTING.md comes from the templates folder, not from the guide of this project', async () => {
+  const source = await readFile(new URL('../templates/CONTRIBUTING.md', import.meta.url), 'utf8')
+  assert.equal(templateSource('CONTRIBUTING.md'), 'templates/CONTRIBUTING.md')
+  assert.equal(templateFile('CONTRIBUTING.md').content, source)
+})
+
+test('a shared template file comes from its own path in this repo', () => {
+  assert.equal(templateSource('SECURITY.md'), 'SECURITY.md')
+})
+
+const projectGuide = () => readFile(new URL('../CONTRIBUTING.md', import.meta.url), 'utf8')
+
+test('the contributing guide of this project gives the local CLI command and the test command', async () => {
+  const guide = await projectGuide()
+  assert.match(guide, /node bin\/repo-baseline\.mjs owner\/repo --dry-run/)
+  assert.match(guide, /node --test 'test\/\*\.test\.mjs'/)
+})
+
+test('the contributing guide of this project names the template locations', async () => {
+  const guide = await projectGuide()
+  assert.match(guide, /src\/template\.mjs/)
+  assert.match(guide, /templates\/CONTRIBUTING\.md/)
 })
 
 test('keeps only the template files that the target repo does not have', () => {
@@ -147,4 +176,23 @@ test('SECURITY.md sends a reporter to the Report a vulnerability button on the S
   const { content } = templateFile('SECURITY.md')
   assert.match(content, /Report a vulnerability/)
   assert.match(content, /Security/)
+})
+
+const guideText = '# Guide\n\nIntro.\n\n## Rules\n\nRule text.\n\n## Links\n\nLink text.\n'
+
+test('removes a section up to the next heading', () => {
+  assert.equal(withoutSection(guideText, '## Rules'), '# Guide\n\nIntro.\n\n## Links\n\nLink text.\n')
+})
+
+test('removes the last section up to the end of the text', () => {
+  assert.equal(withoutSection(guideText, '## Links'), '# Guide\n\nIntro.\n\n## Rules\n\nRule text.\n\n')
+})
+
+test('keeps the text when it has no such section', () => {
+  assert.equal(withoutSection(guideText, '## Other'), guideText)
+})
+
+test('the target CONTRIBUTING.md puts the protections of the ruleset in the Branch rules section', () => {
+  const rules = templateFile('CONTRIBUTING.md').content.split('\n## Branch rules\n')[1].split('\n## ')[0]
+  assert.match(rules, /Direct pushes, force pushes, and branch deletion are blocked/)
 })

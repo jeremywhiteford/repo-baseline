@@ -1,7 +1,7 @@
 import { actionReferences, actionViolations } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
 import { RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests } from './settings.mjs'
-import { missingFiles, readTemplateFiles } from './template.mjs'
+import { missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
 export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--merge-queue] [--dry-run]'
 
@@ -11,6 +11,8 @@ const NO_BRANCH = { branchExists: false }
 const PR_TITLE = 'ci: add the repo baseline'
 const AUTO_MERGE_WORKFLOW = '.github/workflows/dependabot-auto-merge.yml'
 const SECURITY_POLICY = 'SECURITY.md'
+const CONTRIBUTING_GUIDE = 'CONTRIBUTING.md'
+const BRANCH_RULES = '## Branch rules'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 const APPROVALS = /^(\d|10)$/
 const ORGANIZATION = 'Organization'
@@ -202,10 +204,14 @@ const mergeGroupWarning = (checks, jobs) => {
 
 const tokenWarnings = (risks, hasRuleset) => [...permissionsWarning(risks), ...(hasRuleset ? pushWarning(risks) : [])]
 
+const withoutBranchRules = (file) =>
+  file.path === CONTRIBUTING_GUIDE ? { ...file, content: withoutSection(file.content, BRANCH_RULES) } : file
+
 const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic }) => {
   const files = readTemplateFiles()
     .filter((file) => hasRulesets || file.path !== AUTO_MERGE_WORKFLOW)
     .filter((file) => isPublic || file.path !== SECURITY_POLICY)
+    .map((file) => (hasRulesets ? file : withoutBranchRules(file)))
   const existing = new Set(files.filter((file) => read(gh, `repos/${repo}/contents/${file.path}?ref=${branch}`)).map((file) => file.path))
   return missingFiles(files, existing)
 }
