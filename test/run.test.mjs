@@ -500,6 +500,21 @@ test('skips the CodeQL default setup on a private repo and gives the reason', ()
   assert.equal(lines.filter((line) => line.includes('GitHub Code Security')).length, 1)
 })
 
+test('a run on a private repo gives the reason it skips secret scanning and push protection', () => {
+  const { lines } = runWith(privateRoutes())
+  assert.ok(lines.includes('The command skips secret scanning and push protection, because they need a paid GitHub Secret Protection licence on a private repo.'))
+})
+
+test('a run on a private repo gives the reason it skips private vulnerability reporting', () => {
+  const { lines } = runWith(privateRoutes())
+  assert.ok(lines.includes('The command skips private vulnerability reporting, because GitHub offers it only on a public repo.'))
+})
+
+test('a run on a public repo gives no reason for skipped security features', () => {
+  const { lines } = runWith(baseRoutes())
+  assert.equal(lines.some((line) => line.startsWith('The command skips')), false)
+})
+
 const PERMISSIONS_WARNING = 'no permissions: block'
 const PUSH_WARNING = 'push to the default branch'
 
@@ -513,6 +528,11 @@ test('a dry run names each workflow with no permissions block', () => {
 test('a real run names each workflow with no permissions block', () => {
   const { lines } = runWith(withWorkflow('jobs:\n  test:\n    runs-on: ubuntu-latest\n'))
   assert.ok(warningLine(lines, PERMISSIONS_WARNING).includes('.github/workflows/ci.yml'))
+})
+
+test('the permissions warning says that a step that reads PRs or issues through the API also fails', () => {
+  const { lines } = runWith(withWorkflow('jobs:\n  test:\n    runs-on: ubuntu-latest\n'), [REPO, '--dry-run'])
+  assert.ok(warningLine(lines, PERMISSIONS_WARNING).includes('reads PRs or issues through the API'))
 })
 
 test('does not name a workflow that has a permissions block', () => {
