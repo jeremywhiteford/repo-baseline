@@ -19,6 +19,9 @@ const FORBIDDEN = 403
 const NOT_FOUND = 404
 const NO_RULESETS = 'The default branch gets no ruleset, because rulesets on a private repo need a paid GitHub plan: GitHub Pro, Team, or Enterprise. The command also leaves out Dependabot auto-merge, because no required check gates the merge. Upgrade the plan of the owner, or make the repo public, then run again.'
 const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
+const NO_SECRET_SCANNING = 'The command skips secret scanning and push protection, because they need a paid GitHub Secret Protection licence on a private repo.'
+const NO_PRIVATE_REPORTING = 'The command skips private vulnerability reporting, because GitHub offers it only on a public repo.'
+const PRIVATE_SKIP_NOTES = [NO_SECRET_SCANNING, NO_PRIVATE_REPORTING, NO_CODEQL]
 const FORMATTER_NOTE = 'The files use the Prettier defaults. If a format check fails, run the formatter of the repo on this branch and push the result.'
 const SECURITY_PR_NOTE = 'After the run, Dependabot can open one security PR for each known vulnerability, many of them in a few minutes.'
 const TITLE_CHECK_ACTIONS = ['amannn/action-semantic-pull-request', 'deepakputhraya/action-pr-title']
@@ -132,12 +135,26 @@ const titleChecksIn = (file) =>
   file.encoding === 'none' ? [] : actionReferences(decode(file.content)).filter(isTitleCheckAction).map((reference) => `${file.path} (${reference})`)
 
 const PERMISSIONS = /^\s*permissions:/m
-const PUSH_PATTERNS = ['git push', 'changesets/action', 'semantic-release']
+const PUSH_PATTERNS = ['changesets/action', 'semantic-release']
+const GIT_PUSH = /git push[^\n;&|]*/g
+const TAGS_OPTION = '--tags'
+const TAG_REF = 'refs/tags/'
+
+const pushesOnlyTags = (command) => {
+  const words = command.split(/\s+/).slice(2)
+  const refspecs = words.filter((word) => !word.startsWith('-')).slice(1)
+  if (!refspecs.every((refspec) => refspec.includes(TAG_REF))) return false
+  return refspecs.length > 0 || words.includes(TAGS_OPTION)
+}
+
+const gitPushes = (text) => [...new Set((text.match(GIT_PUSH) ?? []).map((command) => command.trim()))].filter((command) => !pushesOnlyTags(command))
+
+const pushesIn = (text) => [...gitPushes(text), ...PUSH_PATTERNS.filter((pattern) => text.includes(pattern))]
 
 const tokenRisks = (file) => {
   if (file.encoding === 'none') return { path: file.path, noPermissions: false, pushes: [] }
   const text = decode(file.content)
-  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: PUSH_PATTERNS.filter((pattern) => text.includes(pattern)) }
+  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: pushesIn(text) }
 }
 
 const queueJobs = (file) => {
@@ -157,7 +174,7 @@ const scanWorkflows = (gh, repo, branch) => {
 const permissionsWarning = (risks) => {
   const paths = risks.filter((risk) => risk.noPermissions).map((risk) => risk.path)
   if (!paths.length) return []
-  return [`These workflows have no permissions: block, so a step that pushes, comments, or publishes fails with the read-only token: ${paths.join(', ')}. Add a permissions: block to each.`]
+  return [`These workflows have no permissions: block, so a step that pushes, comments, or publishes fails with the read-only token. A step that reads PRs or issues through the API also fails: ${paths.join(', ')}. Add a permissions: block to each.`]
 }
 
 const pushWarning = (risks) => {
@@ -300,7 +317,7 @@ const reportPlan = (log, { repo, state, files, pending, requests, others = [], v
   log(filesLine(files, pending))
   for (const request of requests) log(describe(request, { repo, current: state.current }))
   log(SECURITY_PR_NOTE)
-  if (!state.isPublic) log(NO_CODEQL)
+  if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
   if (others.length) log(otherRulesetsLine(others))
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
   for (const warning of warnings) log(warning)

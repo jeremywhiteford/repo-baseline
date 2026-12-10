@@ -500,6 +500,21 @@ test('skips the CodeQL default setup on a private repo and gives the reason', ()
   assert.equal(lines.filter((line) => line.includes('GitHub Code Security')).length, 1)
 })
 
+test('a run on a private repo gives the reason it skips secret scanning and push protection', () => {
+  const { lines } = runWith(privateRoutes())
+  assert.ok(lines.includes('The command skips secret scanning and push protection, because they need a paid GitHub Secret Protection licence on a private repo.'))
+})
+
+test('a run on a private repo gives the reason it skips private vulnerability reporting', () => {
+  const { lines } = runWith(privateRoutes())
+  assert.ok(lines.includes('The command skips private vulnerability reporting, because GitHub offers it only on a public repo.'))
+})
+
+test('a run on a public repo gives no reason for skipped security features', () => {
+  const { lines } = runWith(baseRoutes())
+  assert.equal(lines.some((line) => line.startsWith('The command skips')), false)
+})
+
 const PERMISSIONS_WARNING = 'no permissions: block'
 const PUSH_WARNING = 'push to the default branch'
 
@@ -515,6 +530,11 @@ test('a real run names each workflow with no permissions block', () => {
   assert.ok(warningLine(lines, PERMISSIONS_WARNING).includes('.github/workflows/ci.yml'))
 })
 
+test('the permissions warning says that a step that reads PRs or issues through the API also fails', () => {
+  const { lines } = runWith(withWorkflow('jobs:\n  test:\n    runs-on: ubuntu-latest\n'), [REPO, '--dry-run'])
+  assert.ok(warningLine(lines, PERMISSIONS_WARNING).includes('reads PRs or issues through the API'))
+})
+
 test('does not name a workflow that has a permissions block', () => {
   const { lines } = runWith(withWorkflow('permissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n'), [REPO, '--dry-run'])
   assert.equal(warningLine(lines, PERMISSIONS_WARNING), undefined)
@@ -525,6 +545,27 @@ test('names a workflow that looks like it pushes to the default branch, with the
     const { lines } = runWith(withWorkflow(`permissions:\n  contents: write\nsteps:\n  - run: ${pattern}\n`), [REPO, '--dry-run'])
     assert.ok(warningLine(lines, PUSH_WARNING)?.includes(`.github/workflows/ci.yml (${pattern})`), pattern)
   }
+})
+
+const pushStep = (command) => `permissions:\n  contents: write\nsteps:\n  - run: |\n      git tag v0.0.0\n      ${command}\n`
+
+test('does not name a workflow that pushes only tags', () => {
+  for (const command of ['git push origin --tags', 'git push --tags', 'git push origin refs/tags/v0.0.0', 'git push origin +refs/tags/v0.0.0:refs/tags/v0.0.0']) {
+    const { lines } = runWith(withWorkflow(pushStep(command)), [REPO, '--dry-run'])
+    assert.equal(warningLine(lines, PUSH_WARNING), undefined, command)
+  }
+})
+
+test('names a workflow that pushes a branch, with the full command line', () => {
+  for (const command of ['git push origin main', 'git push origin HEAD:main --force', 'git push --tags origin main', 'git push origin main refs/tags/v0.0.0', 'git push --follow-tags']) {
+    const { lines } = runWith(withWorkflow(pushStep(command)), [REPO, '--dry-run'])
+    assert.ok(warningLine(lines, PUSH_WARNING)?.includes(`.github/workflows/ci.yml (${command})`), command)
+  }
+})
+
+test('names only the branch push when a step pushes tags and a branch', () => {
+  const { lines } = runWith(withWorkflow(pushStep('git push origin --tags && git push origin main')), [REPO, '--dry-run'])
+  assert.ok(warningLine(lines, PUSH_WARNING)?.includes('.github/workflows/ci.yml (git push origin main)'))
 })
 
 test('a real run names a workflow that looks like it pushes to the default branch', () => {
