@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+const ROOT = new URL('../', import.meta.url)
+const BIN = fileURLToPath(new URL('bin/repo-baseline.mjs', ROOT))
+const INSTALL = /npx github:jeremywhiteford\/repo-baseline(\S*)/g
+
+const readText = (path) => readFileSync(new URL(path, ROOT), 'utf8')
+const packageVersion = () => JSON.parse(readText('package.json')).version
+const runBin = (...args) => spawnSync(process.execPath, [BIN, ...args], { encoding: 'utf8' })
+
+test('prints the package version for the version flag', () => {
+  assert.equal(runBin('--version').stdout, `${packageVersion()}\n`)
+})
+
+test('exits with success for the version flag', () => {
+  assert.equal(runBin('--version').status, 0)
+})
+
+test('pins each README install command to the tag of the package version', () => {
+  const refs = [...readText('README.md').matchAll(INSTALL)].map((match) => match[1])
+  assert.ok(refs.length > 0)
+  assert.deepEqual(refs, refs.map(() => `#v${packageVersion()}`))
+})

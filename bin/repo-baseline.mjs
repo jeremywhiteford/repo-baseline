@@ -1,10 +1,20 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs'
 import { gh } from '../src/gh.mjs'
 import { run } from '../src/run.mjs'
 
-try {
-  run(process.argv.slice(2), { gh, log: (line) => console.log(line) })
-} catch (error) {
-  console.error(error.message)
-  process.exitCode = 1
+const VERSION_FLAG = '--version'
+const PACKAGE = new URL('../package.json', import.meta.url)
+
+const argv = process.argv.slice(2)
+
+if (argv.includes(VERSION_FLAG)) {
+  console.log(JSON.parse(readFileSync(PACKAGE, 'utf8')).version)
+} else {
+  try {
+    run(argv, { gh, log: (line) => console.log(line) })
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
 }
