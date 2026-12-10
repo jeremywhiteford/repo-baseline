@@ -515,6 +515,11 @@ test('a real run names each workflow with no permissions block', () => {
   assert.ok(warningLine(lines, PERMISSIONS_WARNING).includes('.github/workflows/ci.yml'))
 })
 
+test('the permissions warning says that a step that reads PRs or issues through the API also fails', () => {
+  const { lines } = runWith(withWorkflow('jobs:\n  test:\n    runs-on: ubuntu-latest\n'), [REPO, '--dry-run'])
+  assert.ok(warningLine(lines, PERMISSIONS_WARNING).includes('reads PRs or issues through the API'))
+})
+
 test('does not name a workflow that has a permissions block', () => {
   const { lines } = runWith(withWorkflow('permissions:\n  contents: read\njobs:\n  test:\n    runs-on: ubuntu-latest\n'), [REPO, '--dry-run'])
   assert.equal(warningLine(lines, PERMISSIONS_WARNING), undefined)
