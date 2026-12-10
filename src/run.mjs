@@ -1,9 +1,9 @@
 import { actionReferences, actionViolations } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
-import { RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests } from './settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
-export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--approvals <n>] [--merge-queue] [--reset] [--dry-run]'
+export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--reset] [--dry-run]'
 
 const BRANCH = 'repo-baseline'
 const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
@@ -15,6 +15,7 @@ const CONTRIBUTING_GUIDE = 'CONTRIBUTING.md'
 const BRANCH_RULES = '## Branch rules'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 const APPROVALS = /^(\d|10)$/
+const APP_CHECK = /^([1-9]\d*):(.+)$/
 const ORGANIZATION = 'Organization'
 const EMPTY_REPO = 409
 const FORBIDDEN = 403
@@ -36,6 +37,14 @@ const usageError = (reason) => new Error(`${reason}\n${USAGE}`)
 const requestError = (method, path, { status, message }) =>
   new Error(`${method} ${path} failed with HTTP ${status}${message ? `: ${message}` : ''}`)
 
+const actionsCheck = (context) => ({ context, appId: GITHUB_ACTIONS_APP_ID })
+
+const parseAppCheck = (value) => {
+  const match = APP_CHECK.exec(value ?? '')
+  if (!match) throw usageError('--app-check needs a GitHub App ID and a check name, such as 9876:Tests.')
+  return { context: match[2], appId: Number(match[1]) }
+}
+
 const parseApprovals = (value) => {
   if (!APPROVALS.test(value ?? '')) throw usageError('--approvals needs a whole number from 0 to 10.')
   return Number(value)
@@ -51,7 +60,10 @@ export function parseArgs(argv) {
     else if (arg === '--check') {
       const name = argv[index + 1]
       if (!name || name.startsWith('--')) throw usageError('--check needs a check name.')
-      options.checks.push(name)
+      options.checks.push(actionsCheck(name))
+      index += 1
+    } else if (arg === '--app-check') {
+      options.checks.push(parseAppCheck(argv[index + 1]))
       index += 1
     } else if (arg === '--approvals') {
       options.approvals = parseApprovals(argv[index + 1])
@@ -203,6 +215,8 @@ const mergeGroupWarning = (checks, jobs) => {
   return [`The merge queue waits for each required check, but no workflow with a merge_group trigger has a job with this name: ${missing.join(', ')}. Add the merge_group trigger to the workflow of each check.`]
 }
 
+const actionsCheckNames = (checks) => checks.filter((check) => check.appId === GITHUB_ACTIONS_APP_ID).map((check) => check.context)
+
 const tokenWarnings = (risks, hasRuleset) => [...permissionsWarning(risks), ...(hasRuleset ? pushWarning(risks) : [])]
 
 const withoutBranchRules = (file) =>
@@ -261,7 +275,7 @@ const installedRules = (gh, repo, { id }) => {
   const checks = ruleParameters(rules, 'required_status_checks')?.required_status_checks ?? []
   return {
     approvals: ruleParameters(rules, 'pull_request')?.required_approving_review_count ?? 0,
-    checks: checks.filter((check) => check.context !== TITLE_CHECK),
+    checks: checks.filter((check) => check.context !== TITLE_CHECK).map(({ context, integration_id }) => ({ context, appId: integration_id })),
     mergeQueue: rules.some((rule) => rule.type === 'merge_queue'),
   }
 }
@@ -400,9 +414,18 @@ const turnsOnSecurityFixes = (described) =>
 const titleChecksLine = (titleChecks) =>
   `A workflow on the default branch already checks the PR title: ${titleChecks.join(', ')}. With ${TITLE_WORKFLOW}, each PR runs two title checks. Remove the other check, because the command adds ${TITLE_WORKFLOW} again when it is missing.`
 
-const reportPlan = (log, described, { repo, state, files, pending, others = [], violations, warnings, titleChecks, notes }) => {
+const checkSource = ({ context, appId }) => {
+  if (appId === undefined) return `${context} from any app`
+  if (appId === GITHUB_ACTIONS_APP_ID) return `${context} from GitHub Actions (app ${appId})`
+  return `${context} from app ${appId}`
+}
+
+const requiredChecksLine = (checks) => `Required checks: ${uniqueChecks(checks).map(checkSource).join(', ')}`
+
+const reportPlan = (log, described, { repo, state, files, pending, required = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
   for (const { request, current } of described) log(describe(request, { repo, current }))
+  if (required.length) log(requiredChecksLine(required))
   if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
   if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
   if (others.length) log(otherRulesetsLine(others))
@@ -420,7 +443,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset }) => {
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
   const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
-  const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
+  const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
   if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const kept = keptRules(gh, repo, rulesets, reset)
@@ -430,9 +453,9 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset }) => {
   const requests = [...settings, rulesetRequest(repo, rulesets, rules), autoMergeRequest(repo)]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
   const notes = [titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
-  const queueChecks = [...new Set([...kept.checks.map((check) => check.context), ...checks])]
+  const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
-  return { repo, state, files, pending, requests, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
+  return { repo, state, files, pending, requests, required: [...kept.checks, ...required], others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
 }
 
 export function run(argv, { gh, log }) {

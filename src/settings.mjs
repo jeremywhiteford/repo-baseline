@@ -1,7 +1,7 @@
 export const RULESET_NAME = 'baseline'
 export const TITLE_CHECK = 'Conventional Commits'
 
-const GITHUB_ACTIONS_APP_ID = 15368
+export const GITHUB_ACTIONS_APP_ID = 15368
 
 const REPO_SETTINGS = {
   allow_squash_merge: true,
@@ -48,12 +48,15 @@ const MERGE_QUEUE_RULE = {
   },
 }
 
-const statusCheck = (context) => ({ context, integration_id: GITHUB_ACTIONS_APP_ID })
+const checkKey = ({ context, appId }) => `${appId}:${context}`
 
-const statusChecks = (checks, kept) => {
-  const keptNames = kept.map((check) => check.context)
-  return [...kept, ...[...new Set(checks)].filter((context) => !keptNames.includes(context)).map(statusCheck)]
+export function uniqueChecks(checks) {
+  return [...new Map(checks.map((check) => [checkKey(check), check])).values()]
 }
+
+const statusCheck = ({ context, appId }) => (appId === undefined ? { context } : { context, integration_id: appId })
+
+const statusChecks = (checks, kept) => uniqueChecks([...kept, ...checks]).map(statusCheck)
 
 const statusChecksRule = (required, strict) => ({
   type: 'required_status_checks',
