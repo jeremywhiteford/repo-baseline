@@ -1,9 +1,9 @@
 import { actionReferences, actionViolations } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
-import { GITHUB_ACTIONS_APP_ID, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
-export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--reset] [--dry-run]'
+export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep <setting>]... [--reset] [--dry-run]'
 
 const BRANCH = 'repo-baseline'
 const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
@@ -50,8 +50,13 @@ const parseApprovals = (value) => {
   return Number(value)
 }
 
+const parseKeep = (value) => {
+  if (!KEEPABLE_SETTINGS.includes(value)) throw usageError(`--keep needs one of: ${KEEPABLE_SETTINGS.join(', ')}.`)
+  return value
+}
+
 export function parseArgs(argv) {
-  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false }
+  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false, keep: [] }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--dry-run') options.dryRun = true
@@ -64,6 +69,9 @@ export function parseArgs(argv) {
       index += 1
     } else if (arg === '--app-check') {
       options.checks.push(parseAppCheck(argv[index + 1]))
+      index += 1
+    } else if (arg === '--keep') {
+      options.keep.push(parseKeep(argv[index + 1]))
       index += 1
     } else if (arg === '--approvals') {
       options.approvals = parseApprovals(argv[index + 1])
@@ -425,10 +433,13 @@ const checkSource = ({ context, appId }) => {
 
 const requiredChecksLine = (checks) => `Required checks: ${uniqueChecks(checks).map(checkSource).join(', ')}`
 
-const reportPlan = (log, described, { repo, state, files, pending, required = [], others = [], violations, warnings, titleChecks, notes }) => {
+const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
+
+const reportPlan = (log, described, { repo, state, files, pending, keep, required = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
   for (const { request, current } of described) log(describe(request, { repo, current }))
   if (required.length) log(requiredChecksLine(required))
+  if (keep.length) log(keptLine(keep, state.current))
   if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
   if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
   if (others.length) log(otherRulesetsLine(others))
@@ -438,7 +449,7 @@ const reportPlan = (log, described, { repo, state, files, pending, required = []
   for (const note of notes) log(note)
 }
 
-const plan = (gh, { repo, checks, approvals, mergeQueue, reset }) => {
+const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const files = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
@@ -447,8 +458,8 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset }) => {
   const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
-  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length })
-  if (rulesets === null) return { repo, state, files, pending, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
+  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep })
+  if (rulesets === null) return { repo, state, files, pending, keep, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const kept = keptRules(gh, repo, rulesets, reset)
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
@@ -458,7 +469,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset }) => {
   const notes = [titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
-  return { repo, state, files, pending, requests, required: [...kept.checks, ...required], others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
+  return { repo, state, files, pending, keep, requests, required: [...kept.checks, ...required], others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
 }
 
 export function run(argv, { gh, log }) {

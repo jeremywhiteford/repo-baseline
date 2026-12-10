@@ -146,3 +146,9 @@ test('the ruleset requires a check name once for each app that reports it', () =
     { context: 'Tests', integration_id: 9876 },
   ])
 })
+
+test('the repo settings request leaves out each kept setting and sends the others', () => {
+  const { body } = requestFor(settingsRequests('o/r', { isPublic: false, lockActions: true, keep: ['has_projects'] }), 'PATCH', 'repos/o/r')
+  assert.equal('has_projects' in body, false)
+  assert.equal(body.has_wiki, false)
+})

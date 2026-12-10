@@ -52,6 +52,7 @@ test('parses the repo, repeated checks and the dry-run flag', () => {
     approvals: undefined,
     mergeQueue: false,
     reset: false,
+    keep: [],
   })
 })
 
@@ -1132,4 +1133,49 @@ test('a rerun keeps an installed check with no app without an app', () => {
 test('a bare rerun does not name an installed app check in the merge_group warning', () => {
   const lines = runWith(withInstalledCheck({ context: 'Deploy', integration_id: 999 }), [REPO, '--dry-run']).lines
   assert.ok(!warningLine(lines, QUEUE_WARNING).includes('Deploy'))
+})
+
+test('parses each repo setting to keep', () => {
+  assert.deepEqual(parseArgs([REPO, '--keep', 'has_projects', '--keep', 'has_wiki']).keep, ['has_projects', 'has_wiki'])
+})
+
+test('keeps no repo setting by default', () => {
+  assert.deepEqual(parseArgs([REPO]).keep, [])
+})
+
+test('rejects a kept setting that the command cannot keep and a keep option with no setting', () => {
+  for (const argv of [[REPO, '--keep', 'allow_merge_commit'], [REPO, '--keep'], [REPO, '--keep', '--dry-run']]) {
+    assert.throws(() => parseArgs(argv), /--keep needs one of: has_projects, has_wiki/, argv.join(' '))
+  }
+})
+
+const keepRoutes = () => ({ ...fullBaselineRoutes(), [`GET ${BASE}`]: { ...fullBaselineRepo(), has_projects: true } })
+
+const repoSettingsWrites = (writes) => writes.filter((call) => call.method === 'PATCH' && call.path === BASE && 'has_wiki' in call.body)
+
+test('a dry run names each kept setting with its current value', () => {
+  const { lines } = runWith(keepRoutes(), [REPO, '--keep', 'has_projects', '--dry-run'])
+  assert.ok(lines.includes('Kept by --keep: has_projects (true)'))
+})
+
+test('a dry run does not show a kept setting as a change', () => {
+  const { lines } = runWith(keepRoutes(), [REPO, '--keep', 'has_projects', '--dry-run'])
+  assert.equal(settingsLine(lines), `PATCH ${BASE}: no change`)
+})
+
+test('applies the other repo settings and leaves out the kept setting', () => {
+  const routes = { ...keepRoutes(), [`GET ${BASE}`]: { ...fullBaselineRepo(), has_projects: true, has_wiki: true } }
+  const [settings] = repoSettingsWrites(runWith(routes, [REPO, '--keep', 'has_projects']).writes)
+  assert.equal(settings.body.has_wiki, false)
+  assert.equal('has_projects' in settings.body, false)
+})
+
+test('a rerun with the same kept setting sends no repo settings request', () => {
+  assert.deepEqual(repoSettingsWrites(runWith(keepRoutes(), [REPO, '--keep', 'has_projects']).writes), [])
+})
+
+test('the reset option still leaves out the kept setting', () => {
+  const routes = { ...keepRoutes(), [`GET ${BASE}`]: { ...fullBaselineRepo(), has_projects: true, has_wiki: true } }
+  const [settings] = repoSettingsWrites(runWith(routes, [REPO, '--keep', 'has_projects', '--reset']).writes)
+  assert.equal('has_projects' in settings.body, false)
 })

@@ -14,6 +14,10 @@ const REPO_SETTINGS = {
   has_projects: false,
 }
 
+export const KEEPABLE_SETTINGS = ['has_projects', 'has_wiki']
+
+const withoutKept = (keep) => Object.fromEntries(Object.entries(REPO_SETTINGS).filter(([field]) => !keep.includes(field)))
+
 const SECRET_SCANNING = {
   security_and_analysis: {
     secret_scanning: { status: 'enabled' },
@@ -101,10 +105,10 @@ export function autoMergeRequest(repo) {
   return { method: 'PATCH', path: `repos/${repo}`, body: { allow_auto_merge: true } }
 }
 
-export function settingsRequests(repo, { isPublic, lockActions }) {
+export function settingsRequests(repo, { isPublic, lockActions, keep = [] }) {
   const base = `repos/${repo}`
   return [
-    { method: 'PATCH', path: base, body: REPO_SETTINGS },
+    { method: 'PATCH', path: base, body: withoutKept(keep) },
     { method: 'PUT', path: `${base}/vulnerability-alerts` },
     { method: 'PUT', path: `${base}/automated-security-fixes` },
     { method: 'PUT', path: `${base}/actions/permissions/workflow`, body: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false } },

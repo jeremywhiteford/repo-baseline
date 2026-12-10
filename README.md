@@ -113,7 +113,7 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
 - Squash merge only, with the PR title and body as the commit message.
 - GitHub deletes the PR branch after the merge.
 - Auto-merge is available on a repo that gets a ruleset. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
-- Wiki and Projects are off.
+- Wiki and Projects are off. Give `--keep` to keep either setting as it is.
 - Dependabot alerts and Dependabot security updates are on.
 - The workflow token is read-only and cannot approve PRs.
 - Secret scanning and push protection are on for a public repo. A private repo needs GitHub Secret Protection for these, so the command skips them.
@@ -130,6 +130,7 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
 | `--app-check <app-id>:<name>` | Adds a required status check that the GitHub App with this ID must report. Use it for a check from an external CI service. The app ID is a positive whole number. Repeat the option for each check. To require one check name from two apps, give the name with each app. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. A second run without the option keeps the number in the `baseline` ruleset. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](#merge-queue). |
+| `--keep <setting>` | Leaves the repo setting as it is. Use `has_projects` or `has_wiki`. Repeat the option for each setting. Give the option on each run. See [Keep a repo setting](#keep-a-repo-setting). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. Without the option, a second run keeps the approvals, checks, and merge queue of the ruleset. See [Remove protections](#remove-protections). |
 | `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Shows `no change` for each request that matches the repo. Changes nothing. |
 
@@ -173,7 +174,7 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 | The workflow token becomes read-only. A workflow without its own `permissions:` block fails when a step pushes, comments, or publishes. A step that reads PRs or issues through the API also fails. | high |
 | The ruleset has no bypass. A release script that pushes to the default branch fails. | high |
 | Merge commits and rebase merges are turned off. | medium |
-| The wiki and Projects are turned off. GitHub keeps the wiki content. | medium |
+| The wiki and Projects are turned off. GitHub keeps the wiki content. Give `--keep` to keep either setting. | medium |
 | Dependabot security updates open one PR for each known vulnerability at the same time. A test monorepo got 7 npm PRs in 3 minutes. A person must merge each PR that does not update a GitHub Action. | medium |
 | The strict up-to-date rule makes each PR rebase after every merge. | low |
 | Classic branch protection stays, and applies together with the ruleset. | low |
@@ -196,6 +197,18 @@ npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo --reset --approvals 1
 ```
 
 Run the command with `--dry-run` first to see the new ruleset.
+
+## Keep a repo setting
+
+Give `--keep <setting>` to leave a repo setting under your control. The command does not send that setting, and applies the other defaults. You can keep `has_projects` and `has_wiki`. Repeat the option for each setting. The merge settings stay fixed, because the ruleset allows only squash merges.
+
+For example, this command keeps GitHub Projects on and applies the other defaults:
+
+```sh
+npx github:jeremywhiteford/repo-baseline#v0.2.0 owner/repo --keep has_projects
+```
+
+The plan shows each kept setting with its current value, for example `Kept by --keep: has_projects (true)`. The command does not store the kept settings. Give the same `--keep` on each run. A run without `--keep has_projects` turns Projects off. The `--reset` option changes only the ruleset, and does not change a kept setting.
 
 ## What the title check trusts
 
