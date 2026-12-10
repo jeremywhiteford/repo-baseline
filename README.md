@@ -275,6 +275,8 @@ If you make a private repo public later, run the command again. It then turns on
 
 Run the command with `--dry-run` first, and read the plan. A run on a repo that already has CI, release bots, or many contributors can change how they work.
 
+[COMPATIBILITY.md](COMPATIBILITY.md) lists the repo types that the command ran on, with the release, the date, and the result. It also lists the limits that the runs found.
+
 | Risk | Severity |
 |---|---|
 | The workflow token becomes read-only. A workflow without its own `permissions:` block fails when a step pushes, comments, or publishes. A step that reads PRs or issues through the API also fails. | high |

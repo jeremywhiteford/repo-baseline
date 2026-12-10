@@ -58,6 +58,8 @@ Replace `X.Y.Z` with the new version.
    git fetch --tags && node --test test/cli-options.test.mjs
    ```
 
+10. Do the steps in [Check a new release](COMPATIBILITY.md#check-a-new-release). Update the table in [COMPATIBILITY.md](COMPATIBILITY.md) with the tag, the date, and the result.
+
 Do steps 4 to 9 immediately after the merge. Until the tag exists, the README command on `main` fails.
 
 Before the release, the test checks the `vX.Y.Z` commands on the packed candidate. The test does not check the tag, because the tag does not exist yet. The test fails when another tag in the README is missing, or when it checks no tag.
