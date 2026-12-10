@@ -65,6 +65,26 @@ A later run without `--check` keeps the check. A required check that never repor
 
 The `#v0.3.2` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
 
+### Verify the release before you run it
+
+GitHub signs an attestation for each release when it publishes the release. The attestation names the tag and the commit of the tag. v0.3.3 is the first release with an attestation. The releases before v0.3.3 have no attestation, so `gh release verify` fails for them.
+
+1. Verify the release. The command shows the commit of the tag and `Release v0.3.2 verified!`.
+
+   ```sh
+   gh release verify v0.3.2 -R jeremywhiteford/repo-baseline
+   ```
+
+2. Get the commit SHA from the attestation, then do a dry run of that commit. If the verification fails or gives no SHA, the `&&` stops the commands before `npx` starts.
+
+   ```sh
+   SHA=$(gh release verify v0.3.2 -R jeremywhiteford/repo-baseline --format json --jq '.verificationResult.statement.subject[] | select(.uri) | .digest.sha1') &&
+     test ${#SHA} -eq 40 &&
+     npx github:jeremywhiteford/repo-baseline#$SHA owner/repo --dry-run
+   ```
+
+The shorter command with `#v0.3.2` gets the commit that the tag points to on GitHub at the time of the run. The ruleset and the immutable release block a change to the tag, but the shorter command checks no attestation. The walkthrough checks the attestation first, and then runs the commit that the attestation names. GitHub signs the attestation, so it shows what GitHub published. It does not show who wrote the code of the release.
+
 ## Quickstart for an existing repo
 
 Start with a dry run. It shows the plan and changes nothing in the repo.

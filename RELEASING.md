@@ -6,12 +6,18 @@ Each release has a version in `package.json`, a tag `vX.Y.Z` on one commit of `m
 
 The `release-tags` ruleset applies to `refs/tags/v*`. It blocks the update and the deletion of a tag, and it has no bypass. A person can make a new tag. While the ruleset is active, nobody can move or delete a tag, so a tag always starts the same commit.
 
+## Immutable releases and attestations
+
+The repo uses immutable releases from 2026-12-10. After GitHub publishes a release, nobody can change the tag or the assets of that release.
+
+GitHub signs an attestation for each release that it publishes. The attestation names the tag and the commit of the tag. v0.3.3 is the first release with an attestation. The releases before v0.3.3 have no attestation, and nobody can add one.
+
 ## Steps
 
 Replace `X.Y.Z` with the new version.
 
 1. Open a PR that sets `version` in `package.json` to `X.Y.Z`.
-2. In the same PR, change the README install command to `#vX.Y.Z`. Do not change the commands in the `A real run` section. They show the release that made the recorded output.
+2. In the same PR, change the README install command to `#vX.Y.Z`. Also change the two `gh release verify` commands in the README to `vX.Y.Z`. Do not change the commands in the `A real run` section. They show the release that made the recorded output.
 3. Merge the PR.
 4. Get the commit SHA of the merge:
 
@@ -31,19 +37,28 @@ Replace `X.Y.Z` with the new version.
    gh api repos/jeremywhiteford/repo-baseline/git/ref/tags/vX.Y.Z --jq .object.sha
    ```
 
-7. Make sure that the install command starts the release. The command must show `X.Y.Z`:
+7. Make sure that GitHub verifies the attestation of the release, and that the attestation names the merge commit. The command must show `match`:
+
+   ```sh
+   ATTESTED=$(gh release verify vX.Y.Z -R jeremywhiteford/repo-baseline --format json --jq '.verificationResult.statement.subject[] | select(.uri) | .digest.sha1') &&
+     test "$ATTESTED" = "$SHA" && echo match
+   ```
+
+   If the command fails, do not announce the release. The release is immutable, so you cannot fix the tag. Make a new patch release instead.
+
+8. Make sure that the install command starts the release. The command must show `X.Y.Z`:
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#vX.Y.Z --version
    ```
 
-8. Make sure that the published tag accepts each README command. On an up-to-date `main`, run the test. The `Checked tags` line must show `vX.Y.Z`:
+9. Make sure that the published tag accepts each README command. On an up-to-date `main`, run the test. The `Checked tags` line must show `vX.Y.Z`:
 
    ```sh
    git fetch --tags && node --test test/cli-options.test.mjs
    ```
 
-Do steps 4 to 8 immediately after the merge. Until the tag exists, the README command on `main` fails.
+Do steps 4 to 9 immediately after the merge. Until the tag exists, the README command on `main` fails.
 
 Before the release, the test checks the `vX.Y.Z` commands on the packed candidate. The test does not check the tag, because the tag does not exist yet. The test fails when another tag in the README is missing, or when it checks no tag.
 

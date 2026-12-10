@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = new URL('../', import.meta.url)
 const BIN = fileURLToPath(new URL('bin/repo-baseline.mjs', ROOT))
 const INSTALL = /npx github:jeremywhiteford\/repo-baseline(\S*)/g
+const ATTESTED_SHA_REF = '#$SHA'
 
 const readText = (path) => readFileSync(new URL(path, ROOT), 'utf8')
 const packageVersion = () => JSON.parse(readText('package.json')).version
@@ -23,7 +24,7 @@ test('exits with success for the version flag', () => {
 })
 
 test('pins each README install command outside the real run to the tag of the package version', () => {
-  const refs = [...currentReadme().matchAll(INSTALL)].map((match) => match[1])
+  const refs = [...currentReadme().matchAll(INSTALL)].map((match) => match[1]).filter((ref) => ref !== ATTESTED_SHA_REF)
   assert.ok(refs.length > 0)
   assert.deepEqual(refs, refs.map(() => `#v${packageVersion()}`))
 })
