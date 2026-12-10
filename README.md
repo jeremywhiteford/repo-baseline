@@ -20,7 +20,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 | `.github/workflows/dependabot-auto-merge.yml` | Turns on auto-merge for each Dependabot PR that updates GitHub Actions. GitHub merges the PR after the required checks pass. A person must merge each other Dependabot PR, such as an npm or security update. |
 | `.github/pull_request_template.md` | Gives each new PR a body outline and a line that closes an issue |
 | `CONTRIBUTING.md` | Tells contributors about the title format and the merge rules |
-| `SECURITY.md` | Tells a reporter how to send a private vulnerability report from the Security tab |
+| `SECURITY.md` | Tells a reporter how to send a private vulnerability report from the Security tab. Only a public repo gets this file, because private vulnerability reporting stays off on a private repo. |
 
 **A ruleset named `baseline` on the default branch.** The ruleset has no bypass, so it applies to admins too.
 
@@ -77,6 +77,8 @@ On a private repo, some features cost money:
 - Secret scanning and push protection need a paid GitHub Secret Protection licence. The command skips them on a private repo.
 - Code scanning with CodeQL needs a paid GitHub Code Security licence. The command skips it on a private repo.
 - Each workflow run uses Actions minutes from the plan of the owner.
+
+Private vulnerability reporting works only on a public repo. On a private repo, the command does not turn it on, and it does not add `SECURITY.md`.
 
 If you make a private repo public later, run the command again. It then turns on the features for a public repo.
 

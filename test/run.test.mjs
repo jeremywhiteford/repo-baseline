@@ -134,6 +134,16 @@ test('does not send the auto-merge setting when the repo cannot have a ruleset',
   assert.equal(patches.some((call) => 'allow_auto_merge' in call.body), false)
 })
 
+const treePaths = (writes) => writes.find((call) => call.path === `${BASE}/git/trees`).body.tree.map((entry) => entry.path)
+
+test('adds SECURITY.md to a public repo', () => {
+  assert.ok(treePaths(runWith(baseRoutes()).writes).includes('SECURITY.md'))
+})
+
+test('leaves out SECURITY.md on a private repo, because private vulnerability reporting stays off there', () => {
+  assert.equal(treePaths(runWith(privateRoutes()).writes).includes('SECURITY.md'), false)
+})
+
 test('warns that the default branch has no ruleset and tells the user how to add one', () => {
   const { lines } = runWithoutRulesets([REPO, '--dry-run'])
   assert.ok(lines.some((line) => /no ruleset/.test(line) && /GitHub Pro, Team, or Enterprise/.test(line) && /run again/.test(line)))

@@ -10,6 +10,7 @@ const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
 const NO_BRANCH = { branchExists: false }
 const PR_TITLE = 'ci: add the repo baseline'
 const AUTO_MERGE_WORKFLOW = '.github/workflows/dependabot-auto-merge.yml'
+const SECURITY_POLICY = 'SECURITY.md'
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 const APPROVALS = /^(\d|10)$/
 const ORGANIZATION = 'Organization'
@@ -161,8 +162,10 @@ const pushWarning = (risks) => {
 
 const tokenWarnings = (risks, hasRuleset) => [...permissionsWarning(risks), ...(hasRuleset ? pushWarning(risks) : [])]
 
-const filesToAdd = (gh, repo, branch, hasRulesets) => {
-  const files = readTemplateFiles().filter((file) => hasRulesets || file.path !== AUTO_MERGE_WORKFLOW)
+const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic }) => {
+  const files = readTemplateFiles()
+    .filter((file) => hasRulesets || file.path !== AUTO_MERGE_WORKFLOW)
+    .filter((file) => isPublic || file.path !== SECURITY_POLICY)
   const existing = new Set(files.filter((file) => read(gh, `repos/${repo}/contents/${file.path}?ref=${branch}`)).map((file) => file.path))
   return missingFiles(files, existing)
 }
@@ -296,7 +299,7 @@ const reportPlan = (log, { repo, state, files, pending, requests, others = [], v
 const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
-  const files = filesToAdd(gh, repo, state.branch, rulesets !== null)
+  const files = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
   const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
   const { violations, risks, titleChecks } = scanWorkflows(gh, repo, state.branch)
