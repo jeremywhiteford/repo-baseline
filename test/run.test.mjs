@@ -547,6 +547,27 @@ test('names a workflow that looks like it pushes to the default branch, with the
   }
 })
 
+const pushStep = (command) => `permissions:\n  contents: write\nsteps:\n  - run: |\n      git tag v0.0.0\n      ${command}\n`
+
+test('does not name a workflow that pushes only tags', () => {
+  for (const command of ['git push origin --tags', 'git push --tags', 'git push origin refs/tags/v0.0.0', 'git push origin +refs/tags/v0.0.0:refs/tags/v0.0.0']) {
+    const { lines } = runWith(withWorkflow(pushStep(command)), [REPO, '--dry-run'])
+    assert.equal(warningLine(lines, PUSH_WARNING), undefined, command)
+  }
+})
+
+test('names a workflow that pushes a branch, with the full command line', () => {
+  for (const command of ['git push origin main', 'git push origin HEAD:main --force', 'git push --tags origin main', 'git push origin main refs/tags/v0.0.0', 'git push --follow-tags']) {
+    const { lines } = runWith(withWorkflow(pushStep(command)), [REPO, '--dry-run'])
+    assert.ok(warningLine(lines, PUSH_WARNING)?.includes(`.github/workflows/ci.yml (${command})`), command)
+  }
+})
+
+test('names only the branch push when a step pushes tags and a branch', () => {
+  const { lines } = runWith(withWorkflow(pushStep('git push origin --tags && git push origin main')), [REPO, '--dry-run'])
+  assert.ok(warningLine(lines, PUSH_WARNING)?.includes('.github/workflows/ci.yml (git push origin main)'))
+})
+
 test('a real run names a workflow that looks like it pushes to the default branch', () => {
   const { lines } = runWith(withWorkflow('permissions:\n  contents: write\nsteps:\n  - run: git push\n'))
   assert.ok(warningLine(lines, PUSH_WARNING).includes('.github/workflows/ci.yml'))
