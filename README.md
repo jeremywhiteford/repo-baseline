@@ -105,7 +105,7 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
 
 ## A real run
 
-On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline/releases/tag/v0.2.1) (commit `c5718f6`) ran on the public repo [jeremywhiteford/repo-baseline-example](https://github.com/jeremywhiteford/repo-baseline-example). The repo had only a README before the run. Each step below follows the [Quickstart for a new repo](#quickstart-for-a-new-repo).
+On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline/releases/tag/v0.2.1) (commit `c5718f6`) ran on the public repo [jeremywhiteford/repo-baseline-example](https://github.com/jeremywhiteford/repo-baseline-example). The repo had only a README before the run. Each step below follows the [Quickstart for a new repo](#quickstart-for-a-new-repo). The commands and the output below come from release v0.2.1. To run the current release, use the commands in the quickstart.
 
 1. Create the repo.
 
@@ -116,7 +116,7 @@ On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline
 2. Run a dry run. These lines come from the real plan:
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.3.0 jeremywhiteford/repo-baseline-example --dry-run
+   npx github:jeremywhiteford/repo-baseline#v0.2.1 jeremywhiteford/repo-baseline-example --dry-run
    ```
 
    ```text
@@ -130,7 +130,7 @@ On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline
 3. Run the command without `--dry-run`. The run applies the settings, the actions permissions, the security features, and the `baseline` ruleset to the repo at once. It puts the 7 files in [PR #1](https://github.com/jeremywhiteford/repo-baseline-example/pull/1). The repo gets the files only after the PR merges.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.3.0 jeremywhiteford/repo-baseline-example
+   npx github:jeremywhiteford/repo-baseline#v0.2.1 jeremywhiteford/repo-baseline-example
    ```
 
 4. Merge PR #1 after the `Conventional Commits` check passes.
@@ -142,7 +142,7 @@ On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline
 5. Run the same command again. The plan shows `no change` for each setting. The run adds the `Conventional Commits` check to the ruleset.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.3.0 jeremywhiteford/repo-baseline-example
+   npx github:jeremywhiteford/repo-baseline#v0.2.1 jeremywhiteford/repo-baseline-example
    ```
 
 6. Read the ruleset. The [ruleset page](https://github.com/jeremywhiteford/repo-baseline-example/rules/29225237) shows the same rules.
