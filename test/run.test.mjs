@@ -166,6 +166,20 @@ test('keeps the GitHub error for a forbidden ruleset read on a public repo', () 
   assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 403: Upgrade to GitHub Pro/)
 })
 
+const rulesetsForbiddenOther = () =>
+  failingOn(privateRoutes(), (method, path) => method === 'GET' && path === `${BASE}/rulesets`, { status: 403, message: 'Resource not accessible by personal access token' })
+
+test('keeps the GitHub error for a forbidden ruleset read on a private repo when the error is not about the plan', () => {
+  const { gh } = rulesetsForbiddenOther()
+  assert.throws(() => run([REPO, '--dry-run'], { gh, log: () => {} }), /GET repos\/octo\/app\/rulesets failed with HTTP 403: Resource not accessible by personal access token/)
+})
+
+test('stops before any change when a forbidden ruleset read on a private repo is not about the plan', () => {
+  const { gh, calls } = rulesetsForbiddenOther()
+  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
+})
+
 test('tells the user to add the workflow scope when GitHub refuses the workflow files', () => {
   const { gh, calls } = failingOn(baseRoutes(), (method, path) => method === 'POST' && path === `${BASE}/git/trees`, { status: 404, message: 'Not Found' })
   assert.throws(() => run([REPO], { gh, log: () => {} }), /gh auth refresh -s workflow/)
