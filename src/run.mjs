@@ -310,11 +310,14 @@ const openPullRequest = (gh, repo, { branch, headSha }, files) => {
   return write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url
 }
 
-const existingPullRequest = (gh, repo) => {
+const isBaselinePull = (pull, base) => pull.title === PR_TITLE && pull.base?.ref === base
+
+const existingPullRequest = (gh, repo, base) => {
   if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return { branchExists: false }
   const owner = repo.split('/')[0]
-  const [pull] = read(gh, `repos/${repo}/pulls?head=${owner}%3A${BRANCH}&state=open`) ?? []
-  return { branchExists: true, url: pull?.html_url }
+  const pulls = read(gh, `repos/${repo}/pulls?head=${owner}%3A${BRANCH}&state=open`) ?? []
+  const pull = pulls.find((candidate) => isBaselinePull(candidate, base))
+  return { branchExists: true, base, url: pull?.html_url }
 }
 
 const titleCheckStatus = (gh, repo, branch) => {
@@ -334,7 +337,7 @@ const titleCheckNote = (status, pending) => {
 const filesLine = (files, pending) => {
   if (!files.length) return 'The repo has every template file.'
   if (pending.url) return `The baseline PR is already open: ${pending.url}`
-  if (pending.branchExists) return `The branch ${BRANCH} exists with no open PR, so the command adds no files. Delete the branch ${BRANCH} and run again.`
+  if (pending.branchExists) return `The branch ${BRANCH} exists but has no open baseline PR to ${pending.base}, so the command adds no files. Rename the branch ${BRANCH} on GitHub, then run again.`
   return `Add in a PR: ${files.map((file) => file.path).join(', ')}`
 }
 
@@ -439,7 +442,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset }) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const files = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
-  const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
+  const pending = files.length ? existingPullRequest(gh, repo, state.branch) : NO_BRANCH
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
   const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)

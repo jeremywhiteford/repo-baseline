@@ -312,6 +312,14 @@ test('stops and names the request when GitHub rejects a change', () => {
   assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /automated-security-fixes.*403/)
 })
 
+const pullRequest = (overrides = {}) => ({
+  html_url: 'https://github.com/octo/app/pull/1',
+  title: 'ci: add the repo baseline',
+  base: { ref: 'main' },
+  head: { ref: 'repo-baseline' },
+  ...overrides,
+})
+
 const withBaselineBranch = (openPulls) => ({
   ...baseRoutes(),
   [`GET ${BASE}/git/ref/heads/repo-baseline`]: { object: { sha: 'old-commit' } },
@@ -319,18 +327,42 @@ const withBaselineBranch = (openPulls) => ({
 })
 
 test('keeps the open baseline PR and still applies the settings on a second run', () => {
-  const routes = withBaselineBranch([{ html_url: 'https://github.com/octo/app/pull/1' }])
+  const routes = withBaselineBranch([pullRequest()])
   const { writes, lines } = runWith(routes)
   assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/git/`)), false)
   assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
   assert.ok(lines.some((line) => line.includes('already open') && line.includes('pull/1')))
 })
 
-test('warns about a stale baseline branch with no open PR and still applies the settings', () => {
+test('tells the user to rename a baseline branch with no baseline PR and still applies the settings', () => {
   const { writes, lines } = runWith(withBaselineBranch([]))
   assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/git/`)), false)
   assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
-  assert.ok(lines.some((line) => line.includes('Delete the branch repo-baseline and run again')))
+  assert.ok(lines.some((line) => line.includes('Rename the branch repo-baseline on GitHub, then run again')))
+})
+
+const claimsPendingBaseline = (lines) => lines.some((line) => line.includes('already open'))
+
+const recommendsDeletion = (lines) => lines.some((line) => /delete the branch/i.test(line))
+
+test('reuses an open baseline PR that targets the default branch', () => {
+  const { lines } = runWith(withBaselineBranch([pullRequest()]), [REPO, '--dry-run'])
+  assert.ok(claimsPendingBaseline(lines))
+})
+
+test('does not treat an open PR from the branch to another base as the baseline PR', () => {
+  const { lines } = runWith(withBaselineBranch([pullRequest({ base: { ref: 'develop' } })]), [REPO, '--dry-run'])
+  assert.equal(claimsPendingBaseline(lines), false)
+})
+
+test('does not treat an unrelated open PR from the branch as the baseline PR', () => {
+  const { lines } = runWith(withBaselineBranch([pullRequest({ title: 'feat: add the onboarding flow' })]), [REPO, '--dry-run'])
+  assert.equal(claimsPendingBaseline(lines), false)
+})
+
+test('does not tell the user to delete an unrelated branch with the baseline name', () => {
+  const { lines } = runWith(withBaselineBranch([]), [REPO, '--dry-run'])
+  assert.equal(recommendsDeletion(lines), false)
 })
 
 test('shows the GitHub message when a request fails', () => {
@@ -383,7 +415,7 @@ test('names the steps that succeeded and the steps that remain when a request fa
 test('a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge', () => {
   const { gh } = failingRuleset()
   assert.throws(() => run([REPO], { gh, log: () => {} }))
-  const { writes } = runWith(withBaselineBranch([{ html_url: 'https://github.com/octo/app/pull/1' }]))
+  const { writes } = runWith(withBaselineBranch([pullRequest()]))
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
   assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
 })
@@ -436,14 +468,14 @@ test('does not require the title check when the existing workflow has no job wit
   assert.ok(lines.some((line) => line.includes('has no job named Conventional Commits')))
 })
 
-test('gives only the stale branch warning when the title workflow is missing', () => {
+test('gives only the rename warning when the title workflow is missing', () => {
   const { lines } = runWith(withBaselineBranch([]))
   assert.equal(lines.some((line) => line.includes('Merge the baseline PR')), false)
 })
 
-test('a dry run shows the stale branch warning', () => {
+test('a dry run shows the rename warning', () => {
   const { lines } = runWith(withBaselineBranch([]), [REPO, '--dry-run'])
-  assert.ok(lines.some((line) => line.includes('Delete the branch repo-baseline and run again')))
+  assert.ok(lines.some((line) => line.includes('Rename the branch repo-baseline on GitHub, then run again')))
 })
 
 const withWorkflow = (text, extra = {}) => ({
