@@ -663,10 +663,15 @@ test('gives no merge queue to a private repo that an organization owns, whatever
   assert.equal(calls.some((call) => call.path.startsWith('orgs/')), false)
 })
 
-test('gives only the no-ruleset note when a private repo cannot have a ruleset', () => {
-  const { lines } = runWithoutRulesets([REPO, '--merge-queue', '--dry-run'])
-  assert.equal(hasMergeQueueNote(lines), false)
+test('gives the merge queue note and the no-ruleset note when a private repo cannot have a ruleset', () => {
+  const { lines } = runWithoutRulesets([REPO, '--merge-queue', '--check', 'Tests', '--dry-run'])
+  assert.ok(hasMergeQueueNote(lines))
   assert.ok(lines.some((line) => /no ruleset/.test(line)))
+})
+
+test('gives no merge queue note without the flag when a private repo cannot have a ruleset', () => {
+  const { lines } = runWithoutRulesets([REPO, '--dry-run'])
+  assert.equal(hasMergeQueueNote(lines), false)
 })
 
 const QUEUE_WARNING = 'no workflow with a merge_group trigger'
