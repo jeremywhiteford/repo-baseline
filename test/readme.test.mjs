@@ -10,15 +10,21 @@ const DRY_RUN_OPTION = '--dry-run'
 const readme = () => readFileSync(new URL('../README.md', import.meta.url), 'utf8')
 const packageVersion = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const installLines = () => readme().match(INSTALL_LINES)
+const REAL_RUN_HEADING = '## A real run'
+const RECORDED_RELEASE = /release \[v(\d+\.\d+\.\d+)\]/
+
+const sections = () => readme().split(/^(?=## )/m)
+const realRun = () => sections().find((section) => section.startsWith(REAL_RUN_HEADING))
+const currentText = () => sections().filter((section) => !section.startsWith(REAL_RUN_HEADING)).join('')
 
 test('the first README install command requires no check that a fresh repo cannot report', () => {
   const [first] = readme().match(INSTALL_LINE)
   assert.equal(first.includes(CHECK_OPTION), false, first)
 })
 
-test('each README install command pins the tag of the package version', () => {
+test('each README install command outside the real run pins the tag of the package version', () => {
   const tag = `npx github:jeremywhiteford/repo-baseline#v${packageVersion()} `
-  const unpinned = installLines().filter((line) => !line.trim().startsWith(tag))
+  const unpinned = currentText().match(INSTALL_LINES).filter((line) => !line.trim().startsWith(tag))
   assert.deepEqual(unpinned, [])
 })
 
@@ -48,4 +54,11 @@ test('the README links to each task start point before its first section', () =>
 test('each relative README link names a heading or a file that exists', () => {
   const broken = relativeLinks(readme()).filter((target) => !linkResolves(target))
   assert.deepEqual(broken, [])
+})
+
+test('each command in the real run pins the release that the real run records', () => {
+  const [, recorded] = realRun().match(RECORDED_RELEASE)
+  const tag = `npx github:jeremywhiteford/repo-baseline#v${recorded} `
+  const other = realRun().match(INSTALL_LINES).filter((line) => !line.trim().startsWith(tag))
+  assert.deepEqual(other, [])
 })

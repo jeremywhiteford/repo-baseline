@@ -11,7 +11,7 @@ The `release-tags` ruleset applies to `refs/tags/v*`. It blocks the update and t
 Replace `X.Y.Z` with the new version.
 
 1. Open a PR that sets `version` in `package.json` to `X.Y.Z`.
-2. In the same PR, change the README install command to `#vX.Y.Z`.
+2. In the same PR, change the README install command to `#vX.Y.Z`. Do not change the commands in the `A real run` section. They show the release that made the recorded output.
 3. Merge the PR.
 4. Get the commit SHA of the merge:
 
