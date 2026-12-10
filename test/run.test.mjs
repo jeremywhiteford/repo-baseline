@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { GITHUB_ACTIONS_APP_ID, TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
 import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { parseArgs, run } from '../src/run.mjs'
+import { errorMessage } from '../src/gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -876,6 +877,16 @@ test('a dry run shows the body when an allowed action pattern differs', () => {
   const path = `${BASE}/actions/permissions/selected-actions`
   const routes = { ...fullBaselineRoutes(), [`GET ${path}`]: { github_owned_allowed: true, verified_allowed: false, patterns_allowed: ['third/*'] } }
   assert.ok(requestLine(routes, path).includes('"patterns_allowed":[]'))
+})
+
+test('a dry run shows the allowed actions request when the repo allows all actions', () => {
+  const path = `${BASE}/actions/permissions/selected-actions`
+  const body = JSON.stringify({ message: 'Conflict', errors: 'All actions and workflows are allowed on this repository', status: '409' })
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/actions/permissions`]: { enabled: true, allowed_actions: 'all', sha_pinning_required: false } }
+  const { gh } = failingOn(routes, (method, call) => method === 'GET' && call === path, { status: 409, message: errorMessage(body, 'gh: Conflict (HTTP 409)') })
+  const lines = []
+  run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
+  assert.ok(lines.includes(`PUT ${path} {"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":[]}`))
 })
 
 test('a dry run shows the ruleset body when a rule differs', () => {
