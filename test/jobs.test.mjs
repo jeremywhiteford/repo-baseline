@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 
-import { jobNames } from '../src/jobs.mjs'
+import { hasMergeGroupTrigger, jobNames } from '../src/jobs.mjs'
 import { TITLE_CHECK } from '../src/settings.mjs'
 
 const workflow = (jobs) => `name: Conventional Commits\n\non: pull_request\n\njobs:\n${jobs}`
@@ -37,4 +37,22 @@ test('reads no jobs from a file with no jobs block', () => {
 test('finds the title check job in the template workflow', () => {
   const text = readFileSync(new URL('../.github/workflows/conventional-commits.yml', import.meta.url), 'utf8')
   assert.ok(jobNames(text).includes(TITLE_CHECK))
+})
+
+const triggered = (on) => `name: CI\n${on}\njobs:\n  test:\n    runs-on: ubuntu-latest\n`
+
+test('finds the merge_group trigger in each form of the on key', () => {
+  const forms = ['on: merge_group', 'on: [pull_request, merge_group]', 'on:\n  pull_request:\n  merge_group:', 'on:\n  - push\n  - merge_group', '"on":\n  merge_group:\n    types: [checks_requested]']
+  for (const on of forms) assert.equal(hasMergeGroupTrigger(triggered(on)), true, on)
+})
+
+test('finds no merge_group trigger in a workflow without it', () => {
+  for (const on of ['on: [pull_request, push]', 'on:\n  pull_request:\n  push:', 'on: pull_request\nenv:\n  merge_group: x']) {
+    assert.equal(hasMergeGroupTrigger(triggered(on)), false, on)
+  }
+})
+
+test('finds the merge_group trigger in the template title workflow', () => {
+  const text = readFileSync(new URL('../.github/workflows/conventional-commits.yml', import.meta.url), 'utf8')
+  assert.equal(hasMergeGroupTrigger(text), true)
 })

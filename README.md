@@ -36,7 +36,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 
 - Squash merge only, with the PR title and body as the commit message.
 - GitHub deletes the PR branch after the merge.
-- Auto-merge is available.
+- Auto-merge is available on a repo that gets a ruleset. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
 - Wiki and Projects are off.
 - Dependabot alerts and Dependabot security updates are on.
 - The workflow token is read-only and cannot approve PRs.
@@ -53,7 +53,7 @@ The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/)
 | `--check <name>` | Adds a required status check. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](#merge-queue). |
-| `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Changes nothing. |
+| `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Shows `no change` for each request that matches the repo. Changes nothing. |
 
 Add a required check only after its workflow is on the default branch. A required check that never runs blocks every PR.
 
@@ -64,6 +64,8 @@ Give `--merge-queue` to add a merge queue to the `baseline` ruleset. The queue s
 A merge queue needs a public repo that an organization owns. On each other repo, the command applies the rest of the baseline and keeps the up-to-date rule. It logs a note that gives the reason.
 
 The queue runs the required checks again on a merge group before the merge. Each workflow that you name with `--check` needs the `merge_group` trigger. Without the trigger, the check never reports, and the queue removes the PR. The Conventional Commits workflow has the trigger. It skips the title check on a merge group, because a merge group has no PR title. GitHub counts a skipped check as a pass.
+
+The plan names each `--check` that has no job in a workflow with the `merge_group` trigger. The command compares the check name with the `name:` of each job. It uses the job key when a job has no name. A matrix job and a job in a reusable workflow report a longer check name. The plan can then name a check that runs.
 
 The queue uses the GitHub defaults: a status check timeout of 60 minutes, a build limit of 5 merge groups, groups of 1 to 5 PRs, and a wait of 5 minutes for a full group. Each PR must pass its own checks.
 
@@ -88,7 +90,7 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 
 | Risk | Severity |
 |---|---|
-| The workflow token becomes read-only. A workflow that pushes, comments, or publishes without its own `permissions:` block fails. | high |
+| The workflow token becomes read-only. A workflow without its own `permissions:` block fails when a step pushes, comments, or publishes. A step that reads PRs or issues through the API also fails. | high |
 | The ruleset has no bypass. A release script that pushes to the default branch fails. | high |
 | Merge commits and rebase merges are turned off. | medium |
 | The wiki and Projects are turned off. GitHub keeps the wiki content. | medium |
@@ -97,7 +99,7 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 | Classic branch protection stays, and applies together with the ruleset. | low |
 | Other rulesets on the default branch stay, and apply together with the ruleset. The strictest rule wins. The plan names each active ruleset that targets the default branch. | low |
 
-The plan names each workflow with no `permissions:` block. It also names each workflow that looks like it pushes to the default branch. A workflow looks like it pushes when it contains `git push`, `changesets/action`, or `semantic-release`. The plan gives the matched text next to each workflow. On a repo with no ruleset, the plan does not name the workflows that push.
+The plan names each workflow with no `permissions:` block. It also names each workflow that looks like it pushes to the default branch. A workflow looks like it pushes when it contains `git push`, `changesets/action`, or `semantic-release`. A `git push` that pushes only tags (`--tags`, or a `refs/tags/` refspec) does not count, because the ruleset applies only to the default branch. The plan gives the matched text next to each workflow. For `git push`, the matched text is the full command. On a repo with no ruleset, the plan does not name the workflows that push.
 
 ## Run it again
 

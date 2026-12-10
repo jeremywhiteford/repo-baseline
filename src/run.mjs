@@ -1,5 +1,5 @@
 import { actionReferences, actionViolations } from './actions.mjs'
-import { jobNames } from './jobs.mjs'
+import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
 import { RULESET_NAME, TITLE_CHECK, rulesetBody, settingsRequests } from './settings.mjs'
 import { missingFiles, readTemplateFiles } from './template.mjs'
 
@@ -19,6 +19,9 @@ const FORBIDDEN = 403
 const NOT_FOUND = 404
 const NO_RULESETS = 'The default branch gets no ruleset, because rulesets on a private repo need a paid GitHub plan: GitHub Pro, Team, or Enterprise. The command also leaves out Dependabot auto-merge, because no required check gates the merge. Upgrade the plan of the owner, or make the repo public, then run again.'
 const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
+const NO_SECRET_SCANNING = 'The command skips secret scanning and push protection, because they need a paid GitHub Secret Protection licence on a private repo.'
+const NO_PRIVATE_REPORTING = 'The command skips private vulnerability reporting, because GitHub offers it only on a public repo.'
+const PRIVATE_SKIP_NOTES = [NO_SECRET_SCANNING, NO_PRIVATE_REPORTING, NO_CODEQL]
 const FORMATTER_NOTE = 'The files use the Prettier defaults. If a format check fails, run the formatter of the repo on this branch and push the result.'
 const SECURITY_PR_NOTE = 'After the run, Dependabot can open one security PR for each known vulnerability, many of them in a few minutes.'
 const TITLE_CHECK_ACTIONS = ['amannn/action-semantic-pull-request', 'deepakputhraya/action-pr-title']
@@ -132,12 +135,32 @@ const titleChecksIn = (file) =>
   file.encoding === 'none' ? [] : actionReferences(decode(file.content)).filter(isTitleCheckAction).map((reference) => `${file.path} (${reference})`)
 
 const PERMISSIONS = /^\s*permissions:/m
-const PUSH_PATTERNS = ['git push', 'changesets/action', 'semantic-release']
+const PUSH_PATTERNS = ['changesets/action', 'semantic-release']
+const GIT_PUSH = /git push[^\n;&|]*/g
+const TAGS_OPTION = '--tags'
+const TAG_REF = 'refs/tags/'
+
+const pushesOnlyTags = (command) => {
+  const words = command.split(/\s+/).slice(2)
+  const refspecs = words.filter((word) => !word.startsWith('-')).slice(1)
+  if (!refspecs.every((refspec) => refspec.includes(TAG_REF))) return false
+  return refspecs.length > 0 || words.includes(TAGS_OPTION)
+}
+
+const gitPushes = (text) => [...new Set((text.match(GIT_PUSH) ?? []).map((command) => command.trim()))].filter((command) => !pushesOnlyTags(command))
+
+const pushesIn = (text) => [...gitPushes(text), ...PUSH_PATTERNS.filter((pattern) => text.includes(pattern))]
 
 const tokenRisks = (file) => {
   if (file.encoding === 'none') return { path: file.path, noPermissions: false, pushes: [] }
   const text = decode(file.content)
-  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: PUSH_PATTERNS.filter((pattern) => text.includes(pattern)) }
+  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: pushesIn(text) }
+}
+
+const queueJobs = (file) => {
+  if (file.encoding === 'none') return []
+  const text = decode(file.content)
+  return hasMergeGroupTrigger(text) ? jobNames(text) : []
 }
 
 const scanWorkflows = (gh, repo, branch) => {
@@ -145,19 +168,25 @@ const scanWorkflows = (gh, repo, branch) => {
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
   const files = entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
   const violations = files.flatMap((file) => scanFile(context, file))
-  return { violations: [...new Set(violations)], risks: files.map(tokenRisks), titleChecks: files.flatMap(titleChecksIn) }
+  return { violations: [...new Set(violations)], risks: files.map(tokenRisks), titleChecks: files.flatMap(titleChecksIn), queueJobs: files.flatMap(queueJobs) }
 }
 
 const permissionsWarning = (risks) => {
   const paths = risks.filter((risk) => risk.noPermissions).map((risk) => risk.path)
   if (!paths.length) return []
-  return [`These workflows have no permissions: block, so a step that pushes, comments, or publishes fails with the read-only token: ${paths.join(', ')}. Add a permissions: block to each.`]
+  return [`These workflows have no permissions: block, so a step that pushes, comments, or publishes fails with the read-only token. A step that reads PRs or issues through the API also fails: ${paths.join(', ')}. Add a permissions: block to each.`]
 }
 
 const pushWarning = (risks) => {
   const pushers = risks.filter((risk) => risk.pushes.length).map((risk) => `${risk.path} (${risk.pushes.join(', ')})`)
   if (!pushers.length) return []
   return [`These workflows look like they push to the default branch, and the ${RULESET_NAME} ruleset has no bypass, so the push fails: ${pushers.join(', ')}. Change each to push to a branch and open a PR.`]
+}
+
+const mergeGroupWarning = (checks, jobs) => {
+  const missing = checks.filter((check) => !jobs.includes(check))
+  if (!missing.length) return []
+  return [`The merge queue waits for each required check, but no workflow with a merge_group trigger has a job with this name: ${missing.join(', ')}. Add the merge_group trigger to the workflow of each check.`]
 }
 
 const tokenWarnings = (risks, hasRuleset) => [...permissionsWarning(risks), ...(hasRuleset ? pushWarning(risks) : [])]
@@ -269,26 +298,57 @@ const changedFields = (body, current) =>
     .filter(([field, value]) => current[field] !== value)
     .map(([field, value]) => `${field}: ${current[field]} -> ${value}`)
 
-const describeSettings = ({ method, path, body }, current) => {
-  const changes = changedFields(body, current)
-  return `${method} ${path}: ${changes.length ? changes.join(', ') : 'no change'}`
+const describeSettings = ({ method, path, body }, current) => `${method} ${path}: ${changedFields(body, current).join(', ')}`
+
+const ENABLED = { enabled: true }
+const VULNERABILITY_ALERTS = '/vulnerability-alerts'
+const SECURITY_FIXES = '/automated-security-fixes'
+
+const isObject = (value) => value !== null && typeof value === 'object'
+
+const containsList = (current, expected) =>
+  Array.isArray(current) && current.length === expected.length && expected.every((item) => current.some((entry) => contains(entry, item)))
+
+const contains = (current, expected) => {
+  if (Array.isArray(expected)) return containsList(current, expected)
+  if (isObject(expected)) return isObject(current) && Object.entries(expected).every(([field, value]) => contains(current[field], value))
+  return current === expected
+}
+
+const readOptional = (gh, path) => {
+  const result = gh('GET', path)
+  return result.ok ? result.data : null
+}
+
+const readEnabled = (gh, path) => ({ enabled: gh('GET', path).ok })
+
+const readCurrent = (gh, { method, path }, { repo, current }) => {
+  if (path === `repos/${repo}`) return current
+  if (method === 'POST') return null
+  if (path.endsWith(VULNERABILITY_ALERTS)) return readEnabled(gh, path)
+  return readOptional(gh, path)
 }
 
 const describe = (request, { repo, current }) => {
   const { method, path, body } = request
+  if (contains(current, body ?? ENABLED)) return `${method} ${path}: no change`
   if (!body) return `${method} ${path}`
   if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return describeSettings(request, current)
   return `${method} ${path} ${JSON.stringify(body)}`
 }
 
+const turnsOnSecurityFixes = (described) =>
+  described.some(({ request, current }) => request.path.endsWith(SECURITY_FIXES) && !contains(current, ENABLED))
+
 const titleChecksLine = (titleChecks) =>
   `A workflow on the default branch already checks the PR title: ${titleChecks.join(', ')}. With ${TITLE_WORKFLOW}, each PR runs two title checks. Remove the other check, because the command adds ${TITLE_WORKFLOW} again when it is missing.`
 
-const reportPlan = (log, { repo, state, files, pending, requests, others = [], violations, warnings, titleChecks, notes }) => {
+const reportPlan = (log, gh, { repo, state, files, pending, requests, others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
-  for (const request of requests) log(describe(request, { repo, current: state.current }))
-  log(SECURITY_PR_NOTE)
-  if (!state.isPublic) log(NO_CODEQL)
+  const described = requests.map((request) => ({ request, current: readCurrent(gh, request, { repo, current: state.current }) }))
+  for (const { request, current } of described) log(describe(request, { repo, current }))
+  if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
+  if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
   if (others.length) log(otherRulesetsLine(others))
   if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
   for (const warning of warnings) log(warning)
@@ -302,7 +362,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const files = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
   const pending = files.length ? existingPullRequest(gh, repo) : NO_BRANCH
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
-  const { violations, risks, titleChecks } = scanWorkflows(gh, repo, state.branch)
+  const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [TITLE_CHECK, ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, hasRuleset: rulesets !== null })
@@ -311,13 +371,14 @@ const plan = (gh, { repo, checks, approvals, mergeQueue }) => {
   const requests = [...settings, rulesetRequest(repo, rulesets, { checks: required, approvals, mergeQueue: queued })]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
   const notes = [titleCheckNote(titleCheck, pending), mergeQueue && !queued ? NO_MERGE_QUEUE : null].filter(Boolean)
-  return { repo, state, files, pending, requests, others, violations, warnings, titleChecks, notes }
+  const queueWarnings = queued ? mergeGroupWarning(checks, jobs) : []
+  return { repo, state, files, pending, requests, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
 }
 
 export function run(argv, { gh, log }) {
   const options = parseArgs(argv)
   const steps = plan(gh, options)
-  reportPlan(log, steps)
+  reportPlan(log, gh, steps)
   if (options.dryRun) return
   if (steps.files.length && !steps.pending.branchExists) log(`Opened ${openPullRequest(gh, options.repo, steps.state, steps.files)}`)
   for (const request of steps.requests) applyRequest(gh, request)

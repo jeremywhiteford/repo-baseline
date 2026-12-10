@@ -39,3 +39,23 @@ export function jobNames(workflowText) {
   const lines = jobsBlock(workflowText.split('\n'))
   return lines.length ? splitJobs(lines).map(jobName) : []
 }
+
+const ON = /^["']?on["']?:\s*(.*)$/
+const MERGE_GROUP = /\bmerge_group\b/
+const MERGE_GROUP_ENTRY = /^\s*(-\s*)?merge_group\s*(:|$)/
+
+const onBlock = (lines) => {
+  const rest = lines.filter(isContent)
+  const start = rest.findIndex((line) => indent(line) === 0 && ON.test(line))
+  if (start === -1) return { inline: '', block: [] }
+  const after = rest.slice(start + 1)
+  const end = after.findIndex((line) => indent(line) === 0)
+  return { inline: ON.exec(rest[start])[1], block: end === -1 ? after : after.slice(0, end) }
+}
+
+export function hasMergeGroupTrigger(workflowText) {
+  const { inline, block } = onBlock(workflowText.split('\n'))
+  if (inline.trim()) return MERGE_GROUP.test(inline.replace(COMMENT, ''))
+  const keyIndent = block.length ? indent(block[0]) : 0
+  return block.some((line) => indent(line) === keyIndent && MERGE_GROUP_ENTRY.test(line))
+}
