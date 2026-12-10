@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { parseArgs, run } from '../src/run.mjs'
+import { compareFiles, readTemplateFiles, withoutSection } from '../src/template.mjs'
+
+const REPO = 'octo/app'
+const BASE = `repos/${REPO}`
+const DEPENDABOT = '.github/dependabot.yml'
+const GUIDE = 'CONTRIBUTING.md'
+const SECURITY = 'SECURITY.md'
+const AUTO_MERGE = '.github/workflows/dependabot-auto-merge.yml'
+
+const encode = (text) => Buffer.from(text).toString('base64')
+
+const template = (path) => readTemplateFiles().find((file) => file.path === path).content
+
+const repoRoutes = (visibility = 'public') => ({
+  [`GET ${BASE}`]: { default_branch: 'main', visibility, permissions: { admin: true } },
+  [`GET ${BASE}/git/ref/heads/main`]: { object: { sha: 'head-sha' } },
+  [`GET ${BASE}/rulesets`]: [],
+})
+
+const withFiles = (routes, files) => ({
+  ...routes,
+  ...Object.fromEntries(Object.entries(files).map(([path, text]) => [`GET ${BASE}/contents/${path}?ref=main`, { content: encode(text) }])),
+})
+
+const fakeGh = (routes) => {
+  const calls = []
+  const gh = (method, path, body) => {
+    calls.push({ method, path, body })
+    const key = `${method} ${path}`
+    if (key in routes) return { ok: true, status: 200, data: routes[key] }
+    if (method === 'GET') return { ok: false, status: 404, data: null }
+    return { ok: true, status: 200, data: {} }
+  }
+  return { gh, calls }
+}
+
+const compareWith = (routes, argv = [REPO, '--compare']) => {
+  const { gh, calls } = fakeGh(routes)
+  const lines = []
+  run(argv, { gh, log: (line) => lines.push(line) })
+  return { lines, writes: calls.filter((call) => call.method !== 'GET') }
+}
+
+const previousTemplate = (path) => template(path).replace(/\n[^\n]+\n$/, '\n')
+
+const customized = (path) => `${template(path)}\nA rule that only this repo has.\n`
+
+test('sorts each template file as same, missing, or different', () => {
+  const files = [{ path: 'a', content: '1' }, { path: 'b', content: '2' }, { path: 'c', content: '3' }]
+  const installed = new Map([['a', '1'], ['c', '4']])
+  assert.deepEqual(compareFiles(files, installed), [
+    { path: 'a', status: 'same' },
+    { path: 'b', status: 'missing' },
+    { path: 'c', status: 'different' },
+  ])
+})
+
+test('parses the compare flag', () => {
+  assert.equal(parseArgs([REPO, '--compare']).compare, true)
+})
+
+test('rejects the compare flag together with an option that changes the repo', () => {
+  for (const extra of [['--check', 'Tests'], ['--approvals', '1'], ['--merge-queue'], ['--reset']]) {
+    assert.throws(() => parseArgs([REPO, '--compare', ...extra]), /--compare changes nothing/, extra.join(' '))
+  }
+})
+
+test('a compare run sends no write', () => {
+  assert.deepEqual(compareWith(repoRoutes()).writes, [])
+})
+
+test('a compare run names a template file that the repo has unchanged', () => {
+  const { lines } = compareWith(withFiles(repoRoutes(), { [DEPENDABOT]: template(DEPENDABOT) }))
+  assert.ok(lines.some((line) => line.startsWith('Same as the template:') && line.includes(DEPENDABOT)))
+})
+
+test('a compare run names a template file that the repo does not have', () => {
+  const { lines } = compareWith(repoRoutes())
+  assert.ok(lines.some((line) => line.startsWith('Missing:') && line.includes(SECURITY)))
+})
+
+test('a compare run names a file from a previous template as different', () => {
+  const { lines } = compareWith(withFiles(repoRoutes(), { [GUIDE]: previousTemplate(GUIDE) }))
+  assert.ok(lines.some((line) => line.startsWith('Different from the template:') && line.includes(GUIDE)))
+})
+
+test('a compare run names a file that the repo changed on purpose as different', () => {
+  const { lines } = compareWith(withFiles(repoRoutes(), { [GUIDE]: customized(GUIDE) }))
+  assert.ok(lines.some((line) => line.startsWith('Different from the template:') && line.includes(GUIDE)))
+})
+
+test('a compare run does not call a different file outdated', () => {
+  const { lines } = compareWith(withFiles(repoRoutes(), { [GUIDE]: customized(GUIDE) }))
+  assert.equal(lines.some((line) => /outdated|out of date|stale/i.test(line)), false)
+})
+
+test('a compare run says that a different file can hold a change that the repo made on purpose', () => {
+  const { lines } = compareWith(withFiles(repoRoutes(), { [GUIDE]: customized(GUIDE) }))
+  assert.ok(lines.some((line) => line.includes('on purpose')))
+})
+
+test('a compare run gives no note about different files when no file is different', () => {
+  const { lines } = compareWith(withFiles(repoRoutes(), { [DEPENDABOT]: template(DEPENDABOT) }))
+  assert.equal(lines.some((line) => line.includes('on purpose')), false)
+})
+
+test('a compare run reports only the template files', () => {
+  const { lines } = compareWith(repoRoutes())
+  assert.equal(lines.some((line) => /vulnerability-alerts|rulesets|Applied/.test(line)), false)
+})
+
+test('a compare run with the dry-run flag gives the same report', () => {
+  const routes = withFiles(repoRoutes(), { [GUIDE]: customized(GUIDE) })
+  assert.deepEqual(compareWith(routes, [REPO, '--compare', '--dry-run']).lines, compareWith(routes).lines)
+})
+
+test('a compare run on a private repo does not ask for SECURITY.md', () => {
+  const { lines } = compareWith(repoRoutes('private'))
+  assert.equal(lines.some((line) => line.includes(SECURITY)), false)
+})
+
+const noRulesets = (routes) => {
+  const { gh, calls } = fakeGh(routes)
+  const forbidden = { ok: false, status: 403, data: null, message: 'Upgrade to GitHub Pro or make this repository public to enable this feature.' }
+  return { gh: (method, path, body) => (method === 'GET' && path === `${BASE}/rulesets` ? forbidden : gh(method, path, body)), calls }
+}
+
+const compareWithoutRulesets = (files) => {
+  const { gh } = noRulesets(withFiles(repoRoutes('private'), files))
+  const lines = []
+  run([REPO, '--compare'], { gh, log: (line) => lines.push(line) })
+  return lines
+}
+
+test('a compare run on a repo with no ruleset compares the guide with no branch rules', () => {
+  const lines = compareWithoutRulesets({ [GUIDE]: withoutSection(template(GUIDE), '## Branch rules') })
+  assert.ok(lines.some((line) => line.startsWith('Same as the template:') && line.includes(GUIDE)))
+})
+
+test('a compare run on a repo with no ruleset does not ask for the auto-merge workflow', () => {
+  assert.equal(compareWithoutRulesets({}).some((line) => line.includes(AUTO_MERGE)), false)
+})
