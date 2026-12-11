@@ -81,7 +81,7 @@ export const MANAGED_RULE_TYPES = ['deletion', 'non_fast_forward', 'required_lin
 
 const DEFAULT_SCOPE = { include: ['~DEFAULT_BRANCH'], exclude: [] }
 
-export function rulesetBody({ checks, kept = [], approvals, mergeQueue, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE }) {
+export function rulesetBody({ checks, kept = [], approvals, mergeQueue, mergeQueueParameters, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE }) {
   const required = statusChecks(checks, kept)
   return {
     name: RULESET_NAME,
@@ -95,7 +95,7 @@ export function rulesetBody({ checks, kept = [], approvals, mergeQueue, reviews 
       { type: 'required_linear_history' },
       pullRequestRule(approvals, reviews),
       ...(required.length ? [statusChecksRule(required, !mergeQueue)] : []),
-      ...(mergeQueue ? [MERGE_QUEUE_RULE] : []),
+      ...(mergeQueue ? [{ ...MERGE_QUEUE_RULE, parameters: mergeQueueParameters ?? MERGE_QUEUE_RULE.parameters }] : []),
       ...otherRules,
     ],
   }

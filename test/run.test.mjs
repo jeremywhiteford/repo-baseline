@@ -1683,3 +1683,13 @@ test('the ruleset request of a real run equals the request that the preview show
   const { body } = rulesetWrite(runWith(routes).writes)
   assert.equal(preview, `PUT ${RULESET_PATH} ${JSON.stringify(body)}`)
 })
+
+test('a rerun preserves custom merge queue parameters', () => {
+  const routes = rerunRoutes([TITLE_CHECK, CUSTOM_CHECK])
+  const queue = ruleOf(routes[`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`].rules, 'merge_queue')
+  const parameters = { ...queue.parameters, max_entries_to_merge: 2, check_response_timeout_minutes: 30, max_entries_to_build: 3 }
+  queue.parameters = parameters
+
+  assert.equal(rulesetWrite(runWith(routes).writes), undefined)
+  assert.deepEqual(ruleOf(rerunRules(['--approvals', '3'], routes), 'merge_queue').parameters, parameters)
+})
