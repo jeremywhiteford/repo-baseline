@@ -216,6 +216,8 @@ On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline
 
 ## What it changes
 
+A diagram in the contributor guide shows [how a run previews and applies these changes](CONTRIBUTING.md#how-a-run-works).
+
 **Files, in one pull request.** The command adds each file below that the repo does not have. It never changes a file that is already there.
 
 | File | Purpose |
