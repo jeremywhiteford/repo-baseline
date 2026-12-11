@@ -1,5 +1,5 @@
 import { actionReferences, actionViolations, describeViolation } from './actions.mjs'
-import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
+import { hasMergeGroupTrigger, hasPullRequestTrigger, jobNames } from './jobs.mjs'
 import { DEFAULT_ENFORCEMENT, GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, autoMergeRequest, mergeMethods, queueMergeMethod, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
@@ -190,6 +190,12 @@ const isTitleCheckAction = (reference) => TITLE_CHECK_ACTIONS.includes(reference
 const titleChecksIn = (file) =>
   file.encoding === 'none' ? [] : referencesIn(decode(file.content)).references.filter(isTitleCheckAction).map((reference) => `${file.path} (${reference})`)
 
+const reportsTitleCheck = (file) => {
+  if (file.path === TITLE_WORKFLOW || file.encoding === 'none') return false
+  const text = decode(file.content)
+  return hasPullRequestTrigger(text) && jobNames(text).includes(TITLE_CHECK)
+}
+
 const PERMISSIONS = /^\s*permissions:/m
 const PUSH_PATTERNS = ['changesets/action', 'semantic-release']
 const GIT_PUSH = /git push[^\n;&|]*/g
@@ -224,7 +230,7 @@ const scanWorkflows = (gh, repo, branch) => {
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
   const files = entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
   const violations = files.flatMap((file) => scanFile(context, file))
-  return { violations: [...new Set(violations)], risks: files.map(tokenRisks), titleChecks: files.flatMap(titleChecksIn), queueJobs: files.flatMap(queueJobs) }
+  return { violations: [...new Set(violations)], risks: files.map(tokenRisks), titleChecks: files.flatMap(titleChecksIn), titleJobs: files.filter(reportsTitleCheck).map((file) => file.path), queueJobs: files.flatMap(queueJobs) }
 }
 
 const permissionsWarning = (risks) => {
@@ -481,6 +487,14 @@ const titleCheckStatus = (gh, repo, branch) => {
   return jobNames(text).includes(TITLE_CHECK) ? 'required' : 'no-job'
 }
 
+const ownTitleNote = (paths) =>
+  `${paths.join(', ')} has a job named ${TITLE_CHECK}, so the baseline PR leaves out ${TITLE_WORKFLOW}.`
+
+const titlePlan = (status, titleJobs, candidates, titleChecks) => {
+  if (status !== 'missing' || !titleJobs.length) return { status, candidates, titleChecks, note: null }
+  return { status: 'required', candidates: candidates.filter((file) => file.path !== TITLE_WORKFLOW), titleChecks: [], note: ownTitleNote(titleJobs) }
+}
+
 const isStale = (pending) => pending.branchExists && !pending.url
 
 const titleCheckNote = (status, pending) => {
@@ -734,15 +748,15 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const state = repoState(gh, repo)
   const methods = allowedMergeMethods(repo, state.current, keep)
   const rulesets = readRulesets(gh, repo, state.isPublic)
-  const candidates = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
-  const titleCheck = titleCheckStatus(gh, repo, state.branch)
-  const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
+  const templateFiles = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
+  const { violations, risks, titleChecks: titleActions, titleJobs, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
+  const { status: titleCheck, candidates, titleChecks, note: titleNote } = titlePlan(titleCheckStatus(gh, repo, state.branch), titleJobs, templateFiles, titleActions)
   const warnings = permissionsWarning(risks)
   const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep, securityFixes: renovate === null })
   const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
-  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, methods, requests: settings, violations, warnings, titleChecks, notes: [...renovateNotes, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
+  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, methods, requests: settings, violations, warnings, titleChecks, notes: [...renovateNotes, titleNote, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
   const policy = findBaseline(rulesets) && !reset ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
   const wantsQueue = mergeQueue || kept.mergeQueue
@@ -755,7 +769,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const pending = pendingFor(gh, repo, state.branch, files)
   const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...(gated ? [autoMergeRequest(repo)] : [])]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  const notes = [...renovateNotes, titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, queued ? queueMethodNote(kept.queue, methods) : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
+  const notes = [...renovateNotes, titleNote ?? titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, queued ? queueMethodNote(kept.queue, methods) : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
   return { repo, state, files, pending, keep, methods, requests, policy, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...pushWarning(risks, kept), ...queueWarnings], titleChecks, notes }

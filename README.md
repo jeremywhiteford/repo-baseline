@@ -256,6 +256,7 @@ A diagram in the contributor guide shows [how a run previews and applies these c
 - Squash merge is the only merge method, and history stays linear. With a kept merge setting, the ruleset allows the merge methods that the repo allows after the run.
 - Force pushes and branch deletion are blocked.
 - The Conventional Commits check must pass after its workflow is on the default branch. The first run opens the PR that adds the workflow. Merge that PR, then run the command again to require the check.
+- If a workflow on the default branch already has a job named `Conventional Commits` that runs on pull requests, the baseline PR leaves out `.github/workflows/conventional-commits.yml`. The first run then requires the existing check.
 - Each `--check` adds one more required check.
 - The PR branch must be up to date with the default branch. A merge queue replaces this rule.
 

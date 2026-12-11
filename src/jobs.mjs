@@ -43,6 +43,8 @@ export function jobNames(workflowText) {
 const ON = /^["']?on["']?:\s*(.*)$/
 const MERGE_GROUP = /\bmerge_group\b/
 const MERGE_GROUP_ENTRY = /^\s*(-\s*)?merge_group\s*(:|$)/
+const PULL_REQUEST = /\bpull_request(_target)?\b/
+const PULL_REQUEST_ENTRY = /^\s*(-\s*)?pull_request(_target)?\s*(:|$)/
 
 const onBlock = (lines) => {
   const rest = lines.filter(isContent)
@@ -53,9 +55,17 @@ const onBlock = (lines) => {
   return { inline: ON.exec(rest[start])[1], block: end === -1 ? after : after.slice(0, end) }
 }
 
-export function hasMergeGroupTrigger(workflowText) {
+const hasTrigger = (workflowText, inlinePattern, entryPattern) => {
   const { inline, block } = onBlock(workflowText.split('\n'))
-  if (inline.trim()) return MERGE_GROUP.test(inline.replace(COMMENT, ''))
+  if (inline.trim()) return inlinePattern.test(inline.replace(COMMENT, ''))
   const keyIndent = block.length ? indent(block[0]) : 0
-  return block.some((line) => indent(line) === keyIndent && MERGE_GROUP_ENTRY.test(line))
+  return block.some((line) => indent(line) === keyIndent && entryPattern.test(line))
+}
+
+export function hasMergeGroupTrigger(workflowText) {
+  return hasTrigger(workflowText, MERGE_GROUP, MERGE_GROUP_ENTRY)
+}
+
+export function hasPullRequestTrigger(workflowText) {
+  return hasTrigger(workflowText, PULL_REQUEST, PULL_REQUEST_ENTRY)
 }
