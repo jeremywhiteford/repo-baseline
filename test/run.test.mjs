@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { GITHUB_ACTIONS_APP_ID, TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
 import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
-import { parseArgs, run } from '../src/run.mjs'
+import { USAGE, parseArgs, run } from '../src/run.mjs'
 import { errorMessage } from '../src/gh.mjs'
 
 const REPO = 'octo/app'
@@ -1474,7 +1474,7 @@ test('keeps no repo setting by default', () => {
 
 test('rejects a kept setting that the command cannot keep and a keep option with no setting', () => {
   for (const argv of [[REPO, '--keep', 'allow_merge_commit'], [REPO, '--keep'], [REPO, '--keep', '--dry-run']]) {
-    assert.throws(() => parseArgs(argv), /--keep needs one of: has_projects, has_wiki/, argv.join(' '))
+    assert.throws(() => parseArgs(argv), /--keep needs one of: allow_rebase_merge, allow_squash_merge, has_projects, has_wiki/, argv.join(' '))
   }
 })
 
@@ -1507,6 +1507,101 @@ test('the reset option still leaves out the kept setting', () => {
   const routes = { ...keepRoutes(), [`GET ${BASE}`]: { ...fullBaselineRepo(), has_projects: true, has_wiki: true } }
   const [settings] = repoSettingsWrites(runWith(routes, [REPO, '--keep', 'has_projects', '--reset']).writes)
   assert.equal('has_projects' in settings.body, false)
+})
+
+const KEEP_BOTH_MERGE_SETTINGS = ['--keep', 'allow_rebase_merge', '--keep', 'allow_squash_merge']
+const REBASE_STOP = /allows rebase merge and does not allow squash merge[\s\S]*allow_rebase_merge: true -> false[\s\S]*--keep allow_rebase_merge/
+
+const rebaseOnlyRepo = () => ({ ...fullBaselineRepo(), allow_squash_merge: false, allow_rebase_merge: true })
+
+const rebaseOnlyRoutes = () => ({ ...fullBaselineRoutes(), [`GET ${BASE}`]: rebaseOnlyRepo() })
+
+const stoppedWrites = (routes, argv, pattern) => {
+  const { gh, calls } = fakeGh(routes)
+  assert.throws(() => run(argv, { gh, log: () => {} }), pattern)
+  return calls.filter((call) => call.method !== 'GET')
+}
+
+const mergeMethodsOf = (ruleset) => ruleset.body.rules.find((rule) => rule.type === 'pull_request').parameters.allowed_merge_methods
+
+const MERGE_SETTINGS = ['allow_squash_merge', 'allow_merge_commit', 'allow_rebase_merge']
+
+const mergeSettingFields = (writes) =>
+  writes.filter((call) => call.method === 'PATCH' && call.path === BASE).flatMap((call) => Object.keys(call.body).filter((field) => MERGE_SETTINGS.includes(field)))
+
+test('the usage text names each setting that --keep accepts', () => {
+  assert.deepEqual(KEEPABLE_SETTINGS.filter((setting) => !USAGE.includes(setting)), [])
+})
+
+test('parses each merge setting to keep', () => {
+  assert.deepEqual(parseArgs([REPO, ...KEEP_BOTH_MERGE_SETTINGS]).keep, ['allow_rebase_merge', 'allow_squash_merge'])
+})
+
+test('a dry run on a rebase-only repo names the merge method change and stops', () => {
+  assert.deepEqual(stoppedWrites(rebaseOnlyRoutes(), [REPO, '--dry-run'], REBASE_STOP), [])
+})
+
+test('a real run on a rebase-only repo stops before any write', () => {
+  assert.deepEqual(stoppedWrites(rebaseOnlyRoutes(), [REPO], REBASE_STOP), [])
+})
+
+test('a rebase-only repo with only squash merge kept still stops before any write', () => {
+  assert.deepEqual(stoppedWrites(rebaseOnlyRoutes(), [REPO, '--keep', 'allow_squash_merge'], REBASE_STOP), [])
+})
+
+test('stops before any write when the kept settings leave no merge method', () => {
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}`]: { ...fullBaselineRepo(), allow_squash_merge: false, allow_merge_commit: true } }
+  assert.deepEqual(stoppedWrites(routes, [REPO, '--keep', 'allow_squash_merge'], /leave no merge method/), [])
+})
+
+test('a rebase-only repo with both merge settings kept gets a rebase-only ruleset and no merge setting change', () => {
+  const { writes } = runWith(rebaseOnlyRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS])
+  assert.deepEqual(mergeMethodsOf(rulesetWrite(writes)), ['rebase'])
+  assert.deepEqual(mergeSettingFields(writes), [])
+})
+
+test('a rebase-only repo with only rebase merge kept gets squash merge and a squash and rebase ruleset', () => {
+  const { writes } = runWith(rebaseOnlyRoutes(), [REPO, '--keep', 'allow_rebase_merge'])
+  assert.deepEqual(mergeMethodsOf(rulesetWrite(writes)), ['squash', 'rebase'])
+  assert.deepEqual(mergeSettingFields(writes), ['allow_squash_merge', 'allow_merge_commit'])
+})
+
+test('a repo that allows squash merge still turns off rebase merge with no kept setting', () => {
+  const routes = { ...fullBaselineRoutes(), [`GET ${BASE}`]: { ...fullBaselineRepo(), allow_rebase_merge: true } }
+  const { writes } = runWith(routes)
+  assert.equal(repoSettingsWrites(writes)[0].body.allow_rebase_merge, false)
+  assert.equal(rulesetWrite(writes), undefined)
+})
+
+const rebaseOnlyOrgRoutes = () => ({ ...fullBaselineRoutes(), [`GET ${BASE}`]: { ...rebaseOnlyRepo(), owner: { type: 'Organization' } } })
+
+test('a rebase-only repo with both merge settings kept gets a merge queue that rebases', () => {
+  const { writes } = runWith(rebaseOnlyOrgRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS, '--merge-queue'])
+  const queue = rulesetWrite(writes).body.rules.find((rule) => rule.type === 'merge_queue')
+  assert.equal(queue.parameters.merge_method, 'REBASE')
+})
+
+test('a rebase-only repo with both merge settings kept names the installed squash queue method that it changes', () => {
+  const routes = { ...customQueueRoutes({ merge_method: 'SQUASH' }), [`GET ${BASE}`]: rebaseOnlyOrgRoutes()[`GET ${BASE}`] }
+  const { writes, lines } = runWith(routes, [REPO, ...KEEP_BOTH_MERGE_SETTINGS])
+  assert.equal(queueParameters(rulesetWrite(writes).body.rules).merge_method, 'REBASE')
+  assert.ok(lines.includes('The installed merge queue uses the merge method SQUASH. The baseline ruleset allows only these merge methods: rebase. The command sets the merge method to REBASE.'))
+})
+
+const rebaseOnlyRerunRoutes = () => ({
+  ...rebaseOnlyRoutes(),
+  [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: { ...fullBaselineRuleset(), ...rulesetBody({ checks: [{ context: TITLE_CHECK, appId: GITHUB_ACTIONS_APP_ID }], approvals: 0, mergeQueue: false, mergeMethods: ['rebase'] }) },
+})
+
+test('a rerun with both merge settings kept shows no change on each request', () => {
+  const lines = runWith(rebaseOnlyRerunRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS, '--dry-run']).lines.filter((line) => REQUEST_LINE.test(line))
+  assert.deepEqual(lines.filter((line) => !line.endsWith(': no change')), [])
+})
+
+test('the plan names each kept merge setting and the merge methods of the ruleset', () => {
+  const { lines } = runWith(rebaseOnlyRerunRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS, '--dry-run'])
+  assert.ok(lines.includes('Kept by --keep: allow_rebase_merge (true), allow_squash_merge (false)'))
+  assert.ok(lines.includes('Merge methods of the baseline ruleset: rebase. They follow the merge settings that --keep keeps.'))
 })
 
 const APP_TITLE_CHECK = { context: TITLE_CHECK, integration_id: 9876 }

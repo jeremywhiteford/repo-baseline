@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { GITHUB_ACTIONS_APP_ID, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests } from '../src/settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, RULESET_NAME, TITLE_CHECK, autoMergeRequest, mergeMethods, rulesetBody, settingsRequests } from '../src/settings.mjs'
 
 const requestFor = (requests, method, path) => requests.find((r) => r.method === method && r.path === path)
 
@@ -28,6 +28,38 @@ test('the ruleset requires a squash-merged PR with resolved conversations and no
   assert.equal(parameters.required_approving_review_count, 0)
   assert.equal(parameters.required_review_thread_resolution, true)
   assert.deepEqual(parameters.allowed_merge_methods, ['squash'])
+})
+
+test('the ruleset allows the given merge methods', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0, mergeMethods: ['squash', 'rebase'] }), 'pull_request')
+  assert.deepEqual(parameters.allowed_merge_methods, ['squash', 'rebase'])
+})
+
+test('the merge queue rebases each PR when the ruleset does not allow squash merge', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0, mergeQueue: true, mergeMethods: ['rebase'] }), 'merge_queue')
+  assert.equal(parameters.merge_method, 'REBASE')
+})
+
+test('the merge queue keeps an installed merge method that the ruleset allows', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0, mergeQueue: true, queue: { merge_method: 'REBASE' }, mergeMethods: ['squash', 'rebase'] }), 'merge_queue')
+  assert.equal(parameters.merge_method, 'REBASE')
+})
+
+test('the merge queue squash merges when the ruleset does not allow the installed method but allows squash', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0, mergeQueue: true, queue: { merge_method: 'MERGE' }, mergeMethods: ['squash', 'rebase'] }), 'merge_queue')
+  assert.equal(parameters.merge_method, 'SQUASH')
+})
+
+test('the merge queue rebases when the ruleset allows neither the installed method nor squash', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0, mergeQueue: true, queue: { merge_method: 'SQUASH' }, mergeMethods: ['rebase'] }), 'merge_queue')
+  assert.equal(parameters.merge_method, 'REBASE')
+})
+
+test('the merge methods after the run follow the kept merge settings', () => {
+  const current = { allow_squash_merge: false, allow_merge_commit: true, allow_rebase_merge: true }
+  assert.deepEqual(mergeMethods(current, []), ['squash'])
+  assert.deepEqual(mergeMethods(current, ['allow_rebase_merge']), ['squash', 'rebase'])
+  assert.deepEqual(mergeMethods(current, ['allow_rebase_merge', 'allow_squash_merge']), ['rebase'])
 })
 
 test('the ruleset requires each given check once', () => {

@@ -1,9 +1,9 @@
 import { actionReferences, actionViolations, describeViolation } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
-import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, QUEUE_MERGE_METHOD, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, autoMergeRequest, mergeMethods, queueMergeMethod, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
-export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep <setting>]... [--reset] [--dry-run] [--compare]'
+export const USAGE = `Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep ${KEEPABLE_SETTINGS.join('|')}]... [--reset] [--dry-run] [--compare]`
 
 const BRANCH = 'repo-baseline'
 const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
@@ -36,6 +36,10 @@ const UNGATED_WORKFLOW = `${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with n
 const MERGE_THEN_RERUN = 'Merge the baseline PR, or give a check with --check, then run again.'
 const CHECK_THEN_RERUN = 'Give a check with --check, then run again.'
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
+
+const KEEP_REBASE = 'allow_rebase_merge'
+const KEEP_SQUASH = 'allow_squash_merge'
+const NO_MERGE_METHOD = `The kept merge settings leave no merge method. Keep ${KEEP_REBASE} on a repo that allows rebase merge, or remove --keep ${KEEP_SQUASH}, then run again.`
 
 const COMPARE_CONFLICT = '--compare changes nothing, so it takes no --check, --app-check, --approvals, --merge-queue, --keep, or --reset.'
 const COMPARE_GROUPS = [
@@ -633,9 +637,11 @@ const queueChangeLines = (described, repo) =>
     .filter((changes) => changes.length)
     .map((changes) => `Changes the merge queue: ${changes.join(', ')}`)
 
+const mergeMethodsLine = (methods) => `Merge methods of the ${RULESET_NAME} ruleset: ${methods.join(', ')}. They follow the merge settings that --keep keeps.`
+
 const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
 
-const reportPlan = (log, described, { repo, state, files, pending, keep, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
+const reportPlan = (log, described, { repo, state, files, pending, keep, methods, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
   for (const { request, current } of described) log(describe(request, { repo, current }))
   for (const line of removalLines(described, repo)) log(line)
@@ -643,6 +649,7 @@ const reportPlan = (log, described, { repo, state, files, pending, keep, require
   if (required.length) log(requiredChecksLine(required))
   if (classic.length) log(classicChecksLine(classic))
   if (keep.length) log(keptLine(keep, state.current))
+  if (keepsMergeSetting(keep)) log(mergeMethodsLine(methods))
   if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
   if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
   if (others.length) log(otherRulesetsLine(others))
@@ -667,13 +674,32 @@ const autoMergeNote = ({ gated, allowed, candidates, files, pending }) => {
   return `${autoMergeReason(allowed, candidates)} ${nextStep}`
 }
 
-const queueMethodNote = ({ merge_method: method }) =>
-  method === undefined || method === QUEUE_MERGE_METHOD
-    ? null
-    : `The installed merge queue uses the merge method ${method}. The baseline allows only squash merges, so the command sets the merge method to ${QUEUE_MERGE_METHOD}.`
+const queueMethodNote = (installed, methods) => {
+  const method = queueMergeMethod(installed, methods)
+  if (installed.merge_method === undefined || installed.merge_method === method) return null
+  return `The installed merge queue uses the merge method ${installed.merge_method}. The ${RULESET_NAME} ruleset allows only these merge methods: ${methods.join(', ')}. The command sets the merge method to ${method}.`
+}
+
+const keepsMergeSetting = (keep) => keep.includes(KEEP_REBASE) || keep.includes(KEEP_SQUASH)
+
+const isRebaseOnly = (current) => current.allow_rebase_merge === true && current.allow_squash_merge !== true
+
+const mergeChanges = (current, keep) =>
+  [`${KEEP_REBASE}: true -> false`, keep.includes(KEEP_SQUASH) ? null : `${KEEP_SQUASH}: ${current.allow_squash_merge} -> true`].filter(Boolean).join(', ')
+
+const rebaseStop = (repo, current, keep) =>
+  new Error(`${repo} allows rebase merge and does not allow squash merge. The run changes the merge settings: ${mergeChanges(current, keep)}. Each branch commit then no longer lands on the default branch. The command made no change. To keep rebase merge, run again with --keep ${KEEP_REBASE}.`)
+
+const allowedMergeMethods = (repo, current, keep) => {
+  if (isRebaseOnly(current) && !keep.includes(KEEP_REBASE)) throw rebaseStop(repo, current, keep)
+  const methods = mergeMethods(current, keep)
+  if (!methods.length) throw new Error(NO_MERGE_METHOD)
+  return methods
+}
 
 const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const state = repoState(gh, repo)
+  const methods = allowedMergeMethods(repo, state.current, keep)
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const candidates = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
@@ -683,11 +709,11 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep, securityFixes: renovate === null })
   const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
-  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, requests: settings, violations, warnings, titleChecks, notes: [...renovateNotes, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
+  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, methods, requests: settings, violations, warnings, titleChecks, notes: [...renovateNotes, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope }
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods }
   const classic = readClassicProtection(gh, repo, state.branch)
   const gated = kept.checks.length + required.length + classic.checks.length > 0
   const allowed = state.current.allow_auto_merge === true
@@ -695,10 +721,10 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const pending = pendingFor(gh, repo, state.branch, files)
   const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...(gated ? [autoMergeRequest(repo)] : [])]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  const notes = [...renovateNotes, titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, queued ? queueMethodNote(kept.queue) : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
+  const notes = [...renovateNotes, titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, queued ? queueMethodNote(kept.queue, methods) : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
-  return { repo, state, files, pending, keep, requests, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
+  return { repo, state, files, pending, keep, methods, requests, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
 }
 
 const installedFiles = (context, files) =>
