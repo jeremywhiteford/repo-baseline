@@ -109,3 +109,33 @@ test('the README description stays the first paragraph after the badge row', () 
   const [, , description] = introBlocks()
   assert.ok(description.startsWith('One command gives a GitHub repo'), description)
 })
+
+const TRUST_HEADING = '## Trust and verification'
+const FIRST_COMMAND_BLOCK = '```sh'
+const TRUST_LINKS = [
+  '#run-the-tests',
+  `${REPO_URL}/releases`,
+  '#verify-the-release-before-you-run-it',
+  'COMPATIBILITY.md',
+  'SECURITY.md',
+]
+const ANY_LINK = /\]\(([^)]+)\)/g
+
+const trustSection = () => sections().find((section) => section.startsWith(TRUST_HEADING))
+const linkTargets = (text) => [...text.matchAll(ANY_LINK)].map(([, target]) => target)
+
+test('the README trust section comes before the first command', () => {
+  const text = readme()
+  const trust = text.indexOf(`${TRUST_HEADING}\n`)
+  assert.ok(trust !== -1 && trust < text.indexOf(FIRST_COMMAND_BLOCK), `missing or late: ${TRUST_HEADING}`)
+})
+
+test('the README trust section has no command block', () => {
+  assert.equal(trustSection()?.includes('```'), false)
+})
+
+test('the README trust section links to the tests, release evidence, compatibility results and reporting steps', () => {
+  const targets = linkTargets(trustSection() ?? '')
+  const missing = TRUST_LINKS.filter((target) => !targets.includes(target))
+  assert.deepEqual(missing, [])
+})
