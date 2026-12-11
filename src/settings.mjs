@@ -109,13 +109,15 @@ export const MANAGED_RULE_TYPES = ['deletion', 'non_fast_forward', 'required_lin
 
 const DEFAULT_SCOPE = { include: ['~DEFAULT_BRANCH'], exclude: [] }
 
-export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE, mergeMethods: methods = DEFAULT_MERGE_METHODS }) {
+export const DEFAULT_ENFORCEMENT = 'active'
+
+export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE, mergeMethods: methods = DEFAULT_MERGE_METHODS, bypassActors = [], enforcement = DEFAULT_ENFORCEMENT }) {
   const required = statusChecks(checks, kept)
   return {
     name: RULESET_NAME,
     target: 'branch',
-    enforcement: 'active',
-    bypass_actors: [],
+    enforcement,
+    bypass_actors: bypassActors,
     conditions: { ref_name: scope },
     rules: [
       { type: 'deletion' },
