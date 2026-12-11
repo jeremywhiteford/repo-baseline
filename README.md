@@ -372,6 +372,8 @@ A different file can hold a change that the repo made on purpose. Compare each d
 
 A file can be different because it comes from an earlier release, or because the repo changed it on purpose. The command cannot tell the two apart. It compares the exact text, so a file that the formatter of the repo changed is also different. The command compares each file with the version that a run adds to this repo. A private repo gets no `SECURITY.md`, and a repo with no ruleset gets no auto-merge workflow and no branch rules in `CONTRIBUTING.md`.
 
+When a workflow already has a `Conventional Commits` job that runs on pull requests, the report leaves out `.github/workflows/conventional-commits.yml` and names that workflow.
+
 `--compare` with `--dry-run` gives the same report. The command stops with an error when `--compare` comes with `--check`, `--app-check`, `--approvals`, `--merge-queue`, `--keep`, or `--reset`.
 
 ## Keep a repo setting

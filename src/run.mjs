@@ -240,12 +240,18 @@ const queueJobs = (file) => {
   return hasMergeGroupTrigger(text) ? jobNames(text) : []
 }
 
+const readWorkflows = (context) => {
+  const entries = read(context.gh, `repos/${context.repo}/contents/.github/workflows?ref=${context.branch}`) ?? []
+  return entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
+}
+
+const titleJobPaths = (files) => files.filter(reportsTitleCheck).map((file) => file.path)
+
 const scanWorkflows = (gh, repo, branch) => {
   const context = { gh, repo, branch, visited: new Set() }
-  const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
-  const files = entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
+  const files = readWorkflows(context)
   const violations = files.flatMap((file) => scanFile(context, file))
-  return { violations: [...new Set(violations)], risks: files.map((file) => tokenRisks(file, branch)), titleChecks: files.flatMap(titleChecksIn), titleJobs: files.filter(reportsTitleCheck).map((file) => file.path), queueJobs: files.flatMap(queueJobs) }
+  return { violations: [...new Set(violations)], risks: files.map((file) => tokenRisks(file, branch)), titleChecks: files.flatMap(titleChecksIn), titleJobs: titleJobPaths(files), queueJobs: files.flatMap(queueJobs) }
 }
 
 const permissionsWarning = (risks) => {
@@ -819,7 +825,11 @@ const compareTemplates = (gh, repo, log) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const files = templateFilesFor({ hasRulesets: rulesets !== null, isPublic: state.isPublic })
-  reportComparison(log, compareFiles(files, installedFiles({ gh, repo, branch: state.branch }, files)))
+  const context = { gh, repo, branch: state.branch }
+  const installed = installedFiles(context, files)
+  const titleJobs = installed.has(TITLE_WORKFLOW) ? [] : titleJobPaths(readWorkflows(context))
+  reportComparison(log, compareFiles(titleJobs.length ? files.filter((file) => file.path !== TITLE_WORKFLOW) : files, installed))
+  if (titleJobs.length) log(`${titleJobs.join(', ')} has a job named ${TITLE_CHECK}, so the command does not add ${TITLE_WORKFLOW}.`)
 }
 
 export function run(argv, { gh, log }) {

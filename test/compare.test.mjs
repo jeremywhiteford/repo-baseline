@@ -144,3 +144,18 @@ test('a compare run on a repo with no ruleset compares the guide with no branch 
 test('a compare run on a repo with no ruleset does not ask for the auto-merge workflow', () => {
   assert.equal(compareWithoutRulesets({}).some((line) => line.includes(AUTO_MERGE)), false)
 })
+
+const TITLE_WORKFLOW = '.github/workflows/conventional-commits.yml'
+const OWN_TITLE_PATH = '.github/workflows/pull-request.yml'
+
+const withOwnTitleJob = (routes) => ({
+  ...routes,
+  [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'pull-request.yml', path: OWN_TITLE_PATH }],
+  [`GET ${BASE}/contents/${OWN_TITLE_PATH}?ref=main`]: { content: encode('on: pull_request\njobs:\n  title:\n    name: Conventional Commits\n') },
+})
+
+test('a compare run does not list the title workflow as missing when the repo has its own title job', () => {
+  const { lines } = compareWith(withOwnTitleJob(repoRoutes()))
+  assert.equal(lines.some((line) => line.startsWith('Missing: ') && line.includes(TITLE_WORKFLOW)), false, lines.join('\n'))
+  assert.ok(lines.includes(`${OWN_TITLE_PATH} has a job named Conventional Commits, so the command does not add ${TITLE_WORKFLOW}.`), lines.join('\n'))
+})
