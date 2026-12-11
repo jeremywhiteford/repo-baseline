@@ -266,6 +266,16 @@ test('does not name another ruleset that excludes the default branch or targets 
   }
 })
 
+test('names another active ruleset whose wildcard pattern matches the default branch', () => {
+  const lines = otherRulesetLines(withOtherRuleset(listedRuleset(9, 'main protection'), rulesetDetail(['refs/heads/*'])))
+  assert.equal(lines.length, 1)
+})
+
+test('does not name another ruleset whose wildcard exclude pattern matches the default branch', () => {
+  const detail = rulesetDetail(['~ALL'], ['refs/heads/ma*'])
+  assert.deepEqual(otherRulesetLines(withOtherRuleset(listedRuleset(9, 'main protection'), detail)), [])
+})
+
 test('does not read the detail of an inactive ruleset', () => {
   const routes = withOtherRuleset(listedRuleset(9, 'main protection', { enforcement: 'disabled' }), rulesetDetail(['~DEFAULT_BRANCH']))
   const { calls, lines } = runWith(routes, [REPO, '--dry-run'])
@@ -1417,3 +1427,102 @@ for (const strict of [true, false]) {
     assert.doesNotMatch(removalLine(lines) ?? '', /pull_request\.|required_status_checks\./)
   })
 }
+
+const RELEASE_BRANCHES = 'refs/heads/release/*'
+const RULESET_PATH = `${BASE}/rulesets/${BASELINE_RULESET_ID}`
+
+const scopedRoutes = (include, exclude = []) => ({
+  ...fullBaselineRoutes(),
+  [`GET ${RULESET_PATH}`]: { ...fullBaselineRuleset(), conditions: { ref_name: { include, exclude } } },
+})
+
+const withoutTitleCheck = (routes) => {
+  const ruleset = routes[`GET ${RULESET_PATH}`]
+  return { ...routes, [`GET ${RULESET_PATH}`]: { ...ruleset, rules: rulesetBody({ checks: [], approvals: 0, mergeQueue: false }).rules } }
+}
+
+const sentConditions = (routes, flags = []) => rulesetWrite(runWith(routes, [REPO, ...flags]).writes).body.conditions
+
+test('a bare rerun keeps the default branch and release branch patterns of the installed ruleset', () => {
+  const routes = withoutTitleCheck(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES]))
+  assert.deepEqual(sentConditions(routes), { ref_name: { include: ['~DEFAULT_BRANCH', RELEASE_BRANCHES], exclude: [] } })
+})
+
+test('a bare rerun keeps the exclude patterns of the installed ruleset', () => {
+  const routes = withoutTitleCheck(scopedRoutes(['~ALL'], ['refs/heads/legacy/*']))
+  assert.deepEqual(sentConditions(routes), { ref_name: { include: ['~ALL'], exclude: ['refs/heads/legacy/*'] } })
+})
+
+test('a dry run shows no ruleset change when the installed ruleset has more branch patterns', () => {
+  const routes = scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*'])
+  assert.equal(requestLine(routes, RULESET_PATH), `PUT ${RULESET_PATH}: no change`)
+})
+
+test('a bare rerun keeps an include pattern that matches the default branch with a wildcard', () => {
+  const routes = withoutTitleCheck(scopedRoutes(['refs/heads/*']))
+  assert.deepEqual(sentConditions(routes).ref_name.include, ['refs/heads/*'])
+})
+
+const scopeConflicts = [
+  ['excludes the default branch', ['~ALL'], ['refs/heads/main'], /refs\/heads\/main/],
+  ['excludes the default branch with a wildcard', ['~DEFAULT_BRANCH'], ['refs/heads/ma?n'], /refs\/heads\/ma\?n/],
+  ['has no include pattern that matches the default branch', [RELEASE_BRANCHES], [], /refs\/heads\/release\/\*/],
+  ['has a pattern with a character class', ['refs/heads/[mr]ain'], [], /refs\/heads\/\[mr\]ain/],
+]
+
+for (const [reason, include, exclude, pattern] of scopeConflicts) {
+  test(`stops before any write and names the patterns when the installed ruleset ${reason}`, () => {
+    const { gh, calls } = fakeGh(scopedRoutes(include, exclude))
+    assert.throws(() => run([REPO], { gh, log: () => {} }), (error) => pattern.test(error.message) && /does not cover the default branch main/.test(error.message))
+    assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
+  })
+}
+
+test('a dry run also stops when the installed ruleset does not cover the default branch', () => {
+  assert.throws(() => runWith(scopedRoutes([RELEASE_BRANCHES]), [REPO, '--dry-run']), /does not cover the default branch main/)
+})
+
+test('a star pattern does not match a default branch name that has a slash', () => {
+  const routes = { ...scopedRoutes(['refs/heads/*']), [`GET ${BASE}`]: { ...fullBaselineRepo(), default_branch: 'team/main' } }
+  routes[`GET ${BASE}/git/ref/heads/team/main`] = { object: { sha: 'head-sha' } }
+  assert.throws(() => runWith(routes, [REPO, '--dry-run']), /does not cover the default branch team\/main/)
+})
+
+test('a double star pattern matches a default branch name that has a slash', () => {
+  const routes = { ...scopedRoutes(['refs/heads/**']), [`GET ${BASE}`]: { ...fullBaselineRepo(), default_branch: 'team/main' } }
+  routes[`GET ${BASE}/git/ref/heads/team/main`] = { object: { sha: 'head-sha' } }
+  assert.doesNotThrow(() => runWith(routes, [REPO, '--dry-run']))
+})
+
+test('a rerun with the reset flag sets the branch patterns to the default branch only', () => {
+  const routes = scopedRoutes([RELEASE_BRANCHES], ['refs/heads/main'])
+  assert.deepEqual(sentConditions(routes, ['--reset']), { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } })
+})
+
+test('a dry run with the reset flag names each branch pattern that the ruleset write removes', () => {
+  const { lines } = runWith(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*']), [REPO, '--reset', '--dry-run'])
+  assert.equal(removalLine(lines), `Removes from the baseline ruleset: include ${RELEASE_BRANCHES}, exclude refs/heads/legacy/*`)
+})
+
+test('a new baseline ruleset protects only the default branch', () => {
+  const ruleset = runWith(baseRoutes()).writes.find((call) => call.method === 'POST' && call.path === `${BASE}/rulesets`)
+  assert.deepEqual(ruleset.body.conditions, { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } })
+})
+
+const rerunWithInstalled = (routes) => {
+  const write = rulesetWrite(runWith(routes).writes)
+  return { write, next: { ...routes, [`GET ${RULESET_PATH}`]: { ...routes[`GET ${RULESET_PATH}`], ...write.body } } }
+}
+
+test('two bare reruns in a row send the same branch patterns and then no ruleset write', () => {
+  const { write, next } = rerunWithInstalled(withoutTitleCheck(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*'])))
+  assert.deepEqual(write.body.conditions, { ref_name: { include: ['~DEFAULT_BRANCH', RELEASE_BRANCHES], exclude: ['refs/heads/legacy/*'] } })
+  assert.equal(rulesetWrite(runWith(next).writes), undefined)
+})
+
+test('the ruleset request of a real run equals the request that the preview shows', () => {
+  const routes = withoutTitleCheck(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*']))
+  const preview = requestLine(routes, RULESET_PATH)
+  const { body } = rulesetWrite(runWith(routes).writes)
+  assert.equal(preview, `PUT ${RULESET_PATH} ${JSON.stringify(body)}`)
+})

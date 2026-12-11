@@ -273,11 +273,47 @@ const readRulesets = (gh, repo, isPublic) => {
 
 const ALL_BRANCHES = ['~DEFAULT_BRANCH', '~ALL']
 
-const matchesBranch = (patterns, branch) => patterns.some((pattern) => ALL_BRANCHES.includes(pattern) || pattern === `refs/heads/${branch}`)
+const GLOB_PARTS = /\*\*|\*|\?|[^*?]+/g
+const GLOB_SYNTAX = { '**': '.*', '*': '[^/]*', '?': '[^/]' }
+const CHARACTER_CLASS = /[[\]]/
 
-const targetsBranch = ({ conditions }, branch) => {
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+const globExpression = (pattern) => new RegExp(`^${(pattern.match(GLOB_PARTS) ?? []).map((part) => GLOB_SYNTAX[part] ?? escapeRegExp(part)).join('')}$`)
+
+const matchesPattern = (pattern, branch) => ALL_BRANCHES.includes(pattern) || globExpression(pattern).test(`refs/heads/${branch}`)
+
+const matchesBranch = (patterns, branch) => patterns.some((pattern) => matchesPattern(pattern, branch))
+
+const branchScope = ({ conditions }) => {
   const { include = [], exclude = [] } = conditions?.ref_name ?? {}
+  return { include, exclude }
+}
+
+const targetsBranch = (ruleset, branch) => {
+  const { include, exclude } = branchScope(ruleset)
   return matchesBranch(include, branch) && !matchesBranch(exclude, branch)
+}
+
+const scopeProblem = ({ include, exclude }, branch) => {
+  const classes = [...include, ...exclude].filter((pattern) => CHARACTER_CLASS.test(pattern))
+  if (classes.length) return `The command does not match a pattern with [ or ]: ${classes.join(', ')}.`
+  if (matchesBranch(exclude, branch)) return 'An exclude pattern matches the default branch.'
+  if (!matchesBranch(include, branch)) return 'No include pattern matches the default branch.'
+  return null
+}
+
+const patternList = (patterns) => patterns.join(', ') || 'none'
+
+const scopeError = ({ include, exclude }, branch, problem) =>
+  new Error(`The ${RULESET_NAME} ruleset does not cover the default branch ${branch}. Include patterns: ${patternList(include)}. Exclude patterns: ${patternList(exclude)}. ${problem} Change the branch patterns of the ruleset on GitHub, or run again with --reset to protect only the default branch.`)
+
+const installedScope = (detail, branch) => {
+  if (!detail?.conditions?.ref_name) return undefined
+  const scope = branchScope(detail)
+  const problem = scopeProblem(scope, branch)
+  if (problem) throw scopeError(scope, branch, problem)
+  return scope
 }
 
 const isOtherActive = (ruleset) => ruleset.name !== RULESET_NAME && ruleset.target === 'branch' && ruleset.enforcement === 'active'
@@ -307,10 +343,12 @@ const isManagedTitleCheck = ({ context, appId }) => context === TITLE_CHECK && a
 const unmanagedRules = (rules) =>
   rules.filter((rule) => !MANAGED_RULE_TYPES.includes(rule.type)).map(({ type, parameters }) => (parameters === undefined ? { type } : { type, parameters }))
 
-const installedRules = (gh, repo, { id }) => {
-  const rules = read(gh, `repos/${repo}/rulesets/${id}`)?.rules ?? []
+const installedRules = (gh, repo, { id }, branch) => {
+  const detail = read(gh, `repos/${repo}/rulesets/${id}`)
+  const rules = detail?.rules ?? []
   const reviews = ruleParameters(rules, 'pull_request') ?? {}
   return {
+    scope: installedScope(detail, branch),
     approvals: reviews.required_approving_review_count ?? 0,
     checks: ruleChecks(rules).filter((check) => !isManagedTitleCheck(check)),
     mergeQueue: rules.some((rule) => rule.type === 'merge_queue'),
@@ -319,9 +357,9 @@ const installedRules = (gh, repo, { id }) => {
   }
 }
 
-const keptRules = (gh, repo, rulesets, reset) => {
+const keptRules = (gh, repo, rulesets, { reset, branch }) => {
   const existing = findBaseline(rulesets)
-  return existing && !reset ? installedRules(gh, repo, existing) : NOTHING_INSTALLED
+  return existing && !reset ? installedRules(gh, repo, existing, branch) : NOTHING_INSTALLED
 }
 
 const rulesetRequest = (repo, rulesets, rules) => {
@@ -489,7 +527,14 @@ const removedSettings = (before, after) =>
     return Object.entries(parameters).map(([field, value]) => removedSetting(type, field, value, kept)).filter(Boolean)
   })
 
-const rulesetRemovals = (before, after) => {
+const removedPatterns = (kind, before = [], after = []) => before.filter((pattern) => !after.includes(pattern)).map((pattern) => `${kind} ${pattern}`)
+
+const scopeRemovals = (before, after) => {
+  const { include, exclude } = before?.ref_name ?? {}
+  return [...removedPatterns('include', include, after.ref_name.include), ...removedPatterns('exclude', exclude, after.ref_name.exclude)]
+}
+
+const ruleRemovals = (before, after) => {
   const types = new Set(after.map((rule) => rule.type))
   const keys = new Set(ruleChecks(after).map(checkSource))
   return [
@@ -504,7 +549,7 @@ const isRulesetUpdate = ({ request, current }, repo) => request.method === 'PUT'
 const removalLines = (described, repo) =>
   described
     .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
-    .map(({ request, current }) => rulesetRemovals(current.rules ?? [], request.body.rules))
+    .map(({ request, current }) => [...ruleRemovals(current.rules ?? [], request.body.rules), ...scopeRemovals(current.conditions, request.body.conditions)])
     .filter((removals) => removals.length)
     .map((removals) => `Removes from the ${RULESET_NAME} ruleset: ${removals.join(', ')}`)
 
@@ -550,10 +595,10 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep })
   if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
-  const kept = keptRules(gh, repo, rulesets, reset)
+  const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, reviews: kept.reviews, otherRules: kept.otherRules }
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope }
   const gated = kept.checks.length + required.length > 0
   const allowed = state.current.allow_auto_merge === true
   const files = !gated && allowed ? candidates.filter((file) => !isAutoMergeWorkflow(file)) : candidates
