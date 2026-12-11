@@ -89,12 +89,23 @@ const prepareTarget = (repo, owner) => {
   waitForBranch(repo, info.default_branch)
 }
 
-const readRequests = (log) => {
-  try {
-    return readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
-  } catch {
-    return []
-  }
+export function readRequests(log) {
+  const lines = readFileSync(log, 'utf8').trim().split('\n')
+  const requests = lines.map((line, index) => {
+    let request
+    try {
+      request = JSON.parse(line)
+    } catch {
+      throw new Error(`Invalid JSON on request log line ${index + 1}`)
+    }
+    if (!/^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(request?.method ?? '') ||
+        typeof request?.path !== 'string' || !request.path.trim()) {
+      throw new Error(`Invalid request record on log line ${index + 1}`)
+    }
+    return request
+  })
+  if (!requests.some(({ method }) => method === 'GET')) throw new Error('Request log contains no GitHub reads')
+  return requests
 }
 
 const cliRunner = (repo, realGh) => {
@@ -104,7 +115,14 @@ const cliRunner = (repo, realGh) => {
     const log = join(dir, `requests-${randomBytes(4).toString('hex')}.jsonl`)
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: realGh, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
     const result = spawnSync(process.execPath, [CLI, repo, ...args], { encoding: 'utf8', env })
-    const requests = readRequests(log)
+    let requests
+    try {
+      requests = readRequests(log)
+    } catch (error) {
+      const invocation = args.length ? args.join(' ') : 'apply'
+      const reason = result.error?.message || (result.status !== 0 && result.stderr?.trim())
+      throw new Error(`Cannot verify requests for ${repo} (${invocation}): ${error.message}${reason ? `\nCLI failure: ${reason}` : ''}`)
+    }
     const unexpected = unexpectedWrites(requests, repo)
     if (unexpected.length) throw new Error(`The CLI sent unexpected writes: ${unexpected.join(', ')}`)
     return { status: result.status, stdout: result.stdout, stderr: result.stderr, requests }

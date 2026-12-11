@@ -55,3 +55,27 @@ test('needs an owner and a scenario', () => {
 test('the target guard knows each scenario name', () => {
   assert.deepEqual(SCENARIO_NAMES, Object.keys(SCENARIOS))
 })
+
+test('requires valid request records and a captured read', async () => {
+  const { readRequests } = await import('./integration/run.mjs')
+  const { mkdtempSync, rmSync, writeFileSync } = await import('node:fs')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const dir = mkdtempSync(join(tmpdir(), 'baseline-log-test-'))
+  const log = join(dir, 'requests.jsonl')
+  try {
+    assert.throws(() => readRequests(log), /ENOENT/)
+    for (const value of ['', '{"method":"PUT","path":"repos/o/r"}\n{', 'null', '{"method":"PUT","path":"repos/o/r"}']) {
+      writeFileSync(log, value)
+      assert.throws(() => readRequests(log), /request log line|request record|no GitHub reads/)
+    }
+    const read = { method: 'GET', path: 'repos/o/r' }
+    const write = { method: 'PUT', path: 'repos/o/r' }
+    for (const records of [[read], [read, write]]) {
+      writeFileSync(log, records.map((record) => JSON.stringify(record)).join('\n'))
+      assert.deepEqual(readRequests(log), records)
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
