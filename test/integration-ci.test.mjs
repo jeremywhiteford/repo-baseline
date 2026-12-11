@@ -76,16 +76,23 @@ test('names the failed job, the commit, the state and the run URL when a job fai
   })
 })
 
-const mergeApi = ({ mergeResult, pull }) => {
+const BLOCKED_REASON = 'Repository rule violations found\n\nRequired status check "Web tests" is failing.\n\n'
+const BLOCKED = { ok: false, status: 405, message: BLOCKED_REASON }
+const OPEN_PULL = { merged: false, state: 'open', head: { sha: SHA } }
+
+const mergeApi = ({ mergeResult, pull = OPEN_PULL, runs = [checkRun('Web tests', { conclusion: 'failure' })] }) => {
   const calls = []
   const gh = (method, path, body) => {
     calls.push({ method, path, body })
     if (method === 'PUT') return mergeResult
+    if (path.includes('/check-runs')) return { ok: true, status: 200, data: { check_runs: runs } }
     return { ok: true, status: 200, data: pull }
   }
   const api = (method, path, body) => gh(method, path, body).data
   return { gh, api, calls }
 }
+
+const expectBlocked = (fake) => expectMergeBlocked({ ...mergeApi(fake), repo: REPO }, 7, SHA, 'Web tests')
 
 test('squash merges the PR at the checked commit and returns the merge commit', () => {
   const { gh, api, calls } = mergeApi({ mergeResult: { ok: true, status: 200, data: { merged: true, sha: 'c'.repeat(40) } } })
@@ -93,14 +100,78 @@ test('squash merges the PR at the checked commit and returns the merge commit', 
   assert.deepEqual(calls[0], { method: 'PUT', path: `repos/${REPO}/pulls/7/merge`, body: { merge_method: 'squash', sha: SHA } })
 })
 
-test('accepts a refused merge when the PR stays open', () => {
-  const { gh, api } = mergeApi({ mergeResult: { ok: false, status: 405, message: 'Repository rule violations found' }, pull: { merged: false, state: 'open' } })
-  assert.equal(expectMergeBlocked({ gh, api, repo: REPO }, 7, SHA), 'HTTP 405: Repository rule violations found')
+test('accepts a merge that the failed required check blocked on the checked commit', () => {
+  assert.equal(expectBlocked({ mergeResult: BLOCKED }), 'HTTP 405: Repository rule violations found Required status check "Web tests" is failing.')
+})
+
+test('reads the check runs of the checked commit after the refused merge', () => {
+  const { gh, api, calls } = mergeApi({ mergeResult: BLOCKED })
+  expectMergeBlocked({ gh, api, repo: REPO }, 7, SHA, 'Web tests')
+  assert.ok(calls.some(({ method, path }) => method === 'GET' && path === `repos/${REPO}/commits/${SHA}/check-runs?per_page=100`))
 })
 
 test('fails when GitHub merges a PR with a failed required check', () => {
-  const { gh, api } = mergeApi({ mergeResult: { ok: true, status: 200, data: { merged: true, sha: 'c'.repeat(40) } }, pull: { merged: true, state: 'closed' } })
-  assert.throws(() => expectMergeBlocked({ gh, api, repo: REPO }, 7, SHA), /merged PR #7 with a failed required check/)
+  assert.throws(() => expectBlocked({ mergeResult: { ok: true, status: 200, data: { merged: true, sha: 'c'.repeat(40) } }, pull: { ...OPEN_PULL, merged: true, state: 'closed' } }), /merged PR #7 with a failed required check/)
+})
+
+test('fails on an HTTP 500 even when the PR stays open', () => {
+  assert.throws(() => expectBlocked({ mergeResult: { ok: false, status: 500, message: 'Server Error' } }), /HTTP 500: Server Error/)
+})
+
+const UNRELATED_ERRORS = [
+  [401, 'Bad credentials'],
+  [403, 'API rate limit exceeded for installation'],
+  [409, 'Head branch was modified. Review and try the merge again.'],
+  [0, 'error connecting to api.github.com'],
+]
+
+UNRELATED_ERRORS.forEach(([status, message]) => {
+  test(`fails on an unrelated refusal with HTTP ${status} and names the status and the reason`, () => {
+    assert.throws(() => expectBlocked({ mergeResult: { ok: false, status, message } }), (error) => {
+      assert.match(error.message, new RegExp(`HTTP ${status}: ${message.replace(/[.]/g, '\\.')}`))
+      return true
+    })
+  })
+})
+
+test('fails when the refusal does not name a required status check', () => {
+  assert.throws(() => expectBlocked({ mergeResult: { ok: false, status: 405, message: 'Repository rule violations found\n\n' } }), /cannot attribute.*HTTP 405: Repository rule violations found/)
+})
+
+test('fails when the refusal names a different required check', () => {
+  const message = 'Repository rule violations found\n\nRequired status check "API tests" is failing.'
+  assert.throws(() => expectBlocked({ mergeResult: { ok: false, status: 405, message } }), /cannot attribute.*"API tests"/)
+})
+
+test('fails when the head of the PR moved away from the checked commit', () => {
+  const moved = 'b'.repeat(40)
+  assert.throws(() => expectBlocked({ mergeResult: BLOCKED, pull: { ...OPEN_PULL, head: { sha: moved } } }), new RegExp(`head of PR #7 is ${moved}, not ${SHA}`))
+})
+
+test('fails when the PR is closed without a merge', () => {
+  assert.throws(() => expectBlocked({ mergeResult: BLOCKED, pull: { ...OPEN_PULL, state: 'closed' } }), /PR #7 is closed/)
+})
+
+test('fails when the required check passed on the checked commit', () => {
+  assert.throws(() => expectBlocked({ mergeResult: BLOCKED, runs: [checkRun('Web tests')] }), /Web tests: completed\/success/)
+})
+
+test('fails when the required check has no run on the checked commit', () => {
+  assert.throws(() => expectBlocked({ mergeResult: BLOCKED, runs: [checkRun('Web tests', { head_sha: 'b'.repeat(40), conclusion: 'failure' })] }), /Web tests: not started/)
+})
+
+test('fails when the required check did not complete on the checked commit', () => {
+  assert.throws(() => expectBlocked({ mergeResult: BLOCKED, runs: [checkRun('Web tests', { status: 'in_progress', conclusion: null })] }), /Web tests: in_progress/)
+})
+
+test('limits the reason in the error to one line of 300 characters', () => {
+  const message = `Server Error\n${'x'.repeat(400)}`
+  assert.throws(() => expectBlocked({ mergeResult: { ok: false, status: 500, message } }), (error) => {
+    const reason = error.message.split('HTTP 500: ')[1]
+    assert.equal(reason.includes('\n'), false)
+    assert.ok(reason.length <= 300)
+    return true
+  })
 })
 
 const writeFixture = (files) => {
@@ -156,13 +227,14 @@ const flowRoutes = (state) => [
   [/^GET .*\/commits\//, () => ({ commit: { message: 'ci: add the repo baseline (#7)' }, parents: [{ sha: BASE_SHA }] })],
 ]
 
-const flowContext = () => {
-  const state = { head: FAILING_SHA, merged: false, calls: [], cliRuns: 0 }
+const flowContext = (overrides = {}) => {
+  const state = { head: FAILING_SHA, merged: false, calls: [], cliRuns: 0, ...overrides }
   const routes = flowRoutes(state)
   const gh = (method, path, body) => {
     state.calls.push(`${method} ${path}`)
     if (method === 'PUT' && path.endsWith('/merge')) {
-      if (state.head === FAILING_SHA) return { ok: false, status: 405, message: 'Repository rule violations found' }
+      if (state.mergeFailure) return state.mergeFailure
+      if (state.head === FAILING_SHA) return BLOCKED
       state.merged = true
       return { ok: true, status: 200, data: { merged: true, sha: MERGE_SHA } }
     }
@@ -189,6 +261,12 @@ test('the monorepo flow sees the failed check block the merge before it fixes th
   const fixed = indexOfCall(state.calls, /^PUT .*greeting\.mjs$/)
   assert.ok(refused > -1 && fixed > refused)
   assert.ok(indexOfCall(state.calls, new RegExp(`check-runs`)) < refused)
+})
+
+test('the monorepo flow stops before the fix when a GitHub outage refuses the merge', () => {
+  const { state, context } = flowContext({ mergeFailure: { ok: false, status: 500, message: 'Server Error' } })
+  assert.throws(() => monorepoFlow(context), /HTTP 500: Server Error/)
+  assert.equal(indexOfCall(state.calls, /^PUT .*greeting\.mjs$/), -1)
 })
 
 test('the monorepo flow squash merges at the fixed commit after its checks pass', () => {
