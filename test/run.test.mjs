@@ -1047,6 +1047,12 @@ test('keeps action permissions when a workflow step uses an unpinned action in a
   assert.ok(lines.some((line) => line.includes('third/party@v1')))
 })
 
+test('names the owner and not the pin when a pinned action that GitHub does not own blocks the lock', () => {
+  const { lines } = runWith(withWorkflow(`on: push\njobs:\n  build:\n    steps:\n      - uses: third/party@${SHA}\n`))
+  const line = lines.find((text) => text.startsWith('Action permissions not changed'))
+  assert.equal(line, `Action permissions not changed because of: third/party@${SHA} (not owned by GitHub).`)
+})
+
 test('keeps action permissions and names a workflow that uses an anchor', () => {
   const { writes, lines } = runWith(withWorkflow(`on: push\njobs:\n  build:\n    steps:\n      - &checkout { uses: actions/checkout@${SHA} }\n`))
   assert.equal(locksActions(writes), false)

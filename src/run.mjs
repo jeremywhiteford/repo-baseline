@@ -1,4 +1,4 @@
-import { actionReferences, actionViolations } from './actions.mjs'
+import { actionReferences, actionViolations, describeViolation } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
 import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
@@ -167,7 +167,7 @@ const referencesIn = (text) => {
 const scanText = (context, path, text) => {
   const { references, problem } = referencesIn(text)
   if (problem) return [`${path} (cannot parse: ${problem})`]
-  return [...actionViolations(references), ...references.filter(isLocalAction).flatMap((reference) => scanLocalAction(context, reference))]
+  return [...actionViolations(references).map(describeViolation), ...references.filter(isLocalAction).flatMap((reference) => scanLocalAction(context, reference))]
 }
 
 const scanFile = (context, file) =>
@@ -564,7 +564,7 @@ const reportPlan = (log, described, { repo, state, files, pending, keep, require
   if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
   if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
   if (others.length) log(otherRulesetsLine(others))
-  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
+  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}.`)
   for (const warning of warnings) log(warning)
   if (titleChecks.length) log(titleChecksLine(titleChecks))
   for (const note of notes) log(note)
