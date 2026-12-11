@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
@@ -44,6 +45,7 @@ const TASK_LINKS = [
   '#quickstart-for-a-new-repo',
   '#quickstart-for-an-existing-repo',
   'COMPATIBILITY.md',
+  '#engineering-decisions',
   'CONTRIBUTING.md',
 ]
 const RELATIVE_LINK = /\]\((?!https?:)([^)]+)\)/g
@@ -178,12 +180,15 @@ const DECISION_LINKS = [
   '#run-the-tests',
 ]
 const DRY_RUN_BOUNDARY = 'if (options.dryRun) return'
-const SOURCE_LINE_LINK = /\[`([^`]+)`\]\((src\/[^)#]+)#L(\d+)\)/g
+const SOURCE_LINE_LINK = /\[`([^`]+)`\]\(https:\/\/github\.com\/jeremywhiteford\/repo-baseline\/blob\/([^/]+)\/(src\/[^)#]+)#L(\d+)\)/g
+const ROOT = new URL('..', import.meta.url).pathname
 
 const decisions = () => sections().find((section) => section.startsWith(`${DECISIONS_HEADING}\n`)) ?? ''
 const decisionItems = () => decisions().split('\n').filter((line) => line.startsWith('- '))
-const sourceLines = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').split('\n')
-const lineOf = (path, code) => sourceLines(path).findIndex((line) => line.includes(code)) + 1
+const sourceLinks = () => [...readme().matchAll(SOURCE_LINE_LINK)].map(([link, code, ref, path, line]) => ({ link, code, ref, path, line: Number(line) }))
+const hasTag = (ref) => spawnSync('git', ['-C', ROOT, 'rev-parse', '--verify', '--quiet', `refs/tags/${ref}`]).status === 0
+const lineAtTag = (ref, path, line) => spawnSync('git', ['-C', ROOT, 'show', `${ref}:${path}`], { encoding: 'utf8' }).stdout.split('\n')[line - 1] ?? ''
+const namesItsLine = ({ code, ref, path, line }) => lineAtTag(ref, path, line).includes(code.replace(/\(\)$/, ''))
 
 test('the README engineering decisions section links to the evidence of each decision', () => {
   const targets = linkTargets(decisions())
@@ -198,16 +203,20 @@ test('each README engineering decision gives a trade-off and a link', () => {
   assert.deepEqual(incomplete, [])
 })
 
-test('the README links the dry run boundary to its line in src/run.mjs', () => {
-  const link = `src/run.mjs#L${lineOf('src/run.mjs', DRY_RUN_BOUNDARY)}`
-  assert.ok(linkTargets(decisions()).includes(link), link)
+test('the README links the dry run boundary in src/run.mjs', () => {
+  const boundary = sourceLinks().filter(({ code, path }) => code === DRY_RUN_BOUNDARY && path === 'src/run.mjs')
+  assert.equal(boundary.length, 1, DRY_RUN_BOUNDARY)
 })
 
-test('each README link to a source line points to the code that the link names', () => {
-  const links = [...readme().matchAll(SOURCE_LINE_LINK)]
-  const wrong = links
-    .filter(([, code, path, line]) => !sourceLines(path)[line - 1]?.includes(code.replace(/\(\)$/, '')))
-    .map(([link]) => link)
+test('each README link to a source line uses the tag of the package version', () => {
+  const links = sourceLinks()
+  const other = links.filter(({ ref }) => ref !== `v${packageVersion()}`).map(({ link }) => link)
   assert.ok(links.length > 0)
-  assert.deepEqual(wrong, [])
+  assert.deepEqual(other, [])
+})
+
+test('each README link to a source line points to the code that the link names at its tag', (t) => {
+  const tagged = sourceLinks().filter(({ ref }) => hasTag(ref))
+  if (tagged.length === 0) return t.skip('The release tag is not in the local clone. Run git fetch --tags.')
+  assert.deepEqual(tagged.filter((link) => !namesItsLine(link)).map(({ link }) => link), [])
 })
