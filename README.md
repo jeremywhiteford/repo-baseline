@@ -13,6 +13,20 @@ Go to the steps for your task:
 
 The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
 
+## Trust and verification
+
+The command needs admin access because it changes the repo on GitHub. A real run makes three types of live change:
+
+- It changes the repo settings, the actions permissions, and the security features.
+- It adds or updates the `baseline` ruleset on the default branch.
+- It opens the baseline PR with the missing template files. The default branch gets the files only when you merge the PR.
+
+A dry run reads the repo settings, the rulesets, the files, and the workflows on the default branch. It sends no write.
+
+The quickstart commands run the commit that the release tag points to on GitHub at the time of the run. They check no attestation. The steps in [Verify the release before you run it](#verify-the-release-before-you-run-it) check the GitHub release attestation first, and then run the commit that the attestation names. The attestation shows that GitHub published the release from this repo at that commit. The release is immutable, so nobody can move its tag. The attestation does not show who wrote the code.
+
+To check the command yourself, read and run [the tests](#run-the-tests). The tests use a fake `gh` and make no calls to GitHub. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the commit of each release. [COMPATIBILITY.md](COMPATIBILITY.md) lists the repo types that the command ran on, and the known gaps. To report a security problem in private, follow the steps in [SECURITY.md](SECURITY.md).
+
 ## What it adds to a starter template
 
 A starter template gives a new repo its files. It does not change the settings of the repo on GitHub. This command adds the missing files in a PR, and it also changes the GitHub settings. For example:
