@@ -352,6 +352,7 @@ const installedRules = (gh, repo, { id }, branch) => {
     approvals: reviews.required_approving_review_count ?? 0,
     checks: ruleChecks(rules).filter((check) => !isManagedTitleCheck(check)),
     mergeQueue: rules.some((rule) => rule.type === 'merge_queue'),
+    mergeQueueParameters: ruleParameters(rules, 'merge_queue'),
     reviews,
     otherRules: unmanagedRules(rules),
   }
@@ -598,7 +599,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope }
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, mergeQueueParameters: kept.mergeQueueParameters, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope }
   const gated = kept.checks.length + required.length > 0
   const allowed = state.current.allow_auto_merge === true
   const files = !gated && allowed ? candidates.filter((file) => !isAutoMergeWorkflow(file)) : candidates
