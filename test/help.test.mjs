@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+
+import { USAGE } from '../src/run.mjs'
+
+const BIN = fileURLToPath(new URL('../bin/repo-baseline.mjs', import.meta.url))
+const HELP_FLAGS = ['--help', '-h']
+
+const recordingGh = () => {
+  const dir = mkdtempSync(join(tmpdir(), 'help-gh-'))
+  const marker = join(dir, 'called')
+  writeFileSync(join(dir, 'gh'), `#!/bin/sh\ntouch '${marker}'\nexit 1\n`)
+  chmodSync(join(dir, 'gh'), 0o755)
+  return { dir, marker }
+}
+
+const runBin = (flag) => {
+  const { dir, marker } = recordingGh()
+  const result = spawnSync(process.execPath, [BIN, flag], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } })
+  return { ...result, calledGh: existsSync(marker) }
+}
+
+for (const flag of HELP_FLAGS) {
+  test(`prints the usage for ${flag}`, () => {
+    assert.equal(runBin(flag).stdout, `${USAGE}\n`)
+  })
+
+  test(`exits with success for ${flag}`, () => {
+    assert.equal(runBin(flag).status, 0)
+  })
+
+  test(`calls no gh for ${flag}`, () => {
+    assert.equal(runBin(flag).calledGh, false)
+  })
+}

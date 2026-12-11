@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -9,6 +9,7 @@ import { randomBytes } from 'node:crypto'
 import { gh } from '../../src/gh.mjs'
 import { installShim } from './gh-shim.mjs'
 import { TARGET_PREFIX, checkTargetName, redact, requireToken, summaryLine, unexpectedWrites, verifyTarget } from './guard.mjs'
+import { readRequestLog } from './request-log.mjs'
 import { SCENARIOS, runScenario } from './scenarios.mjs'
 
 const USAGE = `Usage: node test/integration/run.mjs --owner <owner> --scenario <${Object.keys(SCENARIOS).join('|')}|all>... [--keep-repos]`
@@ -89,22 +90,17 @@ const prepareTarget = (repo, owner) => {
   waitForBranch(repo, info.default_branch)
 }
 
-const readRequests = (log) => {
-  try {
-    return readFileSync(log, 'utf8').trim().split('\n').filter(Boolean).map((line) => JSON.parse(line))
-  } catch {
-    return []
-  }
-}
-
 const cliRunner = (repo, realGh) => {
   const dir = mkdtempSync(join(tmpdir(), 'repo-baseline-integration-'))
   installShim(dir)
+  let count = 0
   const cli = (args, { inject } = {}) => {
+    count += 1
+    const invocation = `CLI run ${count} (${[repo, ...args].join(' ')})`
     const log = join(dir, `requests-${randomBytes(4).toString('hex')}.jsonl`)
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: realGh, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
     const result = spawnSync(process.execPath, [CLI, repo, ...args], { encoding: 'utf8', env })
-    const requests = readRequests(log)
+    const requests = readRequestLog({ log, invocation, repo, status: result.status, stderr: result.stderr ?? '' })
     const unexpected = unexpectedWrites(requests, repo)
     if (unexpected.length) throw new Error(`The CLI sent unexpected writes: ${unexpected.join(', ')}`)
     return { status: result.status, stdout: result.stdout, stderr: result.stderr, requests }

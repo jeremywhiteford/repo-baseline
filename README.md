@@ -125,12 +125,12 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
    ```text
    Add in a PR: CONTRIBUTING.md
    PATCH repos/owner/repo: delete_branch_on_merge: false -> true
-   Action permissions not changed because of: actions/checkout@v7, amannn/action-semantic-pull-request@v6. Pin each action to a full commit SHA, or replace it.
+   Action permissions not changed because of: actions/checkout@v7 (not pinned to a full commit SHA), amannn/action-semantic-pull-request@v6 (not pinned to a full commit SHA, not owned by GitHub).
    ```
 
    - `Add in a PR` names each file that the command adds. The file goes into the baseline PR. The repo gets the file only when you merge the PR.
    - `PATCH repos/owner/repo` gives each repo setting that changes, with its old and new value. The command applies the setting during the run. The PR does not contain settings.
-   - `not changed because of` names a change that the command skips. Here, two actions are not pinned to a commit SHA, so the actions permissions stay the same.
+   - `not changed because of` names a change that the command skips. Here, two actions are not pinned to a full commit SHA, and GitHub does not own the second action. The actions permissions stay the same.
 
    The `baseline` ruleset also applies during the run. Read [Existing repos and monorepos](#existing-repos-and-monorepos) for the risks to CI and release workflows.
 
@@ -244,9 +244,9 @@ A diagram in the contributor guide shows [how a run previews and applies these c
 
 - Squash merge only, with the PR title and body as the commit message.
 - GitHub deletes the PR branch after the merge.
-- Auto-merge is available on a repo that gets a ruleset. The command turns on auto-merge only when the `baseline` ruleset requires at least one check. On a fresh repo, the first run requires no check, so it leaves auto-merge as it is and the plan tells you to merge the baseline PR, then run again. The second run requires the Conventional Commits check and turns on auto-merge. If the repo already allows auto-merge and no check is required, the baseline PR leaves out `.github/workflows/dependabot-auto-merge.yml`, so that no Dependabot PR merges with no check. A later run with a required check adds the workflow in a new PR. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
+- Auto-merge is available on a repo that gets a ruleset. The command turns on auto-merge only when the `baseline` ruleset or the classic branch protection of the default branch requires at least one check. On a fresh repo, the first run requires no check, so it leaves auto-merge as it is and the plan tells you to merge the baseline PR, then run again. The second run requires the Conventional Commits check and turns on auto-merge. If the repo already allows auto-merge and no check is required, the baseline PR leaves out `.github/workflows/dependabot-auto-merge.yml`, so that no Dependabot PR merges with no check. A later run with a required check adds the workflow in a new PR. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
 - Wiki and Projects are off. Give `--keep` to keep either setting as it is.
-- Dependabot alerts and Dependabot security updates are on.
+- Dependabot alerts and Dependabot security updates are on. If the default branch has a Renovate config, the command does not turn on Dependabot security updates and gives the reason. Dependabot alerts stay on. The command looks for `renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json` and `.renovaterc.json5`. It also looks for `renovate.json` and `renovate.json5` in `.github/` and `.gitlab/`, and for a top-level `renovate` key in `package.json`.
 - The workflow token is read-only and cannot approve PRs.
 - Secret scanning and push protection are on for a public repo. A private repo needs GitHub Secret Protection for these, so the command skips them.
 - Private vulnerability reporting is on for a public repo. A researcher can then report a security problem without a public issue. The command skips it on a private repo.
@@ -310,9 +310,9 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 | The ruleset has no bypass. A release script that pushes to the default branch fails. | high |
 | Merge commits and rebase merges are turned off. | medium |
 | The wiki and Projects are turned off. GitHub keeps the wiki content. Give `--keep` to keep either setting. | medium |
-| Dependabot security updates open one PR for each known vulnerability at the same time. A test monorepo got 7 npm PRs in 3 minutes. A person must merge each PR that does not update a GitHub Action. | medium |
+| Dependabot security updates open one PR for each known vulnerability at the same time. A test monorepo got 7 npm PRs in 3 minutes. A person must merge each PR that does not update a GitHub Action. A repo with a Renovate config does not get Dependabot security updates. | medium |
 | The strict up-to-date rule makes each PR rebase after every merge. | low |
-| Classic branch protection stays, and applies together with the ruleset. | low |
+| Classic branch protection stays, and applies together with the ruleset. The plan names each check that classic branch protection requires. If GitHub refuses to show classic branch protection, the plan says so. | low |
 | Other rulesets on the default branch stay, and apply together with the ruleset. The strictest rule wins. The plan names each active ruleset that targets the default branch. | low |
 
 The plan names each workflow with no `permissions:` block. It also names each workflow that looks like it pushes to the default branch. A workflow looks like it pushes when it contains `git push`, `changesets/action`, or `semantic-release`. A `git push` that pushes only tags (`--tags`, or a `refs/tags/` refspec) does not count, because the ruleset applies only to the default branch. The plan gives the matched text next to each workflow. For `git push`, the matched text is the full command. On a repo with no ruleset, the plan does not name the workflows that push.

@@ -116,12 +116,12 @@ export function autoMergeRequest(repo) {
   return { method: 'PATCH', path: `repos/${repo}`, body: { allow_auto_merge: true } }
 }
 
-export function settingsRequests(repo, { isPublic, lockActions, keep = [] }) {
+export function settingsRequests(repo, { isPublic, lockActions, keep = [], securityFixes = true }) {
   const base = `repos/${repo}`
   return [
     { method: 'PATCH', path: base, body: withoutKept(keep) },
     { method: 'PUT', path: `${base}/vulnerability-alerts` },
-    { method: 'PUT', path: `${base}/automated-security-fixes` },
+    ...(securityFixes ? [{ method: 'PUT', path: `${base}/automated-security-fixes` }] : []),
     { method: 'PUT', path: `${base}/actions/permissions/workflow`, body: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false } },
     ...(lockActions ? actionLockRequests(base) : []),
     ...(isPublic ? publicRequests(base) : []),

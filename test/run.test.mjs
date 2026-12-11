@@ -562,6 +562,73 @@ test('warns when the installed auto-merge workflow can merge Dependabot PRs with
   assert.ok(lines.some((line) => line.includes(`${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check`)), lines.join('\n'))
 })
 
+const CLASSIC_PROTECTION = `${BASE}/branches/main/protection`
+const CLASSIC_LINE = 'Required by classic branch protection: CI from any app, Lint from app 9876'
+const CLASSIC_FORBIDDEN_NOTE = 'The command cannot read the classic branch protection of main, so the plan does not count its required checks.'
+
+const withClassicProtection = (routes, protection) => ({ ...routes, [`GET ${CLASSIC_PROTECTION}`]: protection })
+
+const classicChecks = () => ({
+  required_status_checks: {
+    strict: true,
+    contexts: ['CI', 'Lint'],
+    checks: [
+      { context: 'CI', app_id: null },
+      { context: 'Lint', app_id: 9876 },
+    ],
+  },
+})
+
+const classicWithoutChecks = () => ({ enforce_admins: { enabled: true } })
+
+const classicForbidden = (routes) =>
+  failingOn(routes, (method, path) => method === 'GET' && path === CLASSIC_PROTECTION, { status: 403, message: 'Resource not accessible by integration' })
+
+test('turns on auto-merge when classic branch protection requires a check', () => {
+  const { writes } = runWith(withClassicProtection(baseRoutes(), classicChecks()))
+  assert.ok(writes.some(isAutoMerge))
+})
+
+test('keeps the auto-merge workflow in the baseline PR when classic branch protection requires a check', () => {
+  const { writes, lines } = runWith(allowingAutoMerge(withClassicProtection(baseRoutes(), classicChecks())))
+  assert.ok(treePaths(writes).includes(AUTO_MERGE_WORKFLOW))
+  assert.equal(lines.some((line) => LEFT_OUT_NOTE.test(line)), false)
+})
+
+test('a dry run shows the checks that classic branch protection requires', () => {
+  const { lines } = runWith(withClassicProtection(baseRoutes(), classicChecks()), [REPO, '--dry-run'])
+  assert.ok(lines.includes(CLASSIC_LINE), lines.join('\n'))
+  assert.equal(lines.some((line) => DEFER_NOTE.test(line)), false)
+})
+
+test('does not write classic branch protection or copy its checks into the ruleset', () => {
+  const { writes } = runWith(withClassicProtection(baseRoutes(), classicChecks()))
+  assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/branches/`)), false)
+  assert.deepEqual(requiredChecks(writes), [])
+})
+
+test('defers auto-merge when classic branch protection requires no check', () => {
+  const { writes, lines } = runWith(withClassicProtection(baseRoutes(), classicWithoutChecks()))
+  assert.equal(writes.some(isAutoMerge), false)
+  assert.ok(lines.some((line) => DEFER_NOTE.test(line)), lines.join('\n'))
+  assert.equal(lines.some((line) => line.startsWith('Required by classic branch protection')), false)
+})
+
+test('reads classic branch protection and defers auto-merge when the default branch has none', () => {
+  const { calls, writes, lines } = runWith(baseRoutes())
+  assert.ok(calls.some((call) => call.method === 'GET' && call.path === CLASSIC_PROTECTION))
+  assert.equal(writes.some(isAutoMerge), false)
+  assert.equal(lines.some((line) => line.startsWith('Required by classic branch protection')), false)
+})
+
+test('continues and shows a note when GitHub refuses to show classic branch protection', () => {
+  const { gh, calls } = classicForbidden(baseRoutes())
+  const lines = []
+  run([REPO], { gh, log: (line) => lines.push(line) })
+  assert.ok(lines.includes(CLASSIC_FORBIDDEN_NOTE), lines.join('\n'))
+  assert.ok(calls.some(isRulesetWrite))
+})
+
 test('gives only the rename warning when the title workflow is missing', () => {
   const { lines } = runWith(withBaselineBranch([]))
   assert.equal(lines.some((line) => line.includes('Merge the baseline PR')), false)
@@ -671,6 +738,90 @@ test('a dry run warns that Dependabot can open security PRs after the run', () =
 
 test('a real run warns that Dependabot can open security PRs after the run', () => {
   assert.ok(runWith(baseRoutes()).lines.some((line) => SECURITY_PR_NOTE.test(line)))
+})
+
+const RENOVATE_PATHS = [
+  'renovate.json',
+  'renovate.json5',
+  '.renovaterc',
+  '.renovaterc.json',
+  '.renovaterc.json5',
+  '.github/renovate.json',
+  '.github/renovate.json5',
+  '.gitlab/renovate.json',
+  '.gitlab/renovate.json5',
+]
+const SECURITY_FIXES_PATH = `${BASE}/automated-security-fixes`
+const RENOVATE_NOTE = /Renovate/
+
+const withFile = (routes, path, text) => ({ ...routes, [`GET ${BASE}/contents/${path}?ref=main`]: { content: encode(text) } })
+
+const sendsSecurityFixes = (writes) => writes.some((call) => call.path === SECURITY_FIXES_PATH)
+
+test('does not turn on Dependabot security updates when the repo has a Renovate config file', () => {
+  for (const path of RENOVATE_PATHS) {
+    assert.equal(sendsSecurityFixes(runWith(withFile(baseRoutes(), path, '{}')).writes), false, path)
+  }
+})
+
+for (const path of RENOVATE_PATHS) {
+  test(`names ${path} as the reason to leave Dependabot security updates as they are`, () => {
+    const { lines } = runWith(withFile(baseRoutes(), path, '{}'), [REPO, '--dry-run'])
+    assert.ok(lines.some((line) => RENOVATE_NOTE.test(line) && line.includes(path)))
+  })
+}
+
+test('does not turn on Dependabot security updates when package.json has a renovate key', () => {
+  const routes = withFile(baseRoutes(), 'package.json', JSON.stringify({ name: 'app', renovate: { extends: ['config:recommended'] } }))
+  assert.equal(sendsSecurityFixes(runWith(routes).writes), false)
+})
+
+test('names package.json as the reason when its renovate key configures Renovate', () => {
+  const routes = withFile(baseRoutes(), 'package.json', JSON.stringify({ renovate: {} }))
+  const { lines } = runWith(routes, [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => RENOVATE_NOTE.test(line) && line.includes('package.json')))
+})
+
+test('turns on Dependabot security updates when package.json has no renovate key', () => {
+  const routes = withFile(baseRoutes(), 'package.json', JSON.stringify({ name: 'app', config: { renovate: true } }))
+  assert.ok(sendsSecurityFixes(runWith(routes).writes))
+})
+
+test('turns on Dependabot security updates when package.json is not valid JSON', () => {
+  assert.ok(sendsSecurityFixes(runWith(withFile(baseRoutes(), 'package.json', '{ "renovate": ')).writes))
+})
+
+test('turns on Dependabot security updates when the repo has no Renovate config', () => {
+  const { writes, lines } = runWith(baseRoutes())
+  assert.ok(sendsSecurityFixes(writes))
+  assert.equal(lines.some((line) => RENOVATE_NOTE.test(line)), false)
+})
+
+test('keeps Dependabot alerts on when the repo has a Renovate config', () => {
+  assert.ok(runWith(withFile(baseRoutes(), 'renovate.json', '{}')).writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
+})
+
+test('gives no security PR note when the repo has a Renovate config', () => {
+  const { lines } = runWith(withFile(baseRoutes(), 'renovate.json', '{}'), [REPO, '--dry-run'])
+  assert.equal(lines.some((line) => SECURITY_PR_NOTE.test(line)), false)
+})
+
+test('does not turn on Dependabot security updates on a repo with no rulesets and a Renovate config', () => {
+  const { gh, calls } = rulesetsForbidden(withFile(privateRoutes(), 'renovate.json', '{}'))
+  run([REPO], { gh, log: () => {} })
+  assert.equal(sendsSecurityFixes(calls.filter((call) => call.method !== 'GET')), false)
+})
+
+const PLANNED_REQUEST = /^(PUT|POST|PATCH) ([^\s:]+)/
+const BASELINE_PR_WRITE = new RegExp(`^${BASE}/(git/|pulls$)`)
+
+const plannedRequests = (lines) => lines.map((line) => PLANNED_REQUEST.exec(line)).filter(Boolean).map(([, method, path]) => `${method} ${path}`)
+
+test('a dry run and a real run send the same requests when the repo has a Renovate config', () => {
+  const routes = withFile(baseRoutes(), '.github/renovate.json5', '{}')
+  const planned = plannedRequests(runWith(routes, [REPO, '--dry-run']).lines)
+  const sent = runWith(routes).writes.filter((call) => !BASELINE_PR_WRITE.test(call.path)).map((call) => `${call.method} ${call.path}`)
+  assert.deepEqual(sent, planned)
 })
 
 test('a dry run on a public repo shows the request that turns on private vulnerability reporting', () => {
@@ -1045,6 +1196,12 @@ test('keeps action permissions when a workflow step uses an unpinned action in a
   const { writes, lines } = runWith(withWorkflow('on: push\njobs:\n  build:\n    steps:\n      - { uses: third/party@v1 }\n'))
   assert.equal(locksActions(writes), false)
   assert.ok(lines.some((line) => line.includes('third/party@v1')))
+})
+
+test('names the owner and not the pin when a pinned action that GitHub does not own blocks the lock', () => {
+  const { lines } = runWith(withWorkflow(`on: push\njobs:\n  build:\n    steps:\n      - uses: third/party@${SHA}\n`))
+  const line = lines.find((text) => text.startsWith('Action permissions not changed'))
+  assert.equal(line, `Action permissions not changed because of: third/party@${SHA} (not owned by GitHub).`)
 })
 
 test('keeps action permissions and names a workflow that uses an anchor', () => {

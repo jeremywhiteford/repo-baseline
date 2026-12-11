@@ -1,4 +1,4 @@
-import { actionReferences, actionViolations } from './actions.mjs'
+import { actionReferences, actionViolations, describeViolation } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
 import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
@@ -167,7 +167,7 @@ const referencesIn = (text) => {
 const scanText = (context, path, text) => {
   const { references, problem } = referencesIn(text)
   if (problem) return [`${path} (cannot parse: ${problem})`]
-  return [...actionViolations(references), ...references.filter(isLocalAction).flatMap((reference) => scanLocalAction(context, reference))]
+  return [...actionViolations(references).map(describeViolation), ...references.filter(isLocalAction).flatMap((reference) => scanLocalAction(context, reference))]
 }
 
 const scanFile = (context, file) =>
@@ -327,6 +327,30 @@ const otherRulesets = (gh, repo, branch, rulesets) =>
 const otherRulesetsLine = (names) =>
   `Other active rulesets on the default branch: ${names.join(', ')}. GitHub applies them together with ${RULESET_NAME}, and the strictest rule wins.`
 
+const classicCheck = ({ context, app_id: appId }) => ({ context, appId: appId ?? undefined })
+
+const anyAppCheck = (context) => ({ context, appId: undefined })
+
+const classicChecks = (protection) => {
+  const status = protection?.required_status_checks
+  if (!status) return []
+  return status.checks ? status.checks.map(classicCheck) : (status.contexts ?? []).map(anyAppCheck)
+}
+
+const classicForbiddenNote = (branch) =>
+  `The command cannot read the classic branch protection of ${branch}, so the plan does not count its required checks.`
+
+const readClassicProtection = (gh, repo, branch) => {
+  const path = `repos/${repo}/branches/${branch}/protection`
+  const result = gh('GET', path)
+  if (result.ok) return { checks: classicChecks(result.data), note: null }
+  if (result.status === NOT_FOUND) return { checks: [], note: null }
+  if (result.status === FORBIDDEN) return { checks: [], note: classicForbiddenNote(branch) }
+  throw requestError('GET', path, result)
+}
+
+const classicChecksLine = (checks) => `Required by classic branch protection: ${uniqueChecks(checks).map(checkSource).join(', ')}`
+
 const canMergeQueue = ({ isPublic, current }) => isPublic && current.owner?.type === ORGANIZATION
 
 const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false, reviews: {}, otherRules: [] }
@@ -397,6 +421,43 @@ const existingPullRequest = (gh, repo, base) => {
   const pull = pulls.find((candidate) => isBaselinePull(candidate, base))
   return { branchExists: true, base, url: pull?.html_url }
 }
+
+const RENOVATE_FILES = [
+  'renovate.json',
+  'renovate.json5',
+  '.renovaterc',
+  '.renovaterc.json',
+  '.renovaterc.json5',
+  '.github/renovate.json',
+  '.github/renovate.json5',
+  '.gitlab/renovate.json',
+  '.gitlab/renovate.json5',
+]
+const PACKAGE_MANIFEST = 'package.json'
+const RENOVATE_KEY = 'renovate'
+
+const parseJson = (text) => {
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    return null
+  }
+}
+
+const hasRenovateKey = (context) => {
+  const manifest = parseJson(readText(context, PACKAGE_MANIFEST) ?? '')
+  return isObject(manifest) && Object.hasOwn(manifest, RENOVATE_KEY)
+}
+
+const renovateConfig = (context) => {
+  const file = RENOVATE_FILES.find((path) => readFile(context, path))
+  if (file) return file
+  return hasRenovateKey(context) ? `the ${RENOVATE_KEY} key of ${PACKAGE_MANIFEST}` : null
+}
+
+const renovateNote = (config) =>
+  `The command does not turn on Dependabot security updates, because ${config} configures Renovate. With both tools, each advisory gets two PRs. Dependabot alerts stay on.`
 
 const titleCheckStatus = (gh, repo, branch) => {
   const text = readText({ gh, repo, branch }, TITLE_WORKFLOW)
@@ -556,16 +617,17 @@ const removalLines = (described, repo) =>
 
 const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
 
-const reportPlan = (log, described, { repo, state, files, pending, keep, required = [], others = [], violations, warnings, titleChecks, notes }) => {
+const reportPlan = (log, described, { repo, state, files, pending, keep, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
   for (const { request, current } of described) log(describe(request, { repo, current }))
   for (const line of removalLines(described, repo)) log(line)
   if (required.length) log(requiredChecksLine(required))
+  if (classic.length) log(classicChecksLine(classic))
   if (keep.length) log(keptLine(keep, state.current))
   if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
   if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
   if (others.length) log(otherRulesetsLine(others))
-  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}. Pin each action to a full commit SHA, or replace it.`)
+  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}.`)
   for (const warning of warnings) log(warning)
   if (titleChecks.length) log(titleChecksLine(titleChecks))
   for (const note of notes) log(note)
@@ -594,22 +656,25 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
-  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep })
-  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
+  const renovate = renovateConfig({ gh, repo, branch: state.branch })
+  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep, securityFixes: renovate === null })
+  const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
+  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, requests: settings, violations, warnings, titleChecks, notes: [...renovateNotes, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
   const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, mergeQueueParameters: kept.mergeQueueParameters, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope }
-  const gated = kept.checks.length + required.length > 0
+  const classic = readClassicProtection(gh, repo, state.branch)
+  const gated = kept.checks.length + required.length + classic.checks.length > 0
   const allowed = state.current.allow_auto_merge === true
   const files = !gated && allowed ? candidates.filter((file) => !isAutoMergeWorkflow(file)) : candidates
   const pending = pendingFor(gh, repo, state.branch, files)
   const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...(gated ? [autoMergeRequest(repo)] : [])]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  const notes = [titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, autoMergeNote({ gated, allowed, candidates, files, pending })].filter(Boolean)
+  const notes = [...renovateNotes, titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
-  return { repo, state, files, pending, keep, requests, required: [...kept.checks, ...required], others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
+  return { repo, state, files, pending, keep, requests, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
 }
 
 const installedFiles = (context, files) =>
