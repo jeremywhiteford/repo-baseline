@@ -201,22 +201,37 @@ const PUSH_PATTERNS = ['changesets/action', 'semantic-release']
 const GIT_PUSH = /git push[^\n;&|]*/g
 const TAGS_OPTION = '--tags'
 const TAG_REF = 'refs/tags/'
+const BRANCH_REF = 'refs/heads/'
+const EXPRESSION = /\$\{\{[^}]*\}\}/g
+const EXPRESSION_MARK = '${{}}'
+const CURRENT_BRANCH = 'HEAD'
 
-const pushesOnlyTags = (command) => {
-  const words = command.split(/\s+/).slice(2)
-  const refspecs = words.filter((word) => !word.startsWith('-')).slice(1)
-  if (!refspecs.every((refspec) => refspec.includes(TAG_REF))) return false
-  return refspecs.length > 0 || words.includes(TAGS_OPTION)
+const pushWords = (command) => command.replace(EXPRESSION, EXPRESSION_MARK).split(/\s+/).slice(2)
+
+const refspecTarget = (refspec) => refspec.split(':').at(-1).replace(/^\+/, '')
+
+const reachesBranch = (refspec, branch) => {
+  const target = refspecTarget(refspec)
+  if (target.startsWith(TAG_REF)) return false
+  if (target.includes(EXPRESSION_MARK) || target === CURRENT_BRANCH) return true
+  return target.replace(BRANCH_REF, '') === branch
 }
 
-const gitPushes = (text) => [...new Set((text.match(GIT_PUSH) ?? []).map((command) => command.trim()))].filter((command) => !pushesOnlyTags(command))
+const pushesToBranch = (command, branch) => {
+  const words = pushWords(command)
+  const refspecs = words.filter((word) => !word.startsWith('-')).slice(1)
+  if (!refspecs.length) return !words.includes(TAGS_OPTION)
+  return refspecs.some((refspec) => reachesBranch(refspec, branch))
+}
 
-const pushesIn = (text) => [...gitPushes(text), ...PUSH_PATTERNS.filter((pattern) => text.includes(pattern))]
+const gitPushes = (text, branch) => [...new Set((text.match(GIT_PUSH) ?? []).map((command) => command.trim()))].filter((command) => pushesToBranch(command, branch))
 
-const tokenRisks = (file) => {
+const pushesIn = (text, branch) => [...gitPushes(text, branch), ...PUSH_PATTERNS.filter((pattern) => text.includes(pattern))]
+
+const tokenRisks = (file, branch) => {
   if (file.encoding === 'none') return { path: file.path, noPermissions: false, pushes: [] }
   const text = decode(file.content)
-  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: pushesIn(text) }
+  return { path: file.path, noPermissions: !PERMISSIONS.test(text), pushes: pushesIn(text, branch) }
 }
 
 const queueJobs = (file) => {
@@ -230,7 +245,7 @@ const scanWorkflows = (gh, repo, branch) => {
   const entries = read(gh, `repos/${repo}/contents/.github/workflows?ref=${branch}`) ?? []
   const files = entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
   const violations = files.flatMap((file) => scanFile(context, file))
-  return { violations: [...new Set(violations)], risks: files.map(tokenRisks), titleChecks: files.flatMap(titleChecksIn), titleJobs: files.filter(reportsTitleCheck).map((file) => file.path), queueJobs: files.flatMap(queueJobs) }
+  return { violations: [...new Set(violations)], risks: files.map((file) => tokenRisks(file, branch)), titleChecks: files.flatMap(titleChecksIn), titleJobs: files.filter(reportsTitleCheck).map((file) => file.path), queueJobs: files.flatMap(queueJobs) }
 }
 
 const permissionsWarning = (risks) => {

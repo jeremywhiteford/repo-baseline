@@ -916,6 +916,21 @@ test('names a workflow that pushes a branch, with the full command line', () => 
   }
 })
 
+test('does not name a workflow that pushes only to a branch other than the default branch', () => {
+  const commands = ['git push origin output', 'git push --force origin HEAD:output', 'git push origin +HEAD:refs/heads/gh-pages', 'git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" output']
+  for (const command of commands) {
+    const { lines } = runWith(withWorkflow(pushStep(command)), [REPO, '--dry-run'])
+    assert.equal(warningLine(lines, PUSH_WARNING), undefined, command)
+  }
+})
+
+test('names a workflow that pushes to the default branch, to HEAD, or to a branch that an expression gives', () => {
+  for (const command of ['git push origin HEAD', 'git push origin refs/heads/main', 'git push origin output main', 'git push origin ${{ github.ref_name }}', 'git push origin']) {
+    const { lines } = runWith(withWorkflow(pushStep(command)), [REPO, '--dry-run'])
+    assert.ok(warningLine(lines, PUSH_WARNING)?.includes(`.github/workflows/ci.yml (${command})`), command)
+  }
+})
+
 test('names only the branch push when a step pushes tags and a branch', () => {
   const { lines } = runWith(withWorkflow(pushStep('git push origin --tags && git push origin main')), [REPO, '--dry-run'])
   assert.ok(warningLine(lines, PUSH_WARNING)?.includes('.github/workflows/ci.yml (git push origin main)'))
