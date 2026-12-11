@@ -8,6 +8,7 @@ Go to the steps for your task:
 
 - [Start a new repo](#quickstart-for-a-new-repo)
 - [Preview the changes to an existing repo](#quickstart-for-an-existing-repo)
+- [Check the tested repo types and known gaps](COMPATIBILITY.md)
 - [Contribute to the CLI](CONTRIBUTING.md)
 
 The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.

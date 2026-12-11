@@ -38,7 +38,12 @@ test('the README shows a dry run before the first command that changes a repo', 
   assert.ok(firstDryRun !== -1 && firstDryRun < firstApply, lines[firstApply])
 })
 
-const TASK_LINKS = ['#quickstart-for-a-new-repo', '#quickstart-for-an-existing-repo', 'CONTRIBUTING.md']
+const TASK_LINKS = [
+  '#quickstart-for-a-new-repo',
+  '#quickstart-for-an-existing-repo',
+  'COMPATIBILITY.md',
+  'CONTRIBUTING.md',
+]
 const RELATIVE_LINK = /\]\((?!https?:)([^)]+)\)/g
 const HEADING = /^#{1,6} (.+)$/gm
 
