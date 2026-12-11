@@ -1154,6 +1154,29 @@ test('a dry run on a repo with the full baseline shows no change on each request
   assert.deepEqual(lines.filter((line) => !line.endsWith(': no change')), [])
 })
 
+const withStrict = (strict, routes = fullBaselineRoutes()) => {
+  const ruleset = routes[`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]
+  const rules = ruleset.rules.map((rule) => (rule.type === 'required_status_checks' ? { ...rule, parameters: { ...rule.parameters, strict_required_status_checks_policy: strict } } : rule))
+  return { ...routes, [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: { ...ruleset, rules } }
+}
+
+const STRICT_FIELD = 'required_status_checks.strict_required_status_checks_policy'
+
+test('a bare rerun keeps the up-to-date setting that the owner turned off', () => {
+  assert.equal(requestLine(withStrict(false), `${BASE}/rulesets/${BASELINE_RULESET_ID}`), `PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}: no change`)
+})
+
+test('a first run turns on the up-to-date setting of the required checks', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
+  const rule = writes.find(isRulesetWrite).body.rules.find((entry) => entry.type === 'required_status_checks')
+  assert.equal(rule.parameters.strict_required_status_checks_policy, true)
+})
+
+test('a dry run with the reset flag names the up-to-date setting that the ruleset write turns on', () => {
+  const { lines } = runWith(withStrict(false), [REPO, '--reset', '--dry-run'])
+  assert.ok(lines.includes(`Changes the baseline ruleset: ${STRICT_FIELD} (false -> true)`), lines.join('\n'))
+})
+
 test('a dry run shows the request when Dependabot alerts are off', () => {
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/vulnerability-alerts`]: null }
   assert.equal(requestLine(routes, `${BASE}/vulnerability-alerts`), `PUT ${BASE}/vulnerability-alerts`)

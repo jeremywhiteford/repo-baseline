@@ -416,6 +416,7 @@ const installedRules = (gh, repo, { id }, branch) => {
     otherRules: unmanagedRules(rules),
     bypassActors: (detail?.bypass_actors ?? []).map(bypassActor),
     enforcement: detail?.enforcement ?? DEFAULT_ENFORCEMENT,
+    strict: ruleParameters(rules, 'required_status_checks')?.strict_required_status_checks_policy,
   }
 }
 
@@ -689,11 +690,24 @@ const queueChangeLines = (described, repo) =>
     .filter((changes) => changes.length)
     .map((changes) => `Changes the merge queue: ${changes.join(', ')}`)
 
+const STRICT = 'strict_required_status_checks_policy'
+
+const strictChange = (before, after) => {
+  const installed = ruleParameters(before, 'required_status_checks')?.[STRICT]
+  const wanted = ruleParameters(after, 'required_status_checks')?.[STRICT]
+  return installed === false && wanted === true ? [`required_status_checks.${STRICT} (false -> true)`] : []
+}
+
+const enforcementChange = (before, after) => (before !== undefined && before !== after ? [`enforcement (${before} -> ${after})`] : [])
+
+const policyChanges = ({ request, current }) => [...enforcementChange(current.enforcement, request.body.enforcement), ...strictChange(current.rules ?? [], request.body.rules)]
+
 const enforcementLines = (described, repo) =>
   described
     .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
-    .filter(({ request, current }) => current.enforcement !== undefined && current.enforcement !== request.body.enforcement)
-    .map(({ request, current }) => `Changes the ${RULESET_NAME} ruleset: enforcement (${current.enforcement} -> ${request.body.enforcement})`)
+    .map(policyChanges)
+    .filter((changes) => changes.length)
+    .map((changes) => `Changes the ${RULESET_NAME} ruleset: ${changes.join(', ')}`)
 
 const keptPolicyLine = ({ enforcement, bypassActors }) => `Kept from the ${RULESET_NAME} ruleset: enforcement ${enforcement}, bypass actors ${actorList(bypassActors)}`
 
@@ -776,7 +790,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const policy = findBaseline(rulesets) && !reset ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement }
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict }
   const classic = readClassicProtection(gh, repo, state.branch)
   const gated = kept.checks.length + required.length + classic.checks.length > 0
   const allowed = state.current.allow_auto_merge === true

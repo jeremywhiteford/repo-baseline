@@ -111,7 +111,7 @@ const DEFAULT_SCOPE = { include: ['~DEFAULT_BRANCH'], exclude: [] }
 
 export const DEFAULT_ENFORCEMENT = 'active'
 
-export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE, mergeMethods: methods = DEFAULT_MERGE_METHODS, bypassActors = [], enforcement = DEFAULT_ENFORCEMENT }) {
+export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE, mergeMethods: methods = DEFAULT_MERGE_METHODS, bypassActors = [], enforcement = DEFAULT_ENFORCEMENT, strict }) {
   const required = statusChecks(checks, kept)
   return {
     name: RULESET_NAME,
@@ -124,7 +124,7 @@ export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = 
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
       pullRequestRule(approvals, reviews, methods),
-      ...(required.length ? [statusChecksRule(required, !mergeQueue)] : []),
+      ...(required.length ? [statusChecksRule(required, mergeQueue ? false : (strict ?? true))] : []),
       ...(mergeQueue ? [mergeQueueRule(queue, methods)] : []),
       ...otherRules,
     ],
