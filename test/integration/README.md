@@ -8,7 +8,30 @@ The default unit suite does not run these tests. `node --test 'test/*.test.mjs'`
 
 The runner reads the token from `REPO_BASELINE_INTEGRATION_TOKEN`. It stops before the first request when the variable is not set.
 
-Use a token of an account or organization that holds only test repos. GitHub cannot limit a token to repo names, so the owner is the limit. The token needs these classic scopes:
+Use a token of an account or organization that holds only test repos. GitHub cannot limit a token to repo names, so the owner is the limit.
+
+### A fine-grained token
+
+Make a fine-grained personal access token with these values:
+
+| Field | Value | Use |
+|---|---|---|
+| Resource owner | The account or organization that holds the test repos | The runner creates each target under this owner. |
+| Repository access | All repositories | The runner creates a new repo for each scenario. A token with selected repositories cannot get access to a repo that does not exist yet. |
+| Administration | Read and write | Create and delete the target, and change its settings, rulesets, security settings, and Actions permissions. |
+| Contents | Read and write | Add the fixture commit, read files, add the baseline branch and commit, and squash merge the baseline PR. |
+| Pull requests | Read and write | Open and read the baseline PR. |
+| Workflows | Read and write | Add files under `.github/workflows`. |
+| Checks | Read-only | Read the check runs of the fixture jobs. |
+| Metadata | Read-only | GitHub adds this permission to each fine-grained token. |
+
+The token needs no account permission. "All repositories" gives the token access to each repo of the owner. The runner guards in [The guards](#the-guards) keep the writes on the generated test repos.
+
+An organization owner must allow fine-grained tokens for the organization.
+
+### A classic token
+
+A classic token needs these scopes:
 
 - `repo` to create a repo and change its settings.
 - `workflow` to add files under `.github/workflows`.
@@ -38,9 +61,25 @@ Open the **Integration** workflow on the Actions tab, select **Run workflow**, a
 |---|---|---|
 | `fresh` | A new repo with a README | One run adds the `baseline` ruleset, the repo settings, and one baseline PR. |
 | `protected` | A repo with a `baseline` ruleset: 2 approvals, signed commits, and the `Tests` check | One run keeps the approvals, the signed commits rule, and the check. |
-| `monorepo` | A repo with npm workspaces and a workflow with a `Tests` job | A run with `--check Tests` requires the check and allows auto-merge. |
+| `monorepo` | A repo with npm workspaces `packages/api` and `packages/web`. Each workspace runs `node --test`. The `CI` workflow has the jobs `API tests` and `Web tests`. The `Release` workflow runs on a push to the default branch. The web test fails at the start. | See [The monorepo scenario](#the-monorepo-scenario). |
 | `rerun` | The `protected` fixture | A second run sends no write, and the ruleset keeps the protections. |
 | `partial-failure` | The `fresh` fixture | The first run fails at `POST repos/<target>/rulesets`. The second run finishes and opens no second branch or PR. |
+
+## The monorepo scenario
+
+The `monorepo` scenario uses the rules of the baseline on real PRs:
+
+1. The CLI runs with `--check "API tests" --check "Web tests"`. It adds the ruleset and opens the baseline PR.
+2. The runner waits for the two jobs on the head commit of the PR. `Web tests` fails.
+3. The runner tries to squash merge the PR. GitHub refuses the merge, and the PR stays open.
+4. The runner pushes a fix for the web test to the baseline PR. It waits for the two jobs on the new head commit, and both pass.
+5. The runner squash merges the PR at that commit.
+6. The runner reads each template file on the merge commit, and makes sure that the merge commit is a squash commit.
+7. The runner waits for the `Release` job on the merge commit. The job runs the tests and `npm pack --dry-run` for each workspace.
+8. The CLI runs again with the same options. The ruleset then requires the `Conventional Commits` check.
+9. The CLI runs one more time. The scenario fails if this run sends a write.
+
+Each wait stops after 15 minutes. On a timeout or a failure, the error gives the commit SHA and each job with its state and run URL.
 
 ## The guards
 
@@ -49,7 +88,7 @@ The runner does these checks:
 1. It refuses each target whose name does not have the generated form `repo-baseline-test-<scenario>-<run-id>`. The scenario is a name from the table above. The run ID is `<digits>-<digits>` or `local-<hex>`. It also refuses each target whose owner is not `--owner`.
 2. Before the first write to a target, it reads the repo through the API. The full name, the owner, and the name must match, and the token must have admin access.
 3. It checks the target identity again before it deletes the target.
-4. A shim named `gh` records the method and path of each request that the CLI sends. The shim does not record the request body or the token.
+4. A shim named `gh` records the method and path of each request that the CLI sends. The shim does not record the request body or the token. The shim calls the real `gh` with the `PATH` from before the shim, so that a `gh` wrapper script does not call the shim again.
 5. The scenario fails when the CLI sends a write outside the target repo or sends a `DELETE` request.
 6. After the CLI runs, the runner reads the repo state with its own requests. The scenario fails when the repo has two `baseline` rulesets or two baseline PRs.
 
