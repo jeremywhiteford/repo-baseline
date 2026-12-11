@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { actionReferences, actionViolations } from '../src/actions.mjs'
+import { actionReferences, actionViolations, describeViolation } from '../src/actions.mjs'
 
 const SHA = 'a'.repeat(40)
 
@@ -26,6 +26,18 @@ test('reports actions from other owners even when pinned', () => {
     `tj-actions/changed-files@${SHA}`,
     'docker://alpine:3',
   ])
+})
+
+test('names the owner as the cause for a pinned action that GitHub does not own', () => {
+  assert.equal(describeViolation(`tj-actions/changed-files@${SHA}`), `tj-actions/changed-files@${SHA} (not owned by GitHub)`)
+})
+
+test('names the pin as the cause for an unpinned action that GitHub owns', () => {
+  assert.equal(describeViolation('actions/checkout@v4'), 'actions/checkout@v4 (not pinned to a full commit SHA)')
+})
+
+test('names both causes for an unpinned action that GitHub does not own', () => {
+  assert.equal(describeViolation('third/party@v1'), 'third/party@v1 (not pinned to a full commit SHA, not owned by GitHub)')
 })
 
 const workflowWith = (steps) => `on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n${steps}`

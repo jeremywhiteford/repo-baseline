@@ -125,12 +125,12 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
    ```text
    Add in a PR: CONTRIBUTING.md
    PATCH repos/owner/repo: delete_branch_on_merge: false -> true
-   Action permissions not changed because of: actions/checkout@v7, amannn/action-semantic-pull-request@v6. Pin each action to a full commit SHA, or replace it.
+   Action permissions not changed because of: actions/checkout@v7 (not pinned to a full commit SHA), amannn/action-semantic-pull-request@v6 (not pinned to a full commit SHA, not owned by GitHub).
    ```
 
    - `Add in a PR` names each file that the command adds. The file goes into the baseline PR. The repo gets the file only when you merge the PR.
    - `PATCH repos/owner/repo` gives each repo setting that changes, with its old and new value. The command applies the setting during the run. The PR does not contain settings.
-   - `not changed because of` names a change that the command skips. Here, two actions are not pinned to a commit SHA, so the actions permissions stay the same.
+   - `not changed because of` names a change that the command skips. Here, two actions are not pinned to a full commit SHA, and GitHub does not own the second action. The actions permissions stay the same.
 
    The `baseline` ruleset also applies during the run. Read [Existing repos and monorepos](#existing-repos-and-monorepos) for the risks to CI and release workflows.
 
