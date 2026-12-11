@@ -283,6 +283,8 @@ The plan names each GitHub Actions check that has no job in a workflow with the 
 
 The queue uses the GitHub defaults: a status check timeout of 60 minutes, a build limit of 5 merge groups, groups of 1 to 5 PRs, and a wait of 5 minutes for a full group. Each PR must pass its own checks.
 
+A new queue gets these defaults. A second run keeps the queue parameters of the `baseline` ruleset, such as a merge limit of 2. The merge method is always `SQUASH`, because the baseline allows only squash merges. If the queue uses a different merge method, the plan gives a note, and the command sets `SQUASH`. With `--reset --merge-queue`, the queue gets the defaults again. The plan names each parameter that changes, for example `Changes the merge queue: merge_queue.max_entries_to_merge (2 -> 5)`.
+
 ## Public and private repos
 
 The command reads the visibility of the repo from GitHub, so you do not give a flag for it.
@@ -319,7 +321,7 @@ The plan names each workflow with no `permissions:` block. It also names each wo
 
 ## Run it again
 
-The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. A second run keeps the approvals, the required checks, and the merge queue of the ruleset. It keeps a check with the Conventional Commits name from an app other than GitHub Actions. It also keeps each rule that the command does not make, such as signed commits. It keeps each review setting that is on, such as code owner review. It keeps the include and exclude branch patterns of the ruleset, such as `refs/heads/release/*`. If the patterns do not cover the default branch, the command stops before it changes the repo. The error names the patterns and the reason. An option that you give changes only its own setting. The command adds the Conventional Commits check when its workflow is on the default branch. A real run sends only the requests that the plan does not show as `no change`. If GitHub refuses to read the current value, the command sends the request. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
+The command is safe to run more than one time. It updates the `baseline` ruleset in place and adds only the missing files. A second run keeps the approvals, the required checks, and the merge queue of the ruleset with its parameters. It keeps a check with the Conventional Commits name from an app other than GitHub Actions. It also keeps each rule that the command does not make, such as signed commits. It keeps each review setting that is on, such as code owner review. It keeps the include and exclude branch patterns of the ruleset, such as `refs/heads/release/*`. If the patterns do not cover the default branch, the command stops before it changes the repo. The error names the patterns and the reason. An option that you give changes only its own setting. The command adds the Conventional Commits check when its workflow is on the default branch. A real run sends only the requests that the plan does not show as `no change`. If GitHub refuses to read the current value, the command sends the request. If the baseline PR is still open, the command applies the settings and does not open a second PR. Run it after you add a workflow, to add the new required check.
 
 ## Remove protections
 

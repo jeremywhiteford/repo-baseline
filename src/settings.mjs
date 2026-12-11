@@ -45,18 +45,24 @@ const pullRequestRule = (approvals, installed) => ({
   },
 })
 
-const MERGE_QUEUE_RULE = {
-  type: 'merge_queue',
-  parameters: {
-    check_response_timeout_minutes: 60,
-    grouping_strategy: 'ALLGREEN',
-    max_entries_to_build: 5,
-    max_entries_to_merge: 5,
-    merge_method: 'SQUASH',
-    min_entries_to_merge: 1,
-    min_entries_to_merge_wait_minutes: 5,
-  },
+export const QUEUE_MERGE_METHOD = 'SQUASH'
+
+const QUEUE_DEFAULTS = {
+  check_response_timeout_minutes: 60,
+  grouping_strategy: 'ALLGREEN',
+  max_entries_to_build: 5,
+  max_entries_to_merge: 5,
+  merge_method: QUEUE_MERGE_METHOD,
+  min_entries_to_merge: 1,
+  min_entries_to_merge_wait_minutes: 5,
 }
+
+const supportedQueue = (installed) => Object.fromEntries(Object.entries(installed).filter(([field]) => field in QUEUE_DEFAULTS))
+
+const mergeQueueRule = (installed) => ({
+  type: 'merge_queue',
+  parameters: { ...QUEUE_DEFAULTS, ...supportedQueue(installed), merge_method: QUEUE_MERGE_METHOD },
+})
 
 const checkKey = ({ context, appId }) => `${appId}:${context}`
 
@@ -81,7 +87,7 @@ export const MANAGED_RULE_TYPES = ['deletion', 'non_fast_forward', 'required_lin
 
 const DEFAULT_SCOPE = { include: ['~DEFAULT_BRANCH'], exclude: [] }
 
-export function rulesetBody({ checks, kept = [], approvals, mergeQueue, mergeQueueParameters, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE }) {
+export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE }) {
   const required = statusChecks(checks, kept)
   return {
     name: RULESET_NAME,
@@ -95,7 +101,7 @@ export function rulesetBody({ checks, kept = [], approvals, mergeQueue, mergeQue
       { type: 'required_linear_history' },
       pullRequestRule(approvals, reviews),
       ...(required.length ? [statusChecksRule(required, !mergeQueue)] : []),
-      ...(mergeQueue ? [{ ...MERGE_QUEUE_RULE, parameters: mergeQueueParameters ?? MERGE_QUEUE_RULE.parameters }] : []),
+      ...(mergeQueue ? [mergeQueueRule(queue)] : []),
       ...otherRules,
     ],
   }
