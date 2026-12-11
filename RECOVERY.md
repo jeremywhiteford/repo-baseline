@@ -342,7 +342,7 @@ The steps above restore each setting and the ruleset. These changes need more wo
 
 ## Rehearsal evidence
 
-The rehearsal ran on 2026-12-11 on the disposable public repo `Flagstaff-Websites/repo-baseline-test-recovery-bb7272`, which an organization owns. The repo held a small Node project with one test, the `Test` workflow with a `Tests` job, and synthetic content only. All runs used release v0.3.6, gh 2.106.1, jq 1.8.2 and Node 26.13.0. The excerpts below come from `diff` on the files of step 1, sorted by `jq -S`. They leave out tokens, node ids and emails.
+The rehearsal ran on 2026-12-11 on a disposable public repo that an organization owns. The repo held a small Node project with one test, the `Test` workflow with a `Tests` job, and synthetic content only. All runs used release v0.3.6, gh 2.106.1, jq 1.8.2 and Node 26.13.0. The excerpts below come from `diff` on the files of step 1, sorted by `jq -S`. They leave out tokens, node ids and emails.
 
 Before the rehearsal, the repo had settings that differ from the baseline: wiki on, merge commit and rebase merge allowed, branch delete on merge off, vulnerability alerts off, and a ruleset named `fixture` with the `non_fast_forward` rule.
 
