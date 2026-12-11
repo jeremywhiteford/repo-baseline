@@ -53,6 +53,7 @@ Each guarantee below links to the test that proves it.
 - The command counts the checks that classic branch protection requires, but it does not write classic branch protection. Test: [does not write classic branch protection or copy its checks into the ruleset](test/run.test.mjs)
 - When the repo already allows auto-merge and no check is required, the baseline PR does not add the Dependabot auto-merge workflow. Test: [leaves the auto-merge workflow out of the baseline PR when the repo already allows auto-merge and no check is required](test/run.test.mjs)
 - A run with `--keep` does not send the kept repo setting. Test: [applies the other repo settings and leaves out the kept setting](test/run.test.mjs)
+- When the default branch has a Renovate config, the command does not turn on Dependabot security updates. Test: [does not turn on Dependabot security updates when the repo has a Renovate config file](test/run.test.mjs)
 - A compare run sends no write. Test: [a compare run sends no write](test/compare.test.mjs)
 - A compare run does not call a different file outdated. Test: [a compare run does not call a different file outdated](test/compare.test.mjs)
 - The command does not add this guide to a target repo. Test: [the command does not add the agents guide to a target repo](test/agents.test.mjs)
