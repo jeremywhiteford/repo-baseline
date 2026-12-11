@@ -510,7 +510,7 @@ const titleCheckStatus = (gh, repo, branch) => {
 }
 
 const ownTitleNote = (paths) =>
-  `${paths.join(', ')} has a job named ${TITLE_CHECK}, so the baseline PR leaves out ${TITLE_WORKFLOW}.`
+  `${paths.join(', ')} has a job named ${TITLE_CHECK}, so the command does not add ${TITLE_WORKFLOW}.`
 
 const titlePlan = (status, titleJobs, candidates, titleChecks) => {
   if (status !== 'missing' || !titleJobs.length) return { status, candidates, titleChecks, note: null }
@@ -829,7 +829,7 @@ const compareTemplates = (gh, repo, log) => {
   const installed = installedFiles(context, files)
   const titleJobs = installed.has(TITLE_WORKFLOW) ? [] : titleJobPaths(readWorkflows(context))
   reportComparison(log, compareFiles(titleJobs.length ? files.filter((file) => file.path !== TITLE_WORKFLOW) : files, installed))
-  if (titleJobs.length) log(`${titleJobs.join(', ')} has a job named ${TITLE_CHECK}, so the command does not add ${TITLE_WORKFLOW}.`)
+  if (titleJobs.length) log(ownTitleNote(titleJobs))
 }
 
 export function run(argv, { gh, log }) {
