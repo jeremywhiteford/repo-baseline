@@ -977,6 +977,43 @@ test('warns about a second title check when the repo cannot have a ruleset', () 
   assert.ok(titleWarning(lines))
 })
 
+const TITLE_SCRIPT = '.github/scripts/check-conventional-title.mjs'
+const OWN_TITLE_PATH = '.github/workflows/pull-request.yml'
+const OWN_TITLE_JOB = 'jobs:\n  title:\n    name: Conventional Commits\n    runs-on: ubuntu-latest\n'
+
+const withOwnTitleJob = (on = 'on:\n  pull_request:\n', steps = '') => ({
+  ...baseRoutes(),
+  [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'pull-request.yml', path: OWN_TITLE_PATH }],
+  [`GET ${BASE}/contents/${OWN_TITLE_PATH}?ref=main`]: { content: encode(`name: Pull request checks\n${on}${OWN_TITLE_JOB}${steps}`) },
+})
+
+test('leaves the title workflow out of the baseline PR when a workflow the repo wrote has a Conventional Commits job', () => {
+  const paths = treePaths(runWith(withOwnTitleJob()).writes)
+  assert.equal(paths.includes(TITLE_WORKFLOW), false)
+  assert.ok(paths.includes(TITLE_SCRIPT))
+})
+
+test('requires the title check that a workflow the repo wrote reports', () => {
+  assert.deepEqual(requiredChecks(runWith(withOwnTitleJob()).writes), [TITLE_CHECK])
+})
+
+test('a dry run names the workflow that holds the existing title check', () => {
+  const { lines } = runWith(withOwnTitleJob(), [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => line.includes(`${OWN_TITLE_PATH} has a job named ${TITLE_CHECK}`) && line.includes(`leaves out ${TITLE_WORKFLOW}`)), lines.join('\n'))
+  assert.equal(lines.some((line) => line.includes('not required yet')), false)
+})
+
+test('gives no second title check warning when the repo job uses a title check action', () => {
+  const steps = `    steps:\n      - uses: ${TITLE_ACTION}\n`
+  assert.equal(titleWarning(runWith(withOwnTitleJob(undefined, steps), [REPO, '--dry-run']).lines), undefined)
+})
+
+test('adds the title workflow when the Conventional Commits job of the repo does not run on pull requests', () => {
+  const { writes } = runWith(withOwnTitleJob('on: push\n'))
+  assert.ok(treePaths(writes).includes(TITLE_WORKFLOW))
+  assert.deepEqual(requiredChecks(writes), [])
+})
+
 const ownedBy = (type, visibility = 'public') => ({
   ...baseRoutes(),
   [`GET ${BASE}`]: { default_branch: 'main', visibility, permissions: { admin: true }, owner: { type } },
