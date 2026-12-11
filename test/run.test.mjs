@@ -232,12 +232,12 @@ test('creates the baseline ruleset when the repo has none', () => {
 })
 
 test('updates the existing baseline ruleset in place', () => {
-  const routes = { ...baseRoutes(), [`GET ${BASE}/rulesets`]: [{ id: 7, name: 'baseline' }] }
+  const routes = { ...baseRoutes(), [`GET ${BASE}/rulesets`]: [listedRuleset(7, 'baseline')] }
   const { writes } = runWith(routes)
   assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/7`))
 })
 
-const listedRuleset = (id, name, overrides = {}) => ({ id, name, target: 'branch', enforcement: 'active', ...overrides })
+const listedRuleset = (id, name, overrides = {}) => ({ id, name, target: 'branch', source_type: 'Repository', enforcement: 'active', ...overrides })
 
 const rulesetDetail = (include, exclude = []) => ({ target: 'branch', enforcement: 'active', conditions: { ref_name: { include, exclude } } })
 
@@ -1076,7 +1076,7 @@ const fullBaselineRoutes = () => {
   const routes = {
     ...baseRoutes(),
     [`GET ${BASE}`]: fullBaselineRepo(),
-    [`GET ${BASE}/rulesets`]: [{ id: BASELINE_RULESET_ID, name: 'baseline' }],
+    [`GET ${BASE}/rulesets`]: [listedRuleset(BASELINE_RULESET_ID, 'baseline')],
     [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: fullBaselineRuleset(),
     [`GET ${BASE}/vulnerability-alerts`]: {},
     [`GET ${BASE}/automated-security-fixes`]: { enabled: true, paused: false },
@@ -1856,4 +1856,109 @@ test('a rerun preserves custom merge queue parameters', () => {
 
   assert.equal(rulesetWrite(runWith(routes).writes), undefined)
   assert.deepEqual(ruleOf(rerunRules(['--approvals', '3'], routes), 'merge_queue').parameters, parameters)
+})
+
+const TEAM_BYPASS = { actor_id: 5, actor_type: 'Team', bypass_mode: 'always' }
+const DEPLOY_KEY_BYPASS = { actor_id: null, actor_type: 'DeployKey', bypass_mode: 'always' }
+const KEPT_POLICY_LINE = 'Kept from the baseline ruleset: '
+const ENFORCEMENT_CHANGE_LINE = 'Changes the baseline ruleset: '
+
+const policyRoutes = ({ bypass = [TEAM_BYPASS, DEPLOY_KEY_BYPASS], enforcement = 'active' } = {}, extra = {}) => ({
+  ...fullBaselineRoutes(),
+  [`GET ${BASE}/rulesets`]: [listedRuleset(BASELINE_RULESET_ID, 'baseline', { enforcement })],
+  [`GET ${RULESET_PATH}`]: { ...fullBaselineRuleset(), bypass_actors: bypass, enforcement, current_user_can_bypass: 'never' },
+  ...extra,
+})
+
+const sentRuleset = (routes, flags = []) => rulesetWrite(runWith(routes, [REPO, ...flags]).writes).body
+
+test('a rerun keeps the bypass actors of the installed ruleset', () => {
+  assert.deepEqual(sentRuleset(policyRoutes(), ['--approvals', '1']).bypass_actors, [TEAM_BYPASS, DEPLOY_KEY_BYPASS])
+})
+
+test('a rerun keeps the installed enforcement evaluate or disabled', () => {
+  for (const enforcement of ['evaluate', 'disabled']) {
+    assert.equal(sentRuleset(policyRoutes({ enforcement }), ['--approvals', '1']).enforcement, enforcement)
+  }
+})
+
+test('a dry run shows no change on the ruleset when the installed ruleset has bypass actors and evaluate enforcement', () => {
+  assert.equal(requestLine(policyRoutes({ enforcement: 'evaluate' }), RULESET_PATH), `PUT ${RULESET_PATH}: no change`)
+})
+
+test('a real run sends no ruleset write when the installed ruleset has bypass actors and evaluate enforcement', () => {
+  assert.equal(rulesetWrite(runWith(policyRoutes({ enforcement: 'evaluate' })).writes), undefined)
+})
+
+test('a dry run shows the bypass actors and the enforcement that a rerun keeps', () => {
+  const { lines } = runWith(policyRoutes({ enforcement: 'evaluate' }), [REPO, '--dry-run'])
+  assert.equal(lines.find((line) => line.startsWith(KEPT_POLICY_LINE)), `${KEPT_POLICY_LINE}enforcement evaluate, bypass actors Team 5 (always), DeployKey (always)`)
+})
+
+test('a dry run says that a rerun keeps no bypass actor when the installed ruleset has none', () => {
+  const { lines } = runWith(policyRoutes({ bypass: [] }), [REPO, '--dry-run'])
+  assert.equal(lines.find((line) => line.startsWith(KEPT_POLICY_LINE)), `${KEPT_POLICY_LINE}enforcement active, bypass actors none`)
+})
+
+test('a dry run with the reset flag does not show the kept bypass actors and enforcement', () => {
+  const { lines } = runWith(policyRoutes(), [REPO, '--reset', '--dry-run'])
+  assert.equal(lines.some((line) => line.startsWith(KEPT_POLICY_LINE)), false)
+})
+
+test('a rerun with the reset flag sends no bypass actor and active enforcement', () => {
+  const body = sentRuleset(policyRoutes({ enforcement: 'evaluate' }), ['--reset'])
+  assert.deepEqual([body.bypass_actors, body.enforcement], [[], 'active'])
+})
+
+test('a dry run with the reset flag names each bypass actor that the ruleset write removes', () => {
+  const { lines } = runWith(policyRoutes(), [REPO, '--reset', '--dry-run'])
+  assert.equal(removalLine(lines), 'Removes from the baseline ruleset: bypass actor Team 5 (always), bypass actor DeployKey (always)')
+})
+
+test('a dry run with the reset flag names the enforcement that the ruleset write changes', () => {
+  const { lines } = runWith(policyRoutes({ bypass: [], enforcement: 'disabled' }), [REPO, '--reset', '--dry-run'])
+  assert.equal(lines.find((line) => line.startsWith(ENFORCEMENT_CHANGE_LINE)), `${ENFORCEMENT_CHANGE_LINE}enforcement (disabled -> active)`)
+})
+
+test('a first run sends no bypass actor and active enforcement', () => {
+  const body = runWith(baseRoutes()).writes.find((call) => call.method === 'POST' && call.path === `${BASE}/rulesets`).body
+  assert.deepEqual([body.bypass_actors, body.enforcement], [[], 'active'])
+})
+
+test('a first run shows no kept bypass actors and enforcement', () => {
+  assert.equal(runWith(baseRoutes(), [REPO, '--dry-run']).lines.some((line) => line.startsWith(KEPT_POLICY_LINE)), false)
+})
+
+test('a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors', () => {
+  const routes = policyRoutes({ enforcement: 'evaluate' })
+  for (const flags of [['--approvals', '1'], ['--reset']]) {
+    const preview = runWith(routes, [REPO, ...flags, '--dry-run']).lines.find((line) => line.startsWith(`PUT ${RULESET_PATH}`))
+    assert.equal(preview, `PUT ${RULESET_PATH} ${JSON.stringify(sentRuleset(routes, flags))}`, flags[0])
+  }
+})
+
+const PUSHING_WORKFLOW = 'permissions:\n  contents: write\nsteps:\n  - run: git push\n'
+
+const pushWarningWith = (policy) => {
+  const routes = withWorkflow(PUSHING_WORKFLOW, policyRoutes(policy))
+  return warningLine(runWith(routes, [REPO, '--dry-run']).lines, PUSH_WARNING)
+}
+
+test('the push warning names the bypass actors when the installed ruleset keeps them', () => {
+  const warning = pushWarningWith({})
+  assert.doesNotMatch(warning, /has no bypass/)
+  assert.match(warning, /bypass actors of the baseline ruleset: Team 5 \(always\), DeployKey \(always\)/)
+})
+
+test('the push warning says the ruleset has no bypass when the installed ruleset has no bypass actor', () => {
+  assert.match(pushWarningWith({ bypass: [] }), /has no bypass/)
+})
+
+test('gives no push warning when the installed ruleset does not enforce its rules', () => {
+  for (const enforcement of ['evaluate', 'disabled']) assert.equal(pushWarningWith({ enforcement }), undefined, enforcement)
+})
+
+test('the push warning says the ruleset has no bypass when the reset flag removes the bypass actors', () => {
+  const routes = withWorkflow(PUSHING_WORKFLOW, policyRoutes())
+  assert.match(warningLine(runWith(routes, [REPO, '--reset', '--dry-run']).lines, PUSH_WARNING), /has no bypass/)
 })

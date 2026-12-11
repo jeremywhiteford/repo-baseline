@@ -14,6 +14,13 @@ test('the ruleset protects the default branch with no bypass', () => {
   assert.equal(body.name, RULESET_NAME)
   assert.deepEqual(body.conditions.ref_name.include, ['~DEFAULT_BRANCH'])
   assert.deepEqual(body.bypass_actors, [])
+  assert.equal(body.enforcement, 'active')
+})
+
+test('the ruleset keeps the bypass actors and the enforcement that it gets', () => {
+  const bypassActors = [{ actor_id: 5, actor_type: 'Team', bypass_mode: 'always' }]
+  const body = rulesetBody({ checks: [], approvals: 0, bypassActors, enforcement: 'evaluate' })
+  assert.deepEqual([body.bypass_actors, body.enforcement], [bypassActors, 'evaluate'])
 })
 
 test('the ruleset blocks deletion and force pushes and keeps history linear', () => {

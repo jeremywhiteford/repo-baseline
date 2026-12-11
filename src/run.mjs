@@ -1,6 +1,6 @@
 import { actionReferences, actionViolations, describeViolation } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
-import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, autoMergeRequest, mergeMethods, queueMergeMethod, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
+import { DEFAULT_ENFORCEMENT, GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, autoMergeRequest, mergeMethods, queueMergeMethod, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
 export const USAGE = `Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep ${KEEPABLE_SETTINGS.join('|')}]... [--reset] [--dry-run] [--compare]`
@@ -233,10 +233,15 @@ const permissionsWarning = (risks) => {
   return [`These workflows have no permissions: block, so a step that pushes, comments, or publishes fails with the read-only token. A step that reads PRs or issues through the API also fails: ${paths.join(', ')}. Add a permissions: block to each.`]
 }
 
-const pushWarning = (risks) => {
+const bypassBlocks = (bypassActors, pushers) =>
+  bypassActors.length
+    ? `These workflows look like they push to the default branch: ${pushers.join(', ')}. The push fails unless it comes from one of the bypass actors of the ${RULESET_NAME} ruleset: ${actorList(bypassActors)}. Make sure that each push comes from a bypass actor, or change the workflow to push to a branch and open a PR.`
+    : `These workflows look like they push to the default branch, and the ${RULESET_NAME} ruleset has no bypass, so the push fails: ${pushers.join(', ')}. Change each to push to a branch and open a PR.`
+
+const pushWarning = (risks, { enforcement, bypassActors }) => {
   const pushers = risks.filter((risk) => risk.pushes.length).map((risk) => `${risk.path} (${risk.pushes.join(', ')})`)
-  if (!pushers.length) return []
-  return [`These workflows look like they push to the default branch, and the ${RULESET_NAME} ruleset has no bypass, so the push fails: ${pushers.join(', ')}. Change each to push to a branch and open a PR.`]
+  if (!pushers.length || enforcement !== DEFAULT_ENFORCEMENT) return []
+  return [bypassBlocks(bypassActors, pushers)]
 }
 
 const mergeGroupWarning = (checks, jobs) => {
@@ -247,7 +252,6 @@ const mergeGroupWarning = (checks, jobs) => {
 
 const actionsCheckNames = (checks) => checks.filter((check) => check.appId === GITHUB_ACTIONS_APP_ID).map((check) => check.context)
 
-const tokenWarnings = (risks, hasRuleset) => [...permissionsWarning(risks), ...(hasRuleset ? pushWarning(risks) : [])]
 
 const withoutBranchRules = (file) =>
   file.path === CONTRIBUTING_GUIDE ? { ...file, content: withoutSection(file.content, BRANCH_RULES) } : file
@@ -357,7 +361,7 @@ const classicChecksLine = (checks) => `Required by classic branch protection: ${
 
 const canMergeQueue = ({ isPublic, current }) => isPublic && current.owner?.type === ORGANIZATION
 
-const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false, queue: {}, reviews: {}, otherRules: [] }
+const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false, queue: {}, reviews: {}, otherRules: [], bypassActors: [], enforcement: DEFAULT_ENFORCEMENT }
 
 const findBaseline = (rulesets) => rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
 
@@ -371,6 +375,12 @@ const isManagedTitleCheck = ({ context, appId }) => context === TITLE_CHECK && a
 const unmanagedRules = (rules) =>
   rules.filter((rule) => !MANAGED_RULE_TYPES.includes(rule.type)).map(({ type, parameters }) => (parameters === undefined ? { type } : { type, parameters }))
 
+const bypassActor = ({ actor_id, actor_type, bypass_mode }) => ({ actor_id, actor_type, bypass_mode })
+
+const describeActor = ({ actor_id, actor_type, bypass_mode }) => `${[actor_type, actor_id].filter((part) => part !== null && part !== undefined).join(' ')} (${bypass_mode})`
+
+const actorList = (actors) => actors.map(describeActor).join(', ') || 'none'
+
 const installedRules = (gh, repo, { id }, branch) => {
   const detail = read(gh, `repos/${repo}/rulesets/${id}`)
   const rules = detail?.rules ?? []
@@ -383,6 +393,8 @@ const installedRules = (gh, repo, { id }, branch) => {
     queue: ruleParameters(rules, 'merge_queue') ?? {},
     reviews,
     otherRules: unmanagedRules(rules),
+    bypassActors: (detail?.bypass_actors ?? []).map(bypassActor),
+    enforcement: detail?.enforcement ?? DEFAULT_ENFORCEMENT,
   }
 }
 
@@ -612,12 +624,23 @@ const ruleRemovals = (before, after) => {
   ]
 }
 
+const actorKey = (actor) => describeActor(bypassActor(actor))
+
+const bypassRemovals = (before = [], after) => {
+  const kept = new Set(after.map(actorKey))
+  return before.filter((actor) => !kept.has(actorKey(actor))).map((actor) => `bypass actor ${describeActor(actor)}`)
+}
+
 const isRulesetUpdate = ({ request, current }, repo) => request.method === 'PUT' && request.path.startsWith(`repos/${repo}/rulesets/`) && current !== null
 
 const removalLines = (described, repo) =>
   described
     .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
-    .map(({ request, current }) => [...ruleRemovals(current.rules ?? [], request.body.rules), ...scopeRemovals(current.conditions, request.body.conditions)])
+    .map(({ request, current }) => [
+      ...ruleRemovals(current.rules ?? [], request.body.rules),
+      ...scopeRemovals(current.conditions, request.body.conditions),
+      ...bypassRemovals(current.bypass_actors, request.body.bypass_actors),
+    ])
     .filter((removals) => removals.length)
     .map((removals) => `Removes from the ${RULESET_NAME} ruleset: ${removals.join(', ')}`)
 
@@ -637,15 +660,25 @@ const queueChangeLines = (described, repo) =>
     .filter((changes) => changes.length)
     .map((changes) => `Changes the merge queue: ${changes.join(', ')}`)
 
+const enforcementLines = (described, repo) =>
+  described
+    .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
+    .filter(({ request, current }) => current.enforcement !== undefined && current.enforcement !== request.body.enforcement)
+    .map(({ request, current }) => `Changes the ${RULESET_NAME} ruleset: enforcement (${current.enforcement} -> ${request.body.enforcement})`)
+
+const keptPolicyLine = ({ enforcement, bypassActors }) => `Kept from the ${RULESET_NAME} ruleset: enforcement ${enforcement}, bypass actors ${actorList(bypassActors)}`
+
 const mergeMethodsLine = (methods) => `Merge methods of the ${RULESET_NAME} ruleset: ${methods.join(', ')}. They follow the merge settings that --keep keeps.`
 
 const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
 
-const reportPlan = (log, described, { repo, state, files, pending, keep, methods, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
+const reportPlan = (log, described, { repo, state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
   for (const { request, current } of described) log(describe(request, { repo, current }))
   for (const line of removalLines(described, repo)) log(line)
   for (const line of queueChangeLines(described, repo)) log(line)
+  for (const line of enforcementLines(described, repo)) log(line)
+  if (policy) log(keptPolicyLine(policy))
   if (required.length) log(requiredChecksLine(required))
   if (classic.length) log(classicChecksLine(classic))
   if (keep.length) log(keptLine(keep, state.current))
@@ -704,16 +737,17 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const candidates = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
   const titleCheck = titleCheckStatus(gh, repo, state.branch)
   const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
-  const warnings = tokenWarnings(risks, rulesets !== null)
+  const warnings = permissionsWarning(risks)
   const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
   const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep, securityFixes: renovate === null })
   const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
   if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, methods, requests: settings, violations, warnings, titleChecks, notes: [...renovateNotes, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
+  const policy = findBaseline(rulesets) && !reset ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods }
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement }
   const classic = readClassicProtection(gh, repo, state.branch)
   const gated = kept.checks.length + required.length + classic.checks.length > 0
   const allowed = state.current.allow_auto_merge === true
@@ -724,7 +758,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const notes = [...renovateNotes, titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, queued ? queueMethodNote(kept.queue, methods) : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
-  return { repo, state, files, pending, keep, methods, requests, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
+  return { repo, state, files, pending, keep, methods, requests, policy, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...pushWarning(risks, kept), ...queueWarnings], titleChecks, notes }
 }
 
 const installedFiles = (context, files) =>
