@@ -71,7 +71,7 @@ The `monorepo` scenario uses the rules of the baseline on real PRs:
 
 1. The CLI runs with `--check "API tests" --check "Web tests"`. It adds the ruleset and opens the baseline PR.
 2. The runner waits for the two jobs on the head commit of the PR. `Web tests` fails.
-3. The runner tries to squash merge the PR. GitHub refuses the merge, and the PR stays open.
+3. The runner tries to squash merge the PR. GitHub must refuse the merge with HTTP 405, and the refusal must name the required `Web tests` check. The PR must stay open at the same head commit, and `Web tests` must show `failure` on that commit. Any other result fails the scenario, for example HTTP 500, HTTP 401, a rate limit, or a new head commit. The error gives the HTTP status and the reason, on one line.
 4. The runner pushes a fix for the web test to the baseline PR. It waits for the two jobs on the new head commit, and both pass.
 5. The runner squash merges the PR at that commit.
 6. The runner reads each template file on the merge commit, and makes sure that the merge commit is a squash commit.

@@ -192,7 +192,7 @@ export function monorepoFlow(context) {
   singleRun(context, MONOREPO_ARGS)
   const pull = baselinePull(context)
   expectWebFails(waitFor(context, pull.head.sha, MONOREPO_CHECKS), pull.head.sha)
-  expectMergeBlocked(context, pull.number, pull.head.sha)
+  expectMergeBlocked(context, pull.number, pull.head.sha, MONOREPO_CHECKS[1])
   const fixed = fixFixture(context)
   expectChecksPass(waitFor(context, fixed, MONOREPO_CHECKS), fixed)
   const merged = squashMerge(context, pull.number, fixed)

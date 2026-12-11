@@ -42,9 +42,49 @@ export function squashMerge({ gh, repo }, number, sha) {
   return result.data.sha
 }
 
-export function expectMergeBlocked({ gh, api, repo }, number, sha) {
+const RULE_REFUSAL = 405
+const FAILURE = 'failure'
+const REASON_LIMIT = 300
+const REQUIRED_CHECK = /required status check/i
+const QUOTED_NAME = /"([^"]+)"/g
+
+const sanitize = (message) => String(message ?? '').replace(/\s+/g, ' ').trim().slice(0, REASON_LIMIT)
+
+const refusalOf = (result) => `HTTP ${result.status}: ${sanitize(result.message)}`
+
+const namesCheck = (message, check) => {
+  const names = [...String(message).matchAll(QUOTED_NAME)].map((match) => match[1])
+  return REQUIRED_CHECK.test(message) && (!names.length || names.includes(check))
+}
+
+const refusalProblem = (result, check) => {
+  if (result.status !== RULE_REFUSAL) return 'GitHub refused the merge for an unrelated reason'
+  if (!namesCheck(result.message, check)) return `The test cannot attribute the refusal to the ${check} check`
+  return null
+}
+
+const pullProblem = (pull, number, sha) => {
+  if (pull.state !== 'open') return `PR #${number} is ${pull.state} after the refused merge`
+  if (pull.head?.sha !== sha) return `The head of PR #${number} is ${pull.head?.sha}, not ${sha}`
+  return null
+}
+
+const checkProblem = (run, sha) => (run.status === COMPLETED && run.conclusion === FAILURE ? null : `The required check did not fail on ${sha}:\n${report([run])}`)
+
+export function expectMergeBlocked({ gh, api, repo }, number, sha, check) {
   const result = gh('PUT', mergePath(repo, number), mergeBody(sha))
+  if (result.ok) throw new Error(`GitHub merged PR #${number} with a failed required check at ${sha}`)
+  const refusal = refusalOf(result)
+  const fail = (problem) => {
+    throw new Error(`${problem}. Merge of PR #${number} at ${sha} refused with ${refusal}`)
+  }
+  const refused = refusalProblem(result, check)
+  if (refused) fail(refused)
   const pull = api('GET', `repos/${repo}/pulls/${number}`, undefined, 'Read the PR after the refused merge')
-  if (result.ok || pull.merged) throw new Error(`GitHub merged PR #${number} with a failed required check at ${sha}`)
-  return `HTTP ${result.status}: ${result.message}`
+  if (pull.merged) throw new Error(`GitHub merged PR #${number} with a failed required check at ${sha}`)
+  const moved = pullProblem(pull, number, sha)
+  if (moved) fail(moved)
+  const failed = checkProblem(latestRuns(api, repo, sha, [check])[0], sha)
+  if (failed) fail(failed)
+  return refusal
 }
