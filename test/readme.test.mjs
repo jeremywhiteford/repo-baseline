@@ -78,6 +78,19 @@ test('each command in the real run pins the release that the real run records', 
   assert.deepEqual(other, [])
 })
 
+const DEMO_REPO = 'jeremywhiteford/repo-baseline-demo'
+const RETIRED_EXAMPLE_REPO = 'jeremywhiteford/repo-baseline-example'
+const NAMED_REPO = /jeremywhiteford\/repo-baseline-[a-z]+/g
+
+test('the real run names only the demo repo', () => {
+  const repos = [...new Set(realRun().match(NAMED_REPO))]
+  assert.deepEqual(repos, [DEMO_REPO])
+})
+
+test('the README does not name the retired example repo', () => {
+  assert.equal(readme().includes(RETIRED_EXAMPLE_REPO), false)
+})
+
 const REPO_URL = 'https://github.com/jeremywhiteford/repo-baseline'
 const BADGE = /\[!\[([^\]]*)\]\((https:[^)]+)\)\]\(([^)]+)\)/g
 const EXPECTED_BADGES = [
