@@ -562,6 +562,73 @@ test('warns when the installed auto-merge workflow can merge Dependabot PRs with
   assert.ok(lines.some((line) => line.includes(`${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check`)), lines.join('\n'))
 })
 
+const CLASSIC_PROTECTION = `${BASE}/branches/main/protection`
+const CLASSIC_LINE = 'Required by classic branch protection: CI from any app, Lint from app 9876'
+const CLASSIC_FORBIDDEN_NOTE = 'The command cannot read the classic branch protection of main, so the plan does not count its required checks.'
+
+const withClassicProtection = (routes, protection) => ({ ...routes, [`GET ${CLASSIC_PROTECTION}`]: protection })
+
+const classicChecks = () => ({
+  required_status_checks: {
+    strict: true,
+    contexts: ['CI', 'Lint'],
+    checks: [
+      { context: 'CI', app_id: null },
+      { context: 'Lint', app_id: 9876 },
+    ],
+  },
+})
+
+const classicWithoutChecks = () => ({ enforce_admins: { enabled: true } })
+
+const classicForbidden = (routes) =>
+  failingOn(routes, (method, path) => method === 'GET' && path === CLASSIC_PROTECTION, { status: 403, message: 'Resource not accessible by integration' })
+
+test('turns on auto-merge when classic branch protection requires a check', () => {
+  const { writes } = runWith(withClassicProtection(baseRoutes(), classicChecks()))
+  assert.ok(writes.some(isAutoMerge))
+})
+
+test('keeps the auto-merge workflow in the baseline PR when classic branch protection requires a check', () => {
+  const { writes, lines } = runWith(allowingAutoMerge(withClassicProtection(baseRoutes(), classicChecks())))
+  assert.ok(treePaths(writes).includes(AUTO_MERGE_WORKFLOW))
+  assert.equal(lines.some((line) => LEFT_OUT_NOTE.test(line)), false)
+})
+
+test('a dry run shows the checks that classic branch protection requires', () => {
+  const { lines } = runWith(withClassicProtection(baseRoutes(), classicChecks()), [REPO, '--dry-run'])
+  assert.ok(lines.includes(CLASSIC_LINE), lines.join('\n'))
+  assert.equal(lines.some((line) => DEFER_NOTE.test(line)), false)
+})
+
+test('does not write classic branch protection or copy its checks into the ruleset', () => {
+  const { writes } = runWith(withClassicProtection(baseRoutes(), classicChecks()))
+  assert.equal(writes.some((call) => call.path.startsWith(`${BASE}/branches/`)), false)
+  assert.deepEqual(requiredChecks(writes), [])
+})
+
+test('defers auto-merge when classic branch protection requires no check', () => {
+  const { writes, lines } = runWith(withClassicProtection(baseRoutes(), classicWithoutChecks()))
+  assert.equal(writes.some(isAutoMerge), false)
+  assert.ok(lines.some((line) => DEFER_NOTE.test(line)), lines.join('\n'))
+  assert.equal(lines.some((line) => line.startsWith('Required by classic branch protection')), false)
+})
+
+test('reads classic branch protection and defers auto-merge when the default branch has none', () => {
+  const { calls, writes, lines } = runWith(baseRoutes())
+  assert.ok(calls.some((call) => call.method === 'GET' && call.path === CLASSIC_PROTECTION))
+  assert.equal(writes.some(isAutoMerge), false)
+  assert.equal(lines.some((line) => line.startsWith('Required by classic branch protection')), false)
+})
+
+test('continues and shows a note when GitHub refuses to show classic branch protection', () => {
+  const { gh, calls } = classicForbidden(baseRoutes())
+  const lines = []
+  run([REPO], { gh, log: (line) => lines.push(line) })
+  assert.ok(lines.includes(CLASSIC_FORBIDDEN_NOTE), lines.join('\n'))
+  assert.ok(calls.some(isRulesetWrite))
+})
+
 test('gives only the rename warning when the title workflow is missing', () => {
   const { lines } = runWith(withBaselineBranch([]))
   assert.equal(lines.some((line) => line.includes('Merge the baseline PR')), false)
