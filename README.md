@@ -86,13 +86,21 @@ The `#v0.3.4` tag pins the command to one release. A ruleset blocks each change 
 
 GitHub signs an attestation for each release when it publishes the release. The attestation names the tag and the commit of the tag. v0.3.3 is the first release with an attestation. The releases before v0.3.3 have no attestation, so `gh release verify` fails for them.
 
-1. Verify the release. The command shows the commit of the tag and `Release v0.3.4 verified!`.
+The steps below need GitHub CLI 2.83.0 or later. The quickstart commands work with an older `gh`. Before 2.83.0, `gh release verify` does not exist or does not find the attestations of this repo.
+
+1. Show the installed version of `gh`. If it is older than 2.83.0, upgrade `gh` with the [install instructions](https://github.com/cli/cli#installation).
+
+   ```sh
+   gh --version
+   ```
+
+2. Verify the release. The command shows the commit of the tag and `Release v0.3.4 verified!`.
 
    ```sh
    gh release verify v0.3.4 -R jeremywhiteford/repo-baseline
    ```
 
-2. Get the commit SHA from the attestation, then do a dry run of that commit. If the verification fails or gives no SHA, the `&&` stops the commands before `npx` starts.
+3. Get the commit SHA from the attestation, then do a dry run of that commit. If the verification fails or gives no SHA, the `&&` stops the commands before `npx` starts. An older `gh` also fails here, so `npx` does not start.
 
    ```sh
    SHA=$(gh release verify v0.3.4 -R jeremywhiteford/repo-baseline --format json --jq '.verificationResult.statement.subject[] | select(.uri) | .digest.sha1') &&
