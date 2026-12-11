@@ -65,3 +65,42 @@ test('each command in the real run pins the release that the real run records', 
   const other = realRun().match(INSTALL_LINES).filter((line) => !line.trim().startsWith(tag))
   assert.deepEqual(other, [])
 })
+
+const REPO_URL = 'https://github.com/jeremywhiteford/repo-baseline'
+const BADGE = /\[!\[([^\]]*)\]\((https:[^)]+)\)\]\(([^)]+)\)/g
+const EXPECTED_BADGES = [
+  {
+    image: `${REPO_URL}/actions/workflows/tests.yml/badge.svg?branch=main`,
+    link: `${REPO_URL}/actions/workflows/tests.yml?query=branch%3Amain`,
+  },
+  {
+    image: 'https://img.shields.io/github/v/release/jeremywhiteford/repo-baseline',
+    link: `${REPO_URL}/releases/latest`,
+  },
+  {
+    image: 'https://img.shields.io/github/license/jeremywhiteford/repo-baseline',
+    link: 'LICENSE',
+  },
+]
+
+const introBlocks = () => intro().split(/\n{2,}/).map((block) => block.trim())
+const badges = (text) => [...text.matchAll(BADGE)].map(([, alt, image, link]) => ({ alt, image, link }))
+
+test('the README shows the tests, release and licence badges in one row under the title', () => {
+  const [, row] = introBlocks()
+  assert.deepEqual(
+    badges(row).map(({ image, link }) => ({ image, link })),
+    EXPECTED_BADGES,
+  )
+})
+
+test('each README badge has alt text', () => {
+  const [, row] = introBlocks()
+  const named = badges(row).filter(({ alt }) => alt.trim().length > 0)
+  assert.equal(named.length, EXPECTED_BADGES.length, row)
+})
+
+test('the README description stays the first paragraph after the badge row', () => {
+  const [, , description] = introBlocks()
+  assert.ok(description.startsWith('One command gives a GitHub repo'), description)
+})
