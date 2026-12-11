@@ -2,7 +2,7 @@
 
 These tests run the real CLI against real GitHub repos. Each run creates a new public repo for each scenario, runs `bin/repo-baseline.mjs` on it, and then reads the repo to check the result.
 
-The default unit suite does not run these tests. `node --test 'test/*.test.mjs'` stays offline. The guard logic has offline unit tests in `test/integration-guard.test.mjs` and `test/integration-runner.test.mjs`.
+The default unit suite does not run these tests. `node --test 'test/*.test.mjs'` stays offline. The guard logic has offline unit tests in `test/integration-guard.test.mjs`, `test/integration-request-log.test.mjs` and `test/integration-runner.test.mjs`.
 
 ## The token
 
@@ -89,8 +89,10 @@ The runner does these checks:
 2. Before the first write to a target, it reads the repo through the API. The full name, the owner, and the name must match, and the token must have admin access.
 3. It checks the target identity again before it deletes the target.
 4. A shim named `gh` records the method and path of each request that the CLI sends. The shim does not record the request body or the token. The shim calls the real `gh` with the `PATH` from before the shim, so that a `gh` wrapper script does not call the shim again.
-5. The scenario fails when the CLI sends a write outside the target repo or sends a `DELETE` request.
-6. After the CLI runs, the runner reads the repo state with its own requests. The scenario fails when the repo has two `baseline` rulesets or two baseline PRs.
+5. The scenario fails when the request log of a CLI run is missing, empty, unreadable, truncated, or not valid JSON. It also fails when a line is not a request record with a method and a path. The error names the CLI run and the line, but it does not show the content of the line. When the CLI stops before it writes a log, the error keeps the CLI error.
+6. A run with no writes must have a read of `repos/<target>` in its log. Without this read, the log does not prove that the run sent no writes.
+7. The scenario fails when the CLI sends a write outside the target repo or sends a `DELETE` request.
+8. After the CLI runs, the runner reads the repo state with its own requests. The scenario fails when the repo has two `baseline` rulesets or two baseline PRs.
 
 The `partial-failure` scenario uses the shim to fail one request. The variable `INJECT_FAILURE` names the request, for example `POST repos/<target>/rulesets`.
 
