@@ -128,7 +128,7 @@ const UNRELATED_ERRORS = [
 UNRELATED_ERRORS.forEach(([status, message]) => {
   test(`fails on an unrelated refusal with HTTP ${status} and names the status and the reason`, () => {
     assert.throws(() => expectBlocked({ mergeResult: { ok: false, status, message } }), (error) => {
-      assert.match(error.message, new RegExp(`HTTP ${status}: ${message.replace(/[.]/g, '\\.')}`))
+      assert.ok(error.message.includes(`HTTP ${status}: ${message}`), error.message)
       return true
     })
   })
