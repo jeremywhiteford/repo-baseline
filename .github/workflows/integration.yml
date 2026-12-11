@@ -22,6 +22,7 @@ jobs:
   scenarios:
     name: Integration scenarios
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Check that the integration token is set
         env:

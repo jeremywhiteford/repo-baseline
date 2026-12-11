@@ -102,7 +102,7 @@ const cliRunner = (repo, realGh) => {
   installShim(dir)
   const cli = (args, { inject } = {}) => {
     const log = join(dir, `requests-${randomBytes(4).toString('hex')}.jsonl`)
-    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, REAL_GH: realGh, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: realGh, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
     const result = spawnSync(process.execPath, [CLI, repo, ...args], { encoding: 'utf8', env })
     const requests = readRequests(log)
     const unexpected = unexpectedWrites(requests, repo)
@@ -138,7 +138,7 @@ const runOne = (scenario, { owner, runId, realGh }) => {
   const runner = cliRunner(repo, realGh)
   const error = attempt(() => {
     prepareTarget(repo, owner)
-    runScenario(scenario, { gh, api, repo, cli: runner.cli })
+    runScenario(scenario, { gh, api, repo, cli: runner.cli, sleep, now: Date.now })
   })
   runner.remove()
   return { scenario, repo, created: true, ...outcomeOf(error) }
