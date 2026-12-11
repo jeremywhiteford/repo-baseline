@@ -37,7 +37,7 @@ A starter template gives a new repo its files. It does not change the settings o
 To see the plan before the command changes a repo, add `--dry-run`. A dry run reads the repo and changes nothing.
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo --dry-run
+npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo --dry-run
 ```
 
 ## Quickstart for a new repo
@@ -53,7 +53,7 @@ These steps start from a new public repo with a README and no workflows. For a p
 2. Run the command. It opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo
    ```
 
 3. Merge the baseline PR. The PR needs no approvals.
@@ -65,7 +65,7 @@ These steps start from a new public repo with a README and no workflows. For a p
 4. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo
    ```
 
 ### Add a required check
@@ -73,14 +73,14 @@ These steps start from a new public repo with a README and no workflows. For a p
 Add a check only after you see it report on a PR. Add your CI workflow, open a PR, and let the workflow run. Copy the check name that GitHub shows on the PR. Then give the name to `--check`. This example requires a check named `Tests`:
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo --check Tests
+npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo --check Tests
 ```
 
 A later run without `--check` keeps the check. A required check that never reports blocks every PR.
 
 ### Pin the version
 
-The `#v0.3.5` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
+The `#v0.3.6` tag pins the command to one release. A ruleset blocks each change to a release tag, so the tag always points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the version, the commit SHA, and the changes of each release. To run one commit, put its full SHA after the `#`. Add `--version` to the command to show the version that it runs.
 
 ### Verify the release before you run it
 
@@ -94,21 +94,21 @@ The steps below need GitHub CLI 2.83.0 or later. The quickstart commands work wi
    gh --version
    ```
 
-2. Verify the release. The command shows the commit of the tag and `Release v0.3.5 verified!`.
+2. Verify the release. The command shows the commit of the tag and `Release v0.3.6 verified!`.
 
    ```sh
-   gh release verify v0.3.5 -R jeremywhiteford/repo-baseline
+   gh release verify v0.3.6 -R jeremywhiteford/repo-baseline
    ```
 
 3. Get the commit SHA from the attestation, then do a dry run of that commit. If the verification fails or gives no SHA, the `&&` stops the commands before `npx` starts. An older `gh` also fails here, so `npx` does not start.
 
    ```sh
-   SHA=$(gh release verify v0.3.5 -R jeremywhiteford/repo-baseline --format json --jq '.verificationResult.statement.subject[] | select(.uri) | .digest.sha1') &&
+   SHA=$(gh release verify v0.3.6 -R jeremywhiteford/repo-baseline --format json --jq '.verificationResult.statement.subject[] | select(.uri) | .digest.sha1') &&
      test ${#SHA} -eq 40 &&
      npx github:jeremywhiteford/repo-baseline#$SHA owner/repo --dry-run
    ```
 
-The shorter command with `#v0.3.5` gets the commit that the tag points to on GitHub at the time of the run. The ruleset and the immutable release block a change to the tag, but the shorter command checks no attestation. The walkthrough checks the attestation first, and then runs the commit that the attestation names. GitHub signs the attestation, so it shows what GitHub published. It does not show who wrote the code of the release.
+The shorter command with `#v0.3.6` gets the commit that the tag points to on GitHub at the time of the run. The ruleset and the immutable release block a change to the tag, but the shorter command checks no attestation. The walkthrough checks the attestation first, and then runs the commit that the attestation names. GitHub signs the attestation, so it shows what GitHub published. It does not show who wrote the code of the release.
 
 ## Quickstart for an existing repo
 
@@ -117,7 +117,7 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
 1. Run the command with `--dry-run`, and read the plan.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo --dry-run
+   npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo --dry-run
    ```
 
    The plan below shows three types of line. The first two lines are an example. The third line comes from a real dry run.
@@ -137,7 +137,7 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
 2. Fix each problem that the plan names. Then run the command without `--dry-run`. It applies the settings and the ruleset, and opens the baseline PR.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo
    ```
 
 3. Merge the baseline PR.
@@ -330,7 +330,7 @@ Give `--reset` to remove protections from the `baseline` ruleset. The command th
 For example, this command keeps one approval and the `Tests` check, and removes all other checks and the merge queue:
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo --reset --approvals 1 --check Tests
+npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo --reset --approvals 1 --check Tests
 ```
 
 Run the command with `--dry-run` first to see the new ruleset. The plan names each rule, check, setting, and branch pattern that the ruleset write removes, for example `Removes from the baseline ruleset: rule required_signatures, check Conventional Commits from app 9876, include refs/heads/release/*`.
@@ -340,7 +340,7 @@ Run the command with `--dry-run` first to see the new ruleset. The plan names ea
 The command adds only the missing template files. It does not change a template file that the repo already has. A new release can change a template. Give `--compare` to see which files in the repo are different from the current templates:
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo --compare
+npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo --compare
 ```
 
 The command reads the repo, sends no write, and puts each template file in one of three groups:
@@ -363,7 +363,7 @@ Give `--keep <setting>` to leave a repo setting under your control. The command 
 For example, this command keeps GitHub Projects on and applies the other defaults:
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo --keep has_projects
+npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo --keep has_projects
 ```
 
 The plan shows each kept setting with its current value, for example `Kept by --keep: has_projects (true)`. The command does not store the kept settings. Give the same `--keep` on each run. A run without `--keep has_projects` turns Projects off. The `--reset` option changes only the ruleset, and does not change a kept setting.
