@@ -14,7 +14,7 @@ export function shimMain(args, env) {
     process.stderr.write(INJECTED_FAILURE)
     return 1
   }
-  return spawnSync(env.REAL_GH, args, { stdio: 'inherit' }).status ?? 1
+  return spawnSync(env.REAL_GH, args, { stdio: 'inherit', env: { ...env, PATH: env.REAL_PATH } }).status ?? 1
 }
 
 export function installShim(dir) {

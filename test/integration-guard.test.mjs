@@ -151,7 +151,7 @@ test('gives no reason in the summary of a scenario that passed', () => {
 const fakeRealGh = () => {
   const dir = freshDir()
   const path = join(dir, 'real-gh')
-  const script = [`#!${process.execPath}`, `const input = require('node:fs').readFileSync(0, 'utf8')`, `require('node:fs').writeFileSync(${JSON.stringify(join(dir, 'called'))}, input)`, `process.stdout.write('{}')`].join('\n')
+  const script = [`#!${process.execPath}`, `const input = require('node:fs').readFileSync(0, 'utf8')`, `require('node:fs').writeFileSync(${JSON.stringify(join(dir, 'called'))}, input)`, `require('node:fs').writeFileSync(${JSON.stringify(join(dir, 'path'))}, process.env.PATH)`, `process.stdout.write('{}')`].join('\n')
   writeFileSync(path, script)
   chmodSync(path, 0o755)
   return { dir, path }
@@ -162,9 +162,9 @@ const runShim = ({ args, input, inject }) => {
   const shimDir = freshDir()
   const log = join(shimDir, 'requests.jsonl')
   installShim(shimDir)
-  const env = { ...process.env, REAL_GH: real.path, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
+  const env = { ...process.env, PATH: `${shimDir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: real.path, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
   const result = spawnSync(join(shimDir, 'gh'), args, { input, encoding: 'utf8', env })
-  return { result, log: readFileSync(log, 'utf8'), calledFile: join(real.dir, 'called') }
+  return { result, log: readFileSync(log, 'utf8'), calledFile: join(real.dir, 'called'), pathFile: join(real.dir, 'path') }
 }
 
 test('the gh shim logs the method and path but not the request body', () => {
@@ -174,6 +174,12 @@ test('the gh shim logs the method and path but not the request body', () => {
   assert.deepEqual(JSON.parse(log), { method: 'POST', path: `repos/${TARGET}/rulesets` })
   assert.equal(log.includes(TOKEN), false)
   assert.equal(readFileSync(calledFile, 'utf8'), JSON.stringify({ token: TOKEN }))
+})
+
+test('the gh shim calls the real gh without the shim on the PATH, so that a gh wrapper does not call the shim again', () => {
+  const { result, pathFile } = runShim({ args: ['api', '--method', 'GET', `repos/${TARGET}`], input: '' })
+  assert.equal(result.status, 0)
+  assert.equal(readFileSync(pathFile, 'utf8'), process.env.PATH)
 })
 
 test('the gh shim fails the injected request without calling GitHub', () => {
