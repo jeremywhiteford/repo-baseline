@@ -94,7 +94,7 @@ test('squash merges the PR at the checked commit and returns the merge commit', 
 })
 
 test('accepts a refused merge when the PR stays open', () => {
-  const { gh, api } = mergeApi({ mergeResult: { ok: false, status: 405, message: 'Repository rule violations found' }, pull: { merged: false, state: 'open' } })
+  const { gh, api } = mergeApi({ mergeResult: { ok: false, status: 405, message: 'Repository rule violations found' }, pull: { merged: false, state: 'open', head: { sha: SHA } } })
   assert.equal(expectMergeBlocked({ gh, api, repo: REPO }, 7, SHA), 'HTTP 405: Repository rule violations found')
 })
 
@@ -220,4 +220,14 @@ test('the monorepo flow fails when the last setup run sends a write', () => {
   const noisy = (args) => ({ ...cli(args), requests: [{ method: 'PATCH', path: `repos/${REPO}` }] })
   assert.throws(() => monorepoFlow({ ...context, cli: noisy }), /The last run sent writes: PATCH repos\//)
   assert.ok(state.merged)
+})
+
+test('rejects unrelated merge errors as evidence of a blocked check', () => {
+  for (const status of [401, 403, 409, 429, 500]) {
+    const { gh, api } = mergeApi({
+      mergeResult: { ok: false, status, message: 'Repository rule violations found' },
+      pull: { merged: false, state: 'open', head: { sha: SHA } },
+    })
+    assert.throws(() => expectMergeBlocked({ gh, api, repo: REPO }, 7, SHA), /Cannot verify/)
+  }
 })

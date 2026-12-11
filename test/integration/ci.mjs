@@ -46,5 +46,11 @@ export function expectMergeBlocked({ gh, api, repo }, number, sha) {
   const result = gh('PUT', mergePath(repo, number), mergeBody(sha))
   const pull = api('GET', `repos/${repo}/pulls/${number}`, undefined, 'Read the PR after the refused merge')
   if (result.ok || pull.merged) throw new Error(`GitHub merged PR #${number} with a failed required check at ${sha}`)
-  return `HTTP ${result.status}: ${result.message}`
+  const reason = `HTTP ${result.status}: ${result.message}`
+  const policyRejection = [405, 422].includes(result.status) &&
+    /repository rule violations|required status check|required check/i.test(result.message ?? '')
+  if (!policyRejection || pull.state !== 'open' || pull.head?.sha !== sha) {
+    throw new Error(`Cannot verify that a required check blocked PR #${number} at ${sha}: ${reason}`)
+  }
+  return reason
 }
