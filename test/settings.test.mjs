@@ -60,6 +60,12 @@ test('Dependabot alerts and security updates are turned on', () => {
   assert.ok(requestFor(requests, 'PUT', 'repos/o/r/automated-security-fixes'))
 })
 
+test('Dependabot alerts stay on without the security updates request', () => {
+  const requests = settingsRequests('o/r', { isPublic: false, lockActions: true, securityFixes: false })
+  assert.ok(requestFor(requests, 'PUT', 'repos/o/r/vulnerability-alerts'))
+  assert.equal(requestFor(requests, 'PUT', 'repos/o/r/automated-security-fixes'), undefined)
+})
+
 test('workflows get a read-only token that cannot approve PRs', () => {
   const requests = settingsRequests('o/r', { isPublic: false, lockActions: false })
   const { body } = requestFor(requests, 'PUT', 'repos/o/r/actions/permissions/workflow')

@@ -740,6 +740,90 @@ test('a real run warns that Dependabot can open security PRs after the run', () 
   assert.ok(runWith(baseRoutes()).lines.some((line) => SECURITY_PR_NOTE.test(line)))
 })
 
+const RENOVATE_PATHS = [
+  'renovate.json',
+  'renovate.json5',
+  '.renovaterc',
+  '.renovaterc.json',
+  '.renovaterc.json5',
+  '.github/renovate.json',
+  '.github/renovate.json5',
+  '.gitlab/renovate.json',
+  '.gitlab/renovate.json5',
+]
+const SECURITY_FIXES_PATH = `${BASE}/automated-security-fixes`
+const RENOVATE_NOTE = /Renovate/
+
+const withFile = (routes, path, text) => ({ ...routes, [`GET ${BASE}/contents/${path}?ref=main`]: { content: encode(text) } })
+
+const sendsSecurityFixes = (writes) => writes.some((call) => call.path === SECURITY_FIXES_PATH)
+
+test('does not turn on Dependabot security updates when the repo has a Renovate config file', () => {
+  for (const path of RENOVATE_PATHS) {
+    assert.equal(sendsSecurityFixes(runWith(withFile(baseRoutes(), path, '{}')).writes), false, path)
+  }
+})
+
+for (const path of RENOVATE_PATHS) {
+  test(`names ${path} as the reason to leave Dependabot security updates as they are`, () => {
+    const { lines } = runWith(withFile(baseRoutes(), path, '{}'), [REPO, '--dry-run'])
+    assert.ok(lines.some((line) => RENOVATE_NOTE.test(line) && line.includes(path)))
+  })
+}
+
+test('does not turn on Dependabot security updates when package.json has a renovate key', () => {
+  const routes = withFile(baseRoutes(), 'package.json', JSON.stringify({ name: 'app', renovate: { extends: ['config:recommended'] } }))
+  assert.equal(sendsSecurityFixes(runWith(routes).writes), false)
+})
+
+test('names package.json as the reason when its renovate key configures Renovate', () => {
+  const routes = withFile(baseRoutes(), 'package.json', JSON.stringify({ renovate: {} }))
+  const { lines } = runWith(routes, [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => RENOVATE_NOTE.test(line) && line.includes('package.json')))
+})
+
+test('turns on Dependabot security updates when package.json has no renovate key', () => {
+  const routes = withFile(baseRoutes(), 'package.json', JSON.stringify({ name: 'app', config: { renovate: true } }))
+  assert.ok(sendsSecurityFixes(runWith(routes).writes))
+})
+
+test('turns on Dependabot security updates when package.json is not valid JSON', () => {
+  assert.ok(sendsSecurityFixes(runWith(withFile(baseRoutes(), 'package.json', '{ "renovate": ')).writes))
+})
+
+test('turns on Dependabot security updates when the repo has no Renovate config', () => {
+  const { writes, lines } = runWith(baseRoutes())
+  assert.ok(sendsSecurityFixes(writes))
+  assert.equal(lines.some((line) => RENOVATE_NOTE.test(line)), false)
+})
+
+test('keeps Dependabot alerts on when the repo has a Renovate config', () => {
+  assert.ok(runWith(withFile(baseRoutes(), 'renovate.json', '{}')).writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
+})
+
+test('gives no security PR note when the repo has a Renovate config', () => {
+  const { lines } = runWith(withFile(baseRoutes(), 'renovate.json', '{}'), [REPO, '--dry-run'])
+  assert.equal(lines.some((line) => SECURITY_PR_NOTE.test(line)), false)
+})
+
+test('does not turn on Dependabot security updates on a repo with no rulesets and a Renovate config', () => {
+  const { gh, calls } = rulesetsForbidden(withFile(privateRoutes(), 'renovate.json', '{}'))
+  run([REPO], { gh, log: () => {} })
+  assert.equal(sendsSecurityFixes(calls.filter((call) => call.method !== 'GET')), false)
+})
+
+const PLANNED_REQUEST = /^(PUT|POST|PATCH) ([^\s:]+)/
+const BASELINE_PR_WRITE = new RegExp(`^${BASE}/(git/|pulls$)`)
+
+const plannedRequests = (lines) => lines.map((line) => PLANNED_REQUEST.exec(line)).filter(Boolean).map(([, method, path]) => `${method} ${path}`)
+
+test('a dry run and a real run send the same requests when the repo has a Renovate config', () => {
+  const routes = withFile(baseRoutes(), '.github/renovate.json5', '{}')
+  const planned = plannedRequests(runWith(routes, [REPO, '--dry-run']).lines)
+  const sent = runWith(routes).writes.filter((call) => !BASELINE_PR_WRITE.test(call.path)).map((call) => `${call.method} ${call.path}`)
+  assert.deepEqual(sent, planned)
+})
+
 test('a dry run on a public repo shows the request that turns on private vulnerability reporting', () => {
   const { lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
   assert.ok(lines.includes(`PUT ${BASE}/private-vulnerability-reporting`))

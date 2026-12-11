@@ -421,6 +421,43 @@ const existingPullRequest = (gh, repo, base) => {
   return { branchExists: true, base, url: pull?.html_url }
 }
 
+const RENOVATE_FILES = [
+  'renovate.json',
+  'renovate.json5',
+  '.renovaterc',
+  '.renovaterc.json',
+  '.renovaterc.json5',
+  '.github/renovate.json',
+  '.github/renovate.json5',
+  '.gitlab/renovate.json',
+  '.gitlab/renovate.json5',
+]
+const PACKAGE_MANIFEST = 'package.json'
+const RENOVATE_KEY = 'renovate'
+
+const parseJson = (text) => {
+  try {
+    return JSON.parse(text)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    return null
+  }
+}
+
+const hasRenovateKey = (context) => {
+  const manifest = parseJson(readText(context, PACKAGE_MANIFEST) ?? '')
+  return isObject(manifest) && Object.hasOwn(manifest, RENOVATE_KEY)
+}
+
+const renovateConfig = (context) => {
+  const file = RENOVATE_FILES.find((path) => readFile(context, path))
+  if (file) return file
+  return hasRenovateKey(context) ? `the ${RENOVATE_KEY} key of ${PACKAGE_MANIFEST}` : null
+}
+
+const renovateNote = (config) =>
+  `The command does not turn on Dependabot security updates, because ${config} configures Renovate. With both tools, each advisory gets two PRs. Dependabot alerts stay on.`
+
 const titleCheckStatus = (gh, repo, branch) => {
   const text = readText({ gh, repo, branch }, TITLE_WORKFLOW)
   if (text === null) return 'missing'
@@ -618,8 +655,10 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const { violations, risks, titleChecks, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const warnings = tokenWarnings(risks, rulesets !== null)
   const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
-  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep })
-  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, requests: settings, violations, warnings, titleChecks, notes: [NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
+  const renovate = renovateConfig({ gh, repo, branch: state.branch })
+  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep, securityFixes: renovate === null })
+  const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
+  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, requests: settings, violations, warnings, titleChecks, notes: [...renovateNotes, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
@@ -631,7 +670,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const pending = pendingFor(gh, repo, state.branch, files)
   const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...(gated ? [autoMergeRequest(repo)] : [])]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  const notes = [titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
+  const notes = [...renovateNotes, titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
   return { repo, state, files, pending, keep, requests, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }
