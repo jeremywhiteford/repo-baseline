@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 
+import { KEEPABLE_SETTINGS } from '../src/settings.mjs'
+
 const INSTALL_LINE = /^ *npx github:jeremywhiteford\/repo-baseline\S* .*$/m
 const INSTALL_LINES = /^ *npx github:jeremywhiteford\/repo-baseline\S*.*$/gm
 const CHECK_OPTION = '--check'
@@ -138,4 +140,11 @@ test('the README trust section links to the tests, release evidence, compatibili
   const targets = linkTargets(trustSection() ?? '')
   const missing = TRUST_LINKS.filter((target) => !targets.includes(target))
   assert.deepEqual(missing, [])
+})
+
+const KEEP_ROW = /^\| `--keep <setting>` \|.*$/m
+
+test('the README options table names each setting that --keep accepts', () => {
+  const [row] = readme().match(KEEP_ROW)
+  assert.deepEqual(KEEPABLE_SETTINGS.filter((setting) => !row.includes(`\`${setting}\``)), [])
 })

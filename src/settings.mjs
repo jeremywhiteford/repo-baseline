@@ -14,7 +14,21 @@ const REPO_SETTINGS = {
   has_projects: false,
 }
 
-export const KEEPABLE_SETTINGS = ['has_projects', 'has_wiki']
+export const KEEPABLE_SETTINGS = ['allow_rebase_merge', 'allow_squash_merge', 'has_projects', 'has_wiki']
+
+const MERGE_SETTINGS = [
+  ['squash', 'allow_squash_merge'],
+  ['merge', 'allow_merge_commit'],
+  ['rebase', 'allow_rebase_merge'],
+]
+
+const allowedAfterRun = (field, current, keep) => (keep.includes(field) ? current[field] === true : REPO_SETTINGS[field])
+
+export function mergeMethods(current, keep = []) {
+  return MERGE_SETTINGS.filter(([, field]) => allowedAfterRun(field, current, keep)).map(([method]) => method)
+}
+
+const DEFAULT_MERGE_METHODS = ['squash']
 
 const withoutKept = (keep) => Object.fromEntries(Object.entries(REPO_SETTINGS).filter(([field]) => !keep.includes(field)))
 
@@ -31,7 +45,7 @@ const REVIEW_PROTECTIONS = ['dismiss_stale_reviews_on_push', 'require_code_owner
 
 const reviewsTurnedOn = (installed) => Object.fromEntries(REVIEW_PROTECTIONS.filter((field) => installed[field] === true).map((field) => [field, true]))
 
-const pullRequestRule = (approvals, installed) => ({
+const pullRequestRule = (approvals, installed, methods) => ({
   type: 'pull_request',
   parameters: {
     ...installed,
@@ -40,7 +54,7 @@ const pullRequestRule = (approvals, installed) => ({
     require_code_owner_review: false,
     require_last_push_approval: false,
     required_review_thread_resolution: true,
-    allowed_merge_methods: ['squash'],
+    allowed_merge_methods: methods,
     ...reviewsTurnedOn(installed),
   },
 })
@@ -59,9 +73,17 @@ const QUEUE_DEFAULTS = {
 
 const supportedQueue = (installed) => Object.fromEntries(Object.entries(installed).filter(([field]) => field in QUEUE_DEFAULTS))
 
-const mergeQueueRule = (installed) => ({
+const QUEUE_METHODS = { squash: 'SQUASH', merge: 'MERGE', rebase: 'REBASE' }
+
+export function queueMergeMethod(installed, methods) {
+  const allowed = methods.map((method) => QUEUE_METHODS[method])
+  if (allowed.includes(installed.merge_method)) return installed.merge_method
+  return allowed.includes(QUEUE_MERGE_METHOD) ? QUEUE_MERGE_METHOD : QUEUE_METHODS.rebase
+}
+
+const mergeQueueRule = (installed, methods) => ({
   type: 'merge_queue',
-  parameters: { ...QUEUE_DEFAULTS, ...supportedQueue(installed), merge_method: QUEUE_MERGE_METHOD },
+  parameters: { ...QUEUE_DEFAULTS, ...supportedQueue(installed), merge_method: queueMergeMethod(installed, methods) },
 })
 
 const checkKey = ({ context, appId }) => `${appId}:${context}`
@@ -87,7 +109,7 @@ export const MANAGED_RULE_TYPES = ['deletion', 'non_fast_forward', 'required_lin
 
 const DEFAULT_SCOPE = { include: ['~DEFAULT_BRANCH'], exclude: [] }
 
-export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE }) {
+export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE, mergeMethods: methods = DEFAULT_MERGE_METHODS }) {
   const required = statusChecks(checks, kept)
   return {
     name: RULESET_NAME,
@@ -99,9 +121,9 @@ export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = 
       { type: 'deletion' },
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
-      pullRequestRule(approvals, reviews),
+      pullRequestRule(approvals, reviews, methods),
       ...(required.length ? [statusChecksRule(required, !mergeQueue)] : []),
-      ...(mergeQueue ? [mergeQueueRule(queue)] : []),
+      ...(mergeQueue ? [mergeQueueRule(queue, methods)] : []),
       ...otherRules,
     ],
   }

@@ -32,7 +32,7 @@ To check the command yourself, read and run [the tests](#run-the-tests). The tes
 A starter template gives a new repo its files. It does not change the settings of the repo on GitHub. This command adds the missing files in a PR, and it also changes the GitHub settings. For example:
 
 - It adds a `baseline` ruleset that requires a PR for each change to the default branch and blocks force pushes. A private repo on a free plan gets no ruleset, as [Public and private repos](#public-and-private-repos) explains.
-- It makes squash merge the only merge method, and GitHub deletes the PR branch after the merge.
+- It makes squash merge the only merge method, and GitHub deletes the PR branch after the merge. On a repo that allows rebase merge and not squash merge, the command stops first. See [Keep a repo setting](#keep-a-repo-setting).
 
 To see the plan before the command changes a repo, add `--dry-run`. A dry run reads the repo and changes nothing.
 
@@ -234,7 +234,7 @@ A diagram in the contributor guide shows [how a run previews and applies these c
 
 - Changes need a PR. By default the PR needs no approvals.
 - All review conversations must be resolved before the merge.
-- Squash merge is the only merge method, and history stays linear.
+- Squash merge is the only merge method, and history stays linear. With a kept merge setting, the ruleset allows the merge methods that the repo allows after the run.
 - Force pushes and branch deletion are blocked.
 - The Conventional Commits check must pass after its workflow is on the default branch. The first run opens the PR that adds the workflow. Merge that PR, then run the command again to require the check.
 - Each `--check` adds one more required check.
@@ -245,7 +245,7 @@ A diagram in the contributor guide shows [how a run previews and applies these c
 - Squash merge only, with the PR title and body as the commit message.
 - GitHub deletes the PR branch after the merge.
 - Auto-merge is available on a repo that gets a ruleset. The command turns on auto-merge only when the `baseline` ruleset or the classic branch protection of the default branch requires at least one check. On a fresh repo, the first run requires no check, so it leaves auto-merge as it is and the plan tells you to merge the baseline PR, then run again. The second run requires the Conventional Commits check and turns on auto-merge. If the repo already allows auto-merge and no check is required, the baseline PR leaves out `.github/workflows/dependabot-auto-merge.yml`, so that no Dependabot PR merges with no check. A later run with a required check adds the workflow in a new PR. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
-- Wiki and Projects are off. Give `--keep` to keep either setting as it is.
+- Wiki and Projects are off. Give `--keep` to keep either setting as it is, or to keep squash merge or rebase merge as it is.
 - Dependabot alerts and Dependabot security updates are on. If the default branch has a Renovate config, the command does not turn on Dependabot security updates and gives the reason. Dependabot alerts stay on. The command looks for `renovate.json`, `renovate.json5`, `.renovaterc`, `.renovaterc.json` and `.renovaterc.json5`. It also looks for `renovate.json` and `renovate.json5` in `.github/` and `.gitlab/`, and for a top-level `renovate` key in `package.json`.
 - The workflow token is read-only and cannot approve PRs.
 - Secret scanning and push protection are on for a public repo. A private repo needs GitHub Secret Protection for these, so the command skips them.
@@ -262,7 +262,7 @@ A diagram in the contributor guide shows [how a run previews and applies these c
 | `--app-check <app-id>:<name>` | Adds a required status check that the GitHub App with this ID must report. Use it for a check from an external CI service. The app ID is a positive whole number. Repeat the option for each check. To require one check name from two apps, give the name with each app. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. A second run without the option keeps the number in the `baseline` ruleset. The ruleset has no bypass, so a value above 0 stops a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](#merge-queue). |
-| `--keep <setting>` | Leaves the repo setting as it is. Use `has_projects` or `has_wiki`. Repeat the option for each setting. Give the option on each run. See [Keep a repo setting](#keep-a-repo-setting). |
+| `--keep <setting>` | Leaves the repo setting as it is. Use `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, or `has_wiki`. Repeat the option for each setting. Give the option on each run. See [Keep a repo setting](#keep-a-repo-setting). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. Without the option, a second run keeps the approvals, checks, merge queue, review settings, other rules, and branch patterns of the ruleset. See [Remove protections](#remove-protections). |
 | `--dry-run` | Shows the files, each repo setting that changes with its old and new value, and the body of each other API request. Shows `no change` for each request that matches the repo. Changes nothing. |
 | `--compare` | Compares the template files in the repo with the current templates, and changes nothing. Takes no option that changes the repo. See [Compare the template files](#compare-the-template-files). |
@@ -283,7 +283,7 @@ The plan names each GitHub Actions check that has no job in a workflow with the 
 
 The queue uses the GitHub defaults: a status check timeout of 60 minutes, a build limit of 5 merge groups, groups of 1 to 5 PRs, and a wait of 5 minutes for a full group. Each PR must pass its own checks.
 
-A new queue gets these defaults. A second run keeps the queue parameters of the `baseline` ruleset, such as a merge limit of 2. The merge method is always `SQUASH`, because the baseline allows only squash merges. If the queue uses a different merge method, the plan gives a note, and the command sets `SQUASH`. With `--reset --merge-queue`, the queue gets the defaults again. The plan names each parameter that changes, for example `Changes the merge queue: merge_queue.max_entries_to_merge (2 -> 5)`.
+A new queue gets these defaults. A second run keeps the queue parameters of the `baseline` ruleset, such as a merge limit of 2. The queue keeps its merge method when the `baseline` ruleset allows it. Otherwise the command sets `SQUASH`, or `REBASE` when the ruleset does not allow squash merge. The plan gives a note when the merge method changes. With `--reset --merge-queue`, the queue gets the defaults again. The plan names each parameter that changes, for example `Changes the merge queue: merge_queue.max_entries_to_merge (2 -> 5)`.
 
 ## Public and private repos
 
@@ -310,7 +310,7 @@ Run the command with `--dry-run` first, and read the plan. A run on a repo that 
 |---|---|
 | The workflow token becomes read-only. A workflow without its own `permissions:` block fails when a step pushes, comments, or publishes. A step that reads PRs or issues through the API also fails. | high |
 | The ruleset has no bypass. A release script that pushes to the default branch fails. | high |
-| Merge commits and rebase merges are turned off. | medium |
+| Merge commits and rebase merges are turned off. On a repo that allows rebase merge and not squash merge, the command stops before any change and names the change. | medium |
 | The wiki and Projects are turned off. GitHub keeps the wiki content. Give `--keep` to keep either setting. | medium |
 | Dependabot security updates open one PR for each known vulnerability at the same time. A test monorepo got 7 npm PRs in 3 minutes. A person must merge each PR that does not update a GitHub Action. A repo with a Renovate config does not get Dependabot security updates. | medium |
 | The strict up-to-date rule makes each PR rebase after every merge. | low |
@@ -358,7 +358,7 @@ A file can be different because it comes from an earlier release, or because the
 
 ## Keep a repo setting
 
-Give `--keep <setting>` to leave a repo setting under your control. The command does not send that setting, and applies the other defaults. You can keep `has_projects` and `has_wiki`. Repeat the option for each setting. The merge settings stay fixed, because the ruleset allows only squash merges.
+Give `--keep <setting>` to leave a repo setting under your control. The command does not send that setting, and applies the other defaults. You can keep `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, and `has_wiki`. Repeat the option for each setting. Merge commits stay off, because the ruleset keeps history linear.
 
 For example, this command keeps GitHub Projects on and applies the other defaults:
 
@@ -367,6 +367,20 @@ npx github:jeremywhiteford/repo-baseline#v0.3.5 owner/repo --keep has_projects
 ```
 
 The plan shows each kept setting with its current value, for example `Kept by --keep: has_projects (true)`. The command does not store the kept settings. Give the same `--keep` on each run. A run without `--keep has_projects` turns Projects off. The `--reset` option changes only the ruleset, and does not change a kept setting.
+
+### Keep rebase merge
+
+A repo that allows rebase merge and not squash merge puts each branch commit on the default branch. On such a repo, a dry run and a real run stop before any change. The error names the merge setting changes and tells you to give `--keep allow_rebase_merge`. The command exits with an error code. A repo that already allows squash merge gets squash merge only, as before.
+
+With a kept merge setting, the command does not send that setting. The merge methods of the `baseline` ruleset follow the merge methods that the repo allows after the run:
+
+| Options | Repo after the run | Ruleset merge methods |
+|---|---|---|
+| `--keep allow_rebase_merge` | Squash merge and rebase merge | `squash`, `rebase` |
+| `--keep allow_rebase_merge --keep allow_squash_merge` | Rebase merge only | `rebase` |
+| `--keep allow_squash_merge` | The command stops, because the run turns off rebase merge | none |
+
+The plan shows the kept merge settings and the merge methods of the ruleset, for example `Merge methods of the baseline ruleset: rebase. They follow the merge settings that --keep keeps.` The command stops when the kept settings leave no merge method. A merge queue uses a merge method that the ruleset allows, as [Merge queue](#merge-queue) explains.
 
 ## What the title check trusts
 

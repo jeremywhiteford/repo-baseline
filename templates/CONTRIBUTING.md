@@ -16,7 +16,7 @@ feat(api)!: remove the v1 endpoints
 
 Use `!` for a breaking change, and explain the change in the PR body.
 
-The Conventional Commits check runs when you open, edit, reopen, or update a PR. The repo uses squash merge, and GitHub uses the PR title as the commit title. Keep that title when you merge. The commits on your branch do not need the format.
+The Conventional Commits check runs when you open, edit, reopen, or update a PR. A squash merge uses the PR title as the commit title. Keep that title when you merge. With a squash merge, the commits on your branch do not need the format.
 
 Check a title on your computer:
 
