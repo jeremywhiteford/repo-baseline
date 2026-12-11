@@ -27,11 +27,23 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free pl
 | Dry run and `--compare` on the public example after its v0.2.1 setup | v0.3.5 | 2026-12-10 | Free plan | Pass. Each request shows `no change`. The repo state stays the same. | [jeremywhiteford/repo-baseline-example](https://github.com/jeremywhiteford/repo-baseline-example) |
 | Release verification in the README | v0.3.5 | 2026-12-10 | None | Pass. `gh release verify` passes, and `npx` starts at the attested commit. For v0.3.2, which has no attestation, the commands stop before `npx` starts. | [Verify the release](README.md#verify-the-release-before-you-run-it) |
 | Monorepo end to end: a failed required check blocks the merge, the fixed PR squash merges, the release job passes, a rerun requires the title check, and the next run sends no write | v0.3.5 | 2026-12-11 | Free plan | Pass. The Integration workflow ran the `monorepo` scenario at commit `2acff33`, with the CLI code of v0.3.5. It ran on the GitHub Actions Ubuntu runner with Node 24.22.3. | [Integration run 48713570279](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48713570279) |
-| `--merge-queue` on a new ruleset | none | none | Needs a public org repo | Not tested | |
-| `--app-check` with the ID of a real app | none | none | None | Not tested | |
-| `--keep` | none | none | None | Not tested | |
-| A real run with `--reset` | none | none | None | Not tested. Only `--reset --dry-run` ran. | |
-| First run on an existing org repo | none | none | Org plan | Not tested. The org repos were already at the baseline. | |
+| Integration workflow, all scenarios, at the v0.3.5 CLI code | v0.3.5 | 2026-12-11 | Free plan | Pass. It ran on main at commit `747ecc9`, on the GitHub Actions Ubuntu runner. | [Integration run 48715657205](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48715657205) |
+| `--merge-queue` on a new ruleset | v0.3.5 | 2026-12-11 | Public org repo | Pass. The `merge_queue` rule matches the dry run: `SQUASH`, `ALLGREEN`, 60, 5, 5, 1, 5. A second run shows `no change`. A dry run without `--merge-queue` keeps the rule. The run used Node 24.23.0. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| `--app-check` with the ID of a real app | v0.3.5 | 2026-12-11 | Free plan | Pass. `--app-check 15368:Analyze (actions)` makes the ruleset require the check with `integration_id` 15368, the GitHub Actions app. A second run shows `no change`. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| `--keep` | v0.3.5 | 2026-12-11 | Free plan | Pass. `--keep has_projects` leaves Projects as it is, and the run applies the other settings, such as `delete_branch_on_merge`. | [Keep a repo setting](README.md#keep-a-repo-setting) |
+| A real run with `--reset` | v0.3.5 | 2026-12-11 | Free plan | Pass. The write removes only the three protections that the dry run names. A second run without `--reset` shows `no change`. The test repo went back to its saved state after the test. | [Remove protections](README.md#remove-protections) |
+| First run on an org repo | v0.3.5 | 2026-12-11 | Public org repo | Pass. Each write matches the dry run, and the run opens the baseline PR. A second run shows `no change` and opens no second PR. The run used Node 24.23.0. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Rerun on public and private repos already at the baseline | v0.3.6 | 2026-12-11 | Free plan and org plan | Pass. Each request shows `no change`, and the run sends no write or second PR. `--compare` sends no write. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Existing org repos with a second ruleset on the default branch, public and private | v0.3.6 | 2026-12-11 | Org plan | Pass. Both rulesets stay the same. `--reset --dry-run` names only the merge queue and the `Tests` check as removals. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Dry run and `--compare` on the public example after its v0.2.1 setup | v0.3.6 | 2026-12-11 | Free plan | Pass. Each request shows `no change`. The repo state stays the same. | [jeremywhiteford/repo-baseline-example](https://github.com/jeremywhiteford/repo-baseline-example) |
+| Repo that allows rebase merge and not squash merge | v0.3.6 | 2026-12-11 | Free plan | Pass. The dry run and the real run stop and send no write. With `--keep allow_rebase_merge --keep allow_squash_merge`, no merge setting changes, and the ruleset allows only `rebase`. A second run shows `no change`. | [Keep a repo setting](README.md#keep-a-repo-setting) |
+| Classic branch protection with a required check | v0.3.6 | 2026-12-11 | Free plan | Pass. The plan names the check in the line `Required by classic branch protection:`. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Repo with a Renovate config | v0.3.6 | 2026-12-11 | Free plan | Pass. The plan leaves out the automated security fixes request and gives the Renovate note. Without the config, the request line shows `enabled: false -> true`. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Custom merge queue parameters on a rerun | v0.3.6 | 2026-12-11 | Public org repo | Pass. With `max_entries_to_merge` set to 2, a rerun with `--merge-queue` shows `no change` for the ruleset. `--reset --merge-queue --dry-run` names `merge_queue.max_entries_to_merge (2 -> 5)`. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| Action that GitHub does not own | v0.3.6 | 2026-12-11 | Org plan | Pass. The plan names the cause for each action, for example `(not pinned to a full commit SHA, not owned by GitHub)`. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| `--help` and `-h` | v0.3.6 | 2026-12-11 | None | Pass. The command prints the usage and exits with code 0. | [Options](README.md#options) |
+| Integration workflow, all scenarios | v0.3.6 | 2026-12-11 | Free plan | Pass. It ran on main at the release commit, on the GitHub Actions Ubuntu runner. | [Integration run 48720782349](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48720782349) |
+| Release verification | v0.3.6 | 2026-12-11 | None | Pass. The attestation names the merge commit `11bf8c6`, the release is immutable, and `npx` with `#v0.3.6` shows version 0.3.6. | [Verify the release](README.md#verify-the-release-before-you-run-it) |
 
 [matrix]: https://github.com/jeremywhiteford/repo-baseline/issues/104#issuecomment-7604256201
 
@@ -42,6 +54,7 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free pl
 - A ruleset with 2 approvals blocks a solo owner. Nobody can give the second approval, so the baseline PR stays open. Give `--approvals 0` to lower the number, or ask a second person to approve the PR.
 - A required check that never reports blocks each PR. Remove the check from the ruleset, or make the workflow report it.
 - A merge queue needs a public repo that an organization owns. On other repos, the command keeps the up-to-date rule.
+- `gh api orgs/<org>/rulesets` needs the `admin:org` scope, and gives 404 without it. To see each ruleset that applies to the default branch, read `gh api repos/<owner>/<repo>/rules/branches/<branch>`.
 - Before v0.3.4, `--reset --dry-run` named a turned-off dismissal restriction as a removal. v0.3.4 fixes it, so use v0.3.4 or later.
 
 ## Steps for an existing repo
