@@ -44,6 +44,8 @@ Each guarantee below links to the test that proves it.
 - A rerun keeps the approvals of the installed ruleset. Test: [a bare rerun keeps the approvals of the installed ruleset](test/run.test.mjs)
 - A rerun keeps the signed commits rule and the other protections of the installed ruleset. Test: [a bare rerun keeps the approvals, checks and signed commits of the installed ruleset together](test/run.test.mjs)
 - A rerun keeps the include and exclude branch patterns of the installed ruleset. Test: [a bare rerun keeps the default branch and release branch patterns of the installed ruleset](test/run.test.mjs)
+- A rerun keeps the merge limit, timeout and build limit of the installed merge queue. Test: [a rerun preserves custom merge queue parameters](test/run.test.mjs)
+- A dry run names each merge queue parameter that a ruleset write changes. Test: [a dry run with the reset and merge queue options names each merge queue parameter that changes](test/run.test.mjs)
 - A dry run names each protection that a ruleset write removes. Test: [a dry run with the reset flag names each protection that the ruleset write removes](test/run.test.mjs)
 - A failed request names the steps that succeeded and the steps that remain. Test: [names the steps that succeeded and the steps that remain when a request fails](test/run.test.mjs)
 - A retry after a failed ruleset request opens no second PR. Test: [a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge](test/run.test.mjs)

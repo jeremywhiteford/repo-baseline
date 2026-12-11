@@ -1,6 +1,6 @@
 import { actionReferences, actionViolations, describeViolation } from './actions.mjs'
 import { hasMergeGroupTrigger, jobNames } from './jobs.mjs'
-import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, MANAGED_RULE_TYPES, QUEUE_MERGE_METHOD, RULESET_NAME, TITLE_CHECK, autoMergeRequest, rulesetBody, settingsRequests, uniqueChecks } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 
 export const USAGE = 'Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep <setting>]... [--reset] [--dry-run] [--compare]'
@@ -353,7 +353,7 @@ const classicChecksLine = (checks) => `Required by classic branch protection: ${
 
 const canMergeQueue = ({ isPublic, current }) => isPublic && current.owner?.type === ORGANIZATION
 
-const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false, reviews: {}, otherRules: [] }
+const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false, queue: {}, reviews: {}, otherRules: [] }
 
 const findBaseline = (rulesets) => rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
 
@@ -376,7 +376,7 @@ const installedRules = (gh, repo, { id }, branch) => {
     approvals: reviews.required_approving_review_count ?? 0,
     checks: ruleChecks(rules).filter((check) => !isManagedTitleCheck(check)),
     mergeQueue: rules.some((rule) => rule.type === 'merge_queue'),
-    mergeQueueParameters: ruleParameters(rules, 'merge_queue'),
+    queue: ruleParameters(rules, 'merge_queue') ?? {},
     reviews,
     otherRules: unmanagedRules(rules),
   }
@@ -617,12 +617,29 @@ const removalLines = (described, repo) =>
     .filter((removals) => removals.length)
     .map((removals) => `Removes from the ${RULESET_NAME} ruleset: ${removals.join(', ')}`)
 
+const queueChanges = (before, after) => {
+  const installed = ruleParameters(before, 'merge_queue')
+  const wanted = ruleParameters(after, 'merge_queue')
+  if (!installed || !wanted) return []
+  return Object.entries(wanted)
+    .filter(([field, value]) => field in installed && installed[field] !== value)
+    .map(([field, value]) => `merge_queue.${field} (${installed[field]} -> ${value})`)
+}
+
+const queueChangeLines = (described, repo) =>
+  described
+    .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
+    .map(({ request, current }) => queueChanges(current.rules ?? [], request.body.rules))
+    .filter((changes) => changes.length)
+    .map((changes) => `Changes the merge queue: ${changes.join(', ')}`)
+
 const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
 
 const reportPlan = (log, described, { repo, state, files, pending, keep, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
   for (const { request, current } of described) log(describe(request, { repo, current }))
   for (const line of removalLines(described, repo)) log(line)
+  for (const line of queueChangeLines(described, repo)) log(line)
   if (required.length) log(requiredChecksLine(required))
   if (classic.length) log(classicChecksLine(classic))
   if (keep.length) log(keptLine(keep, state.current))
@@ -650,6 +667,11 @@ const autoMergeNote = ({ gated, allowed, candidates, files, pending }) => {
   return `${autoMergeReason(allowed, candidates)} ${nextStep}`
 }
 
+const queueMethodNote = ({ merge_method: method }) =>
+  method === undefined || method === QUEUE_MERGE_METHOD
+    ? null
+    : `The installed merge queue uses the merge method ${method}. The baseline allows only squash merges, so the command sets the merge method to ${QUEUE_MERGE_METHOD}.`
+
 const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
@@ -665,7 +687,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, mergeQueueParameters: kept.mergeQueueParameters, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope }
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope }
   const classic = readClassicProtection(gh, repo, state.branch)
   const gated = kept.checks.length + required.length + classic.checks.length > 0
   const allowed = state.current.allow_auto_merge === true
@@ -673,7 +695,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const pending = pendingFor(gh, repo, state.branch, files)
   const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...(gated ? [autoMergeRequest(repo)] : [])]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
-  const notes = [...renovateNotes, titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
+  const notes = [...renovateNotes, titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, queued ? queueMethodNote(kept.queue) : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note].filter(Boolean)
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
   const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
   return { repo, state, files, pending, keep, requests, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...queueWarnings], titleChecks, notes }

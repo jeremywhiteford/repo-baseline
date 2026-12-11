@@ -126,6 +126,17 @@ test('the merge queue option adds a merge queue that squash merges', () => {
   })
 })
 
+test('the merge queue keeps the installed parameters that the command supports', () => {
+  const queue = { max_entries_to_merge: 2, grouping_strategy: 'HEADGREEN', unknown_field: true }
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0, mergeQueue: true, queue }), 'merge_queue')
+  assert.deepEqual([parameters.max_entries_to_merge, parameters.grouping_strategy, 'unknown_field' in parameters], [2, 'HEADGREEN', false])
+})
+
+test('the merge queue always squash merges', () => {
+  const { parameters } = ruleOf(rulesetBody({ checks: [], approvals: 0, mergeQueue: true, queue: { merge_method: 'MERGE' } }), 'merge_queue')
+  assert.equal(parameters.merge_method, 'SQUASH')
+})
+
 test('the merge queue option removes the rule that a PR branch must be up to date', () => {
   const { parameters } = ruleOf(rulesetBody({ checks: [actionsCheck('Tests')], approvals: 0, mergeQueue: true }), 'required_status_checks')
   assert.equal(parameters.strict_required_status_checks_policy, false)

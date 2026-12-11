@@ -1312,6 +1312,55 @@ test('a bare rerun drops the installed merge queue with a note when the repo can
   assert.ok(hasMergeQueueNote(lines))
 })
 
+const CUSTOM_QUEUE = { max_entries_to_merge: 2, check_response_timeout_minutes: 30, max_entries_to_build: 3 }
+
+const customQueueRoutes = (queue) => {
+  const ruleset = installedRuleset([TITLE_CHECK, CUSTOM_CHECK])
+  const rules = ruleset.rules.map((rule) => (rule.type === 'merge_queue' ? { ...rule, parameters: { ...rule.parameters, ...queue } } : rule))
+  return { ...rerunRoutes([CUSTOM_CHECK]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: { ...ruleset, rules } }
+}
+
+const queueParameters = (rules) => ruleOf(rules, 'merge_queue').parameters
+
+const pickQueue = (parameters) => Object.fromEntries(Object.keys(CUSTOM_QUEUE).map((field) => [field, parameters[field]]))
+
+const queueChangeLine = (lines) => lines.find((line) => line.startsWith('Changes the merge queue: '))
+
+test('a rerun sets the merge method of the installed merge queue to squash and explains the conflict', () => {
+  const { writes, lines } = runWith(customQueueRoutes({ merge_method: 'MERGE' }))
+  assert.equal(queueParameters(rulesetWrite(writes).body.rules).merge_method, 'SQUASH')
+  assert.ok(lines.some((line) => line.startsWith('The installed merge queue uses the merge method MERGE.')))
+})
+
+test('a rerun that changes the approvals leaves out an unsupported merge queue parameter and names it', () => {
+  const routes = customQueueRoutes({ unknown_field: true })
+  assert.equal('unknown_field' in queueParameters(rerunRules(['--approvals', '1'], routes)), false)
+  assert.match(removalLine(runWith(routes, [REPO, '--approvals', '1', '--dry-run']).lines), /merge_queue\.unknown_field/)
+})
+
+test('a dry run names the merge method that the ruleset write changes', () => {
+  const { lines } = runWith(customQueueRoutes({ merge_method: 'REBASE' }), [REPO, '--dry-run'])
+  assert.equal(queueChangeLine(lines), 'Changes the merge queue: merge_queue.merge_method (REBASE -> SQUASH)')
+})
+
+test('a rerun with the reset and merge queue options sets the merge queue to the defaults', () => {
+  const rules = rerunRules(['--reset', '--merge-queue'], customQueueRoutes(CUSTOM_QUEUE))
+  assert.deepEqual(pickQueue(queueParameters(rules)), { max_entries_to_merge: 5, check_response_timeout_minutes: 60, max_entries_to_build: 5 })
+})
+
+test('a dry run with the reset and merge queue options names each merge queue parameter that changes', () => {
+  const { lines } = runWith(customQueueRoutes(CUSTOM_QUEUE), [REPO, '--reset', '--merge-queue', '--dry-run'])
+  assert.equal(
+    queueChangeLine(lines),
+    'Changes the merge queue: merge_queue.check_response_timeout_minutes (30 -> 60), merge_queue.max_entries_to_build (3 -> 5), merge_queue.max_entries_to_merge (2 -> 5)',
+  )
+})
+
+test('a rerun that changes the approvals shows no merge queue change in the preview', () => {
+  const { lines } = runWith(customQueueRoutes(CUSTOM_QUEUE), [REPO, '--approvals', '1', '--dry-run'])
+  assert.equal(queueChangeLine(lines), undefined)
+})
+
 test('a bare rerun names an installed check that no workflow with a merge_group trigger defines', () => {
   const lines = runWith(rerunRoutes([CUSTOM_CHECK]), [REPO, '--dry-run']).lines
   assert.ok(warningLine(lines, QUEUE_WARNING).includes(`: ${CUSTOM_CHECK}.`))
