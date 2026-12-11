@@ -114,6 +114,8 @@ The quickstart commands check no attestation. The attestation shows what GitHub 
 
 Start with a dry run. It shows the plan and changes nothing in the repo.
 
+Before the real run, save the settings and the rulesets of the repo, so that you can undo the run. [RECOVERY.md](RECOVERY.md) gives the steps to save and to restore them.
+
 1. Run the command with `--dry-run`, and read the plan.
 
    ```sh
