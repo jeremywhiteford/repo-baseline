@@ -1573,9 +1573,16 @@ test('a repo that allows squash merge still turns off rebase merge with no kept 
   assert.equal(rulesetWrite(writes), undefined)
 })
 
+const rebaseOnlyOrgRoutes = () => ({ ...fullBaselineRoutes(), [`GET ${BASE}`]: { ...rebaseOnlyRepo(), owner: { type: 'Organization' } } })
+
+test('a rebase-only repo with both merge settings kept gets a merge queue that rebases', () => {
+  const { writes } = runWith(rebaseOnlyOrgRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS, '--merge-queue'])
+  const queue = rulesetWrite(writes).body.rules.find((rule) => rule.type === 'merge_queue')
+  assert.equal(queue.parameters.merge_method, 'REBASE')
+})
+
 test('a rebase-only repo with both merge settings kept names the installed squash queue method that it changes', () => {
-  const routes = customQueueRoutes({ merge_method: 'SQUASH' })
-  routes[`GET ${BASE}`] = { ...rebaseOnlyRepo(), owner: { type: 'Organization' } }
+  const routes = { ...customQueueRoutes({ merge_method: 'SQUASH' }), [`GET ${BASE}`]: rebaseOnlyOrgRoutes()[`GET ${BASE}`] }
   const { writes, lines } = runWith(routes, [REPO, ...KEEP_BOTH_MERGE_SETTINGS])
   assert.equal(queueParameters(rulesetWrite(writes).body.rules).merge_method, 'REBASE')
   assert.ok(lines.includes('The installed merge queue uses the merge method SQUASH. The baseline ruleset allows only these merge methods: rebase. The command sets the merge method to REBASE.'))
