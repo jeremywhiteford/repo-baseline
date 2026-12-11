@@ -510,6 +510,7 @@ const describeSettings = ({ method, path, body }, current) => `${method} ${path}
 const ENABLED = { enabled: true }
 const VULNERABILITY_ALERTS = '/vulnerability-alerts'
 const SECURITY_FIXES = '/automated-security-fixes'
+const UNKNOWN = 'unknown'
 
 const isObject = (value) => value !== null && typeof value === 'object'
 
@@ -544,6 +545,7 @@ const needsWrite = ({ request, current }) => !contains(current, request.body ?? 
 const describe = (request, { repo, current }) => {
   const { method, path, body } = request
   if (contains(current, body ?? ENABLED)) return `${method} ${path}: no change`
+  if (path.endsWith(SECURITY_FIXES)) return `${method} ${path}: enabled: ${current?.enabled ?? UNKNOWN} -> true`
   if (!body) return `${method} ${path}`
   if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return describeSettings(request, current)
   return `${method} ${path} ${JSON.stringify(body)}`
