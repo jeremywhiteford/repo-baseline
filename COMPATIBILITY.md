@@ -4,7 +4,7 @@ This file lists the repo types that a person ran the CLI on, the release that ra
 
 ## Results
 
-All runs used gh 2.106.1 and Node 26.13.0. "Free plan" means a personal account on the GitHub Free plan. "Org plan" means an organization plan that allows a ruleset on a private repo. Each test repo held synthetic content only.
+Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free plan" means a personal account on the GitHub Free plan. "Org plan" means an organization plan that allows a ruleset on a private repo. Each test repo held synthetic content only.
 
 | Scenario | Tag | Date | Plan limits | Result | Evidence |
 |---|---|---|---|---|---|
@@ -26,7 +26,7 @@ All runs used gh 2.106.1 and Node 26.13.0. "Free plan" means a personal account 
 | Rerun on a `baseline` ruleset with extra branch patterns | v0.3.5 | 2026-12-10 | Free plan | Pass. With the extra include `refs/heads/release/*` and the exclude `refs/heads/legacy/*`, the ruleset request shows `no change`, and a real run keeps both patterns. `--reset --dry-run` names both patterns as removals. When the patterns do not cover the default branch, the dry run and the real run stop and send no write. | [Steps to reproduce](#steps-for-an-existing-repo) |
 | Dry run and `--compare` on the public example after its v0.2.1 setup | v0.3.5 | 2026-12-10 | Free plan | Pass. Each request shows `no change`. The repo state stays the same. | [jeremywhiteford/repo-baseline-example](https://github.com/jeremywhiteford/repo-baseline-example) |
 | Release verification in the README | v0.3.5 | 2026-12-10 | None | Pass. `gh release verify` passes, and `npx` starts at the attested commit. For v0.3.2, which has no attestation, the commands stop before `npx` starts. | [Verify the release](README.md#verify-the-release-before-you-run-it) |
-| Monorepo end to end: a failed required check blocks the merge, the fixed PR squash merges, the release job passes, a rerun requires the title check, and the next run sends no write | v0.3.5 | 2026-12-11 | Free plan | Pass. The Integration workflow ran the `monorepo` scenario at commit `2acff33`, with the CLI code of v0.3.5. | [Integration run 48713570279](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48713570279) |
+| Monorepo end to end: a failed required check blocks the merge, the fixed PR squash merges, the release job passes, a rerun requires the title check, and the next run sends no write | v0.3.5 | 2026-12-11 | Free plan | Pass. The Integration workflow ran the `monorepo` scenario at commit `2acff33`, with the CLI code of v0.3.5. It ran on the GitHub Actions Ubuntu runner with Node 24.22.3. | [Integration run 48713570279](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48713570279) |
 | `--merge-queue` on a new ruleset | none | none | Needs a public org repo | Not tested | |
 | `--app-check` with the ID of a real app | none | none | None | Not tested | |
 | `--keep` | none | none | None | Not tested | |
