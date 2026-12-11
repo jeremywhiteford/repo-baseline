@@ -14,7 +14,14 @@ const ATTESTED_SHA = '0123456789abcdef0123456789abcdef01234567'
 const SHELL_BLOCK = /^ *```sh\n([\s\S]*?)^ *```/gm
 const FIRST_ATTESTED = /(v\d+\.\d+\.\d+) is the first release with an attestation/
 
+const MIN_GH_VERSION = '2.83.0'
+const GH_MINIMUM = /GitHub CLI (\d+\.\d+\.\d+) or later/g
+const GH_INSTALL_DOCS = 'https://github.com/cli/cli#installation'
+const VERIFY_HEADING = '### Verify the release before you run it'
+
 const shellBlocks = (text) => [...text.matchAll(SHELL_BLOCK)].map(([, body]) => body)
+const verifySection = () => README.split(/^(?=#{2,3} )/m).find((section) => section.startsWith(VERIFY_HEADING)) ?? ''
+const ghMinimums = (text) => [...new Set([...text.matchAll(GH_MINIMUM)].map(([, version]) => version))]
 const walkthrough = () => shellBlocks(README).find((block) => block.includes(PINNED_SHA)) ?? ''
 
 const fakeCommand = (dir, name, lines) => {
@@ -57,6 +64,23 @@ test('the README walkthrough does not start the CLI when the attestation names n
 test('the walkthrough command takes the tag that the walkthrough verifies', () => {
   const pinned = documentedInvocations(README).filter((invocation) => invocation.line.includes(PINNED_SHA))
   assert.deepEqual(pinned.map((invocation) => invocation.ref), [PACKAGE_TAG])
+})
+
+test('the README verify section names the minimum GitHub CLI version for release verification', () => {
+  assert.deepEqual(ghMinimums(verifySection()), [MIN_GH_VERSION])
+})
+
+test('the release process names the same minimum GitHub CLI version as the README', () => {
+  assert.deepEqual(ghMinimums(RELEASING), [MIN_GH_VERSION])
+})
+
+test('the README verify section shows how to check the installed GitHub CLI version', () => {
+  const checks = shellBlocks(verifySection()).filter((block) => block.trim() === 'gh --version')
+  assert.equal(checks.length, 1)
+})
+
+test('the README verify section links to the GitHub CLI install docs', () => {
+  assert.ok(verifySection().includes(GH_INSTALL_DOCS), verifySection())
 })
 
 test('the README and the release process name the same first release with an attestation', () => {

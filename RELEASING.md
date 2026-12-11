@@ -12,6 +12,8 @@ The repo uses immutable releases from 2026-12-10. After GitHub publishes a relea
 
 GitHub signs an attestation for each release that it publishes. The attestation names the tag and the commit of the tag. v0.3.3 is the first release with an attestation. The releases before v0.3.3 have no attestation, and nobody can add one.
 
+Step 7 verifies the attestation with `gh release verify`. That step needs GitHub CLI 2.83.0 or later. The other steps, and the CLI itself, work with an older `gh`. Before 2.83.0, `gh release verify` reads only the `release/v0.1` attestation format. The attestations of this repo use `release/v0.2`, so an older `gh` reports `no attestations for tag`. Run `gh --version` to show the installed version.
+
 ## Steps
 
 Replace `X.Y.Z` with the new version.
