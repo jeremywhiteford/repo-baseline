@@ -2,43 +2,37 @@
 
 [![Tests workflow status on main](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/tests.yml?query=branch%3Amain) [![Latest published release](https://img.shields.io/github/v/release/jeremywhiteford/repo-baseline)](https://github.com/jeremywhiteford/repo-baseline/releases/latest) [![MIT license](https://img.shields.io/github/license/jeremywhiteford/repo-baseline)](LICENSE)
 
-One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have. It helps a solo maintainer, a small agency, or a team admin who starts new repos often and wants each repo to get the same setup.
+One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
+
+It is for a solo developer, a small agency, or a team admin who starts new repos often and wants the same setup on each repo.
+
+A run changes three things on GitHub:
+
+- **Merge rules.** Each change to the default branch must go through a pull request (PR). Force pushes and branch deletion are blocked. A PR can also need approvals or checks that pass.
+- **Settings.** The command turns on squash merge, Dependabot, and the security features of your GitHub plan. It also limits which actions GitHub Actions can run. [What it changes](#what-it-changes) gives each setting.
+- **Files.** The command opens the baseline PR with the missing workflow and contributor files. It never changes a file that the repo already has.
+
+The rules and the settings change during the run. The files get to the default branch only when you merge the baseline PR. A preview (`--dry-run`) shows each change and changes nothing. A comparison (`--compare`) shows which files are different from the current templates.
+
+The command adds no tests for your app. To require your tests on each PR, give the check name from the CI workflow of your repo to `--check`.
 
 Go to the steps for your task:
 
 - [Start a new repo](#quickstart-for-a-new-repo)
 - [Preview the changes to an existing repo](#quickstart-for-an-existing-repo)
 - [Check the tested repo types and known gaps](COMPATIBILITY.md)
+- [Read the engineering decisions](#engineering-decisions)
 - [Contribute to the CLI](CONTRIBUTING.md)
 
 The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
 
 ## Trust and verification
 
-The command needs admin access because it changes the repo on GitHub. A real run makes three types of live change:
+The command needs admin access because it changes the repo on GitHub. A dry run reads the repo settings, the rulesets, the files, and the workflows on the default branch. It sends no write.
 
-- It changes the repo settings, the actions permissions, and the security features.
-- It adds or updates the `baseline` ruleset on the default branch.
-- It opens the baseline PR with the missing template files. The default branch gets the files only when you merge the PR.
-
-A dry run reads the repo settings, the rulesets, the files, and the workflows on the default branch. It sends no write.
-
-The quickstart commands run the commit that the release tag points to on GitHub at the time of the run. They check no attestation. The steps in [Verify the release before you run it](#verify-the-release-before-you-run-it) check the GitHub release attestation first, and then run the commit that the attestation names. The attestation shows that GitHub published the release from this repo at that commit. The release is immutable, so nobody can move its tag. The attestation does not show who wrote the code.
+To check a release before you run it, follow [Verify the release before you run it](#verify-the-release-before-you-run-it).
 
 To check the command yourself, read and run [the tests](#run-the-tests). The tests use a fake `gh` and make no calls to GitHub. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the commit of each release. [COMPATIBILITY.md](COMPATIBILITY.md) lists the repo types that the command ran on, and the known gaps. To report a security problem in private, follow the steps in [SECURITY.md](SECURITY.md).
-
-## What it adds to a starter template
-
-A starter template gives a new repo its files. It does not change the settings of the repo on GitHub. This command adds the missing files in a PR, and it also changes the GitHub settings. For example:
-
-- It adds a `baseline` ruleset that requires a PR for each change to the default branch and blocks force pushes. A private repo on a free plan gets no ruleset, as [Public and private repos](#public-and-private-repos) explains.
-- It makes squash merge the only merge method, and GitHub deletes the PR branch after the merge. On a repo that allows rebase merge and not squash merge, the command stops first. See [Keep a repo setting](#keep-a-repo-setting).
-
-To see the plan before the command changes a repo, add `--dry-run`. A dry run reads the repo and changes nothing.
-
-```sh
-npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo --dry-run
-```
 
 ## Quickstart for a new repo
 
@@ -50,19 +44,25 @@ These steps start from a new public repo with a README and no workflows. For a p
    gh repo create owner/repo --public --add-readme
    ```
 
-2. Run the command. It opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
+2. Do a dry run, and read the plan. The dry run changes nothing.
+
+   ```sh
+   npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo --dry-run
+   ```
+
+3. Run the command. It opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo
    ```
 
-3. Merge the baseline PR. The PR needs no approvals.
+4. Merge the baseline PR. The PR needs no approvals.
 
    ```sh
    gh pr merge repo-baseline --squash -R owner/repo
    ```
 
-4. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR.
+5. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v0.3.6 owner/repo
@@ -108,7 +108,7 @@ The steps below need GitHub CLI 2.83.0 or later. The quickstart commands work wi
      npx github:jeremywhiteford/repo-baseline#$SHA owner/repo --dry-run
    ```
 
-The shorter command with `#v0.3.6` gets the commit that the tag points to on GitHub at the time of the run. The ruleset and the immutable release block a change to the tag, but the shorter command checks no attestation. The walkthrough checks the attestation first, and then runs the commit that the attestation names. GitHub signs the attestation, so it shows what GitHub published. It does not show who wrote the code of the release.
+The quickstart commands check no attestation. The attestation shows what GitHub published. It does not show who wrote the code of the release.
 
 ## Quickstart for an existing repo
 
@@ -147,6 +147,18 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
    ```
 
 4. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR. To require a check from your CI, read [Add a required check](#add-a-required-check).
+
+## Engineering decisions
+
+Each line gives a decision, its trade-off, and the evidence.
+
+- **A dry run stops before the first write.** In `run()`, the line [`if (options.dryRun) return`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.6/src/run.mjs#L754) is the boundary. The code before it only reads. Trade-off: a dry run reads the same state as a real run, so it also needs admin access. Evidence: [AGENTS.md](AGENTS.md#guarantees).
+- **Plan, then apply.** The plan shows `no change` for each request that GitHub already matches. A real run sends only the other requests. Trade-off: if GitHub refuses to read a current value, the command sends the request. Evidence: [Run it again](#run-it-again).
+- **A rerun keeps your settings.** A rerun keeps the approvals, checks, other rules, branch patterns, and merge queue parameters of the `baseline` ruleset. Trade-off: to remove a check or a rule, you must give `--reset`. Evidence: [the v0.3.5 branch pattern run](COMPATIBILITY.md#results), [Remove protections](#remove-protections).
+- **A ruleset, not classic branch protection.** [`rulesetBody()`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.6/src/settings.mjs#L112) makes one ruleset named `baseline` with no bypass. Each run updates it by name. Classic branch protection and other rulesets stay and apply together with it. Trade-off: a private repo on the Free plan gets no ruleset. Evidence: [Existing repos and monorepos](#existing-repos-and-monorepos), [Public and private repos](#public-and-private-repos).
+- **Attested and immutable releases.** From v0.3.3, GitHub signs an attestation for each release. Nobody can move the tag or change the assets of a published release. Trade-off: the quickstart command checks no attestation, and the check needs GitHub CLI 2.83.0 or later. Evidence: [Verify the release](#verify-the-release-before-you-run-it), [RELEASING.md](RELEASING.md#immutable-releases-and-attestations).
+- **Live runs on real repos.** COMPATIBILITY.md gives the release, the date, and the result of each live run, and names the options that no run tested. The [Integration workflow](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/integration.yml) creates a new public repo for each scenario. Trade-off: the workflow starts only by hand, so a PR does not run it. Evidence: [COMPATIBILITY.md](COMPATIBILITY.md#results), [Integration run 48713570279](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48713570279).
+- **A fake `gh` in the unit tests.** The tests give `run()` a fake `gh` that answers from fixed routes, so they make no calls to GitHub. AGENTS.md links each guarantee to the test that proves it. Trade-off: no test compares the fake routes with the real GitHub API. The live runs cover that gap. Evidence: [AGENTS.md](AGENTS.md#guarantees), [Run the tests](#run-the-tests).
 
 ## A real run
 
@@ -216,6 +228,8 @@ On 2026-12-10, release [v0.2.1](https://github.com/jeremywhiteford/repo-baseline
 
 ## What it changes
 
+A starter template gives a new repo its files, but it does not change the settings of the repo on GitHub. This command does both.
+
 A diagram in the contributor guide shows [how a run previews and applies these changes](CONTRIBUTING.md#how-a-run-works).
 
 **Files, in one pull request.** The command adds each file below that the repo does not have. It never changes a file that is already there.
@@ -242,7 +256,7 @@ A diagram in the contributor guide shows [how a run previews and applies these c
 
 **Repo settings.**
 
-- Squash merge only, with the PR title and body as the commit message.
+- Squash merge only, with the PR title and body as the commit message. On a repo that allows rebase merge and not squash merge, the command stops first. See [Keep rebase merge](#keep-rebase-merge).
 - GitHub deletes the PR branch after the merge.
 - Auto-merge is available on a repo that gets a ruleset. The command turns on auto-merge only when the `baseline` ruleset or the classic branch protection of the default branch requires at least one check. On a fresh repo, the first run requires no check, so it leaves auto-merge as it is and the plan tells you to merge the baseline PR, then run again. The second run requires the Conventional Commits check and turns on auto-merge. If the repo already allows auto-merge and no check is required, the baseline PR leaves out `.github/workflows/dependabot-auto-merge.yml`, so that no Dependabot PR merges with no check. A later run with a required check adds the workflow in a new PR. On a repo with no ruleset, the command does not change the auto-merge setting, so auto-merge stays off by default. GitHub ignores that setting on a private repo of a free plan and gives no error.
 - Wiki and Projects are off. Give `--keep` to keep either setting as it is, or to keep squash merge or rebase merge as it is.
@@ -303,8 +317,6 @@ If you make a private repo public later, run the command again. It then turns on
 ## Existing repos and monorepos
 
 Run the command with `--dry-run` first, and read the plan. A run on a repo that already has CI, release bots, or many contributors can change how they work.
-
-[COMPATIBILITY.md](COMPATIBILITY.md) lists the repo types that the command ran on, with the release, the date, and the result. It also lists the limits that the runs found.
 
 | Risk | Severity |
 |---|---|

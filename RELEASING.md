@@ -19,7 +19,7 @@ Step 7 verifies the attestation with `gh release verify`. That step needs GitHub
 Replace `X.Y.Z` with the new version.
 
 1. Open a PR that sets `version` in `package.json` to `X.Y.Z`.
-2. In the same PR, change the README install command to `#vX.Y.Z`. Also change the two `gh release verify` commands in the README to `vX.Y.Z`. Do not change the commands in the `A real run` section. They show the release that made the recorded output.
+2. In the same PR, change the README install command to `#vX.Y.Z`. Also change the two `gh release verify` commands in the README to `vX.Y.Z`. In the `Engineering decisions` section, change the tag in each source line link to `vX.Y.Z`. Make sure that each line number still points to the code that the link names. Do not change the commands in the `A real run` section. They show the release that made the recorded output.
 3. Merge the PR.
 4. Get the commit SHA of the merge:
 
@@ -54,11 +54,13 @@ Replace `X.Y.Z` with the new version.
    npx github:jeremywhiteford/repo-baseline#vX.Y.Z --version
    ```
 
-9. Make sure that the published tag accepts each README command. On an up-to-date `main`, run the test. The `Checked tags` line must show `vX.Y.Z`:
+9. Make sure that the published tag accepts each README command, and that each source line link in the README points to its code. On an up-to-date `main`, run the tests. The `Checked tags` line must show `vX.Y.Z`:
 
    ```sh
-   git fetch --tags && node --test test/cli-options.test.mjs
+   git fetch --tags && node --test test/cli-options.test.mjs test/readme.test.mjs
    ```
+
+   The line link test runs only when the tag is in the local clone. Before the tag exists, the test skips.
 
 10. Do the steps in [Check a new release](COMPATIBILITY.md#check-a-new-release). Update the table in [COMPATIBILITY.md](COMPATIBILITY.md) with the tag, the date, and the result.
 
