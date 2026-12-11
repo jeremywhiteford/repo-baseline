@@ -144,8 +144,12 @@ test('CONTRIBUTING.md tells a team with a different tracker to put the issue key
   assert.match(section, /ABC-123/)
 })
 
-test('CONTRIBUTING.md tells the author to put the issue in the Issue section of the PR template', () => {
-  assert.match(linkSection(), /`## Issue`/)
+test('CONTRIBUTING.md tells the author to put the issue in the PR body', () => {
+  assert.match(linkSection(), /Put the issue in the PR body\./)
+})
+
+test('CONTRIBUTING.md names no PR template heading, because a kept PR template can lack it', () => {
+  assert.doesNotMatch(linkSection(), /`?#{1,6} \w/)
 })
 
 test('the package ships the source of every template file', async () => {
