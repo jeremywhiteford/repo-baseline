@@ -18,6 +18,7 @@ const baseRoutes = () => ({
   [`GET ${BASE}/git/ref/heads/main`]: { object: { sha: 'head-sha' } },
   [`GET ${BASE}/git/commits/head-sha`]: { tree: { sha: 'tree-sha' } },
   [`GET ${BASE}/rulesets`]: [],
+  [`GET ${BASE}/automated-security-fixes`]: { enabled: false, paused: false },
   [`POST ${BASE}/git/trees`]: { sha: 'new-tree' },
   [`POST ${BASE}/git/commits`]: { sha: 'new-commit' },
   [`POST ${BASE}/pulls`]: { html_url: 'https://github.com/octo/app/pull/1' },
@@ -1104,6 +1105,25 @@ test('a dry run on a repo with the full baseline shows no change on each request
 test('a dry run shows the request when Dependabot alerts are off', () => {
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/vulnerability-alerts`]: null }
   assert.equal(requestLine(routes, `${BASE}/vulnerability-alerts`), `PUT ${BASE}/vulnerability-alerts`)
+})
+
+test('a dry run shows no change when automated security fixes are on', () => {
+  const routes = { ...fullBaselineRoutes(), [`GET ${SECURITY_FIXES_PATH}`]: { enabled: true, paused: false } }
+  assert.equal(requestLine(routes, SECURITY_FIXES_PATH), `PUT ${SECURITY_FIXES_PATH}: no change`)
+})
+
+test('a dry run shows the current and new value when automated security fixes are off', () => {
+  const routes = { ...fullBaselineRoutes(), [`GET ${SECURITY_FIXES_PATH}`]: { enabled: false, paused: false } }
+  assert.equal(requestLine(routes, SECURITY_FIXES_PATH), `PUT ${SECURITY_FIXES_PATH}: enabled: false -> true`)
+})
+
+test('a dry run shows an unknown current value when GitHub does not give the automated security fixes state', () => {
+  const routes = { ...fullBaselineRoutes(), [`GET ${SECURITY_FIXES_PATH}`]: null }
+  assert.equal(requestLine(routes, SECURITY_FIXES_PATH), `PUT ${SECURITY_FIXES_PATH}: enabled: unknown -> true`)
+})
+
+test('the fake gh gives the automated security fixes state of a new repo', () => {
+  assert.equal(requestLine(baseRoutes(), SECURITY_FIXES_PATH), `PUT ${SECURITY_FIXES_PATH}: enabled: false -> true`)
 })
 
 test('a dry run shows the request when private vulnerability reporting is off', () => {
