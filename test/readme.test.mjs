@@ -53,8 +53,11 @@ const intro = () => readme().split(/^## /m)[0]
 const relativeLinks = (text) => [...text.matchAll(RELATIVE_LINK)].map(([, target]) => target)
 const headingSlug = (heading) => heading.toLowerCase().replace(/[^\w\- ]/g, '').replaceAll(' ', '-')
 const headingAnchors = () => [...readme().matchAll(HEADING)].map(([, heading]) => `#${headingSlug(heading)}`)
+const withoutFragment = (target) => target.split('#')[0]
 const linkResolves = (target) =>
-  target.startsWith('#') ? headingAnchors().includes(target) : existsSync(new URL(`../${target}`, import.meta.url))
+  target.startsWith('#')
+    ? headingAnchors().includes(target)
+    : existsSync(new URL(`../${withoutFragment(target)}`, import.meta.url))
 
 test('the README links to each task start point before its first section', () => {
   const missing = TASK_LINKS.filter((target) => !relativeLinks(intro()).includes(target))
@@ -147,4 +150,64 @@ const KEEP_ROW = /^\| `--keep <setting>` \|.*$/m
 test('the README options table names each setting that --keep accepts', () => {
   const [row] = readme().match(KEEP_ROW)
   assert.deepEqual(KEEPABLE_SETTINGS.filter((setting) => !row.includes(`\`${setting}\``)), [])
+})
+
+const CHANGE_LABELS = ['**Merge rules.**', '**Settings.**', '**Files.**']
+
+test('the README intro names each kind of change that a run makes', () => {
+  const missing = CHANGE_LABELS.filter((label) => !intro().includes(`- ${label}`))
+  assert.deepEqual(missing, [])
+})
+
+test('the README intro says that a required check for the app tests comes from the target repo', () => {
+  assert.match(intro(), /CI workflow of your repo[^\n]*`--check`/)
+})
+
+test('the README intro has no command block', () => {
+  assert.equal(intro().includes('```'), false)
+})
+
+const DECISIONS_HEADING = '## Engineering decisions'
+const DECISION_LINKS = [
+  'AGENTS.md#guarantees',
+  'COMPATIBILITY.md#results',
+  `${REPO_URL}/actions/workflows/integration.yml`,
+  'RELEASING.md#immutable-releases-and-attestations',
+  '#verify-the-release-before-you-run-it',
+  '#run-it-again',
+  '#run-the-tests',
+]
+const DRY_RUN_BOUNDARY = 'if (options.dryRun) return'
+const SOURCE_LINE_LINK = /\[`([^`]+)`\]\((src\/[^)#]+)#L(\d+)\)/g
+
+const decisions = () => sections().find((section) => section.startsWith(`${DECISIONS_HEADING}\n`)) ?? ''
+const decisionItems = () => decisions().split('\n').filter((line) => line.startsWith('- '))
+const sourceLines = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8').split('\n')
+const lineOf = (path, code) => sourceLines(path).findIndex((line) => line.includes(code)) + 1
+
+test('the README engineering decisions section links to the evidence of each decision', () => {
+  const targets = linkTargets(decisions())
+  const missing = DECISION_LINKS.filter((target) => !targets.includes(target))
+  assert.deepEqual(missing, [])
+})
+
+test('each README engineering decision gives a trade-off and a link', () => {
+  const items = decisionItems()
+  const incomplete = items.filter((item) => !item.includes('Trade-off:') || linkTargets(item).length === 0)
+  assert.ok(items.length >= 7, `${items.length} decisions`)
+  assert.deepEqual(incomplete, [])
+})
+
+test('the README links the dry run boundary to its line in src/run.mjs', () => {
+  const link = `src/run.mjs#L${lineOf('src/run.mjs', DRY_RUN_BOUNDARY)}`
+  assert.ok(linkTargets(decisions()).includes(link), link)
+})
+
+test('each README link to a source line points to the code that the link names', () => {
+  const links = [...readme().matchAll(SOURCE_LINE_LINK)]
+  const wrong = links
+    .filter(([, code, path, line]) => !sourceLines(path)[line - 1]?.includes(code.replace(/\(\)$/, '')))
+    .map(([link]) => link)
+  assert.ok(links.length > 0)
+  assert.deepEqual(wrong, [])
 })

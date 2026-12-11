@@ -2,7 +2,19 @@
 
 [![Tests workflow status on main](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/tests.yml?query=branch%3Amain) [![Latest published release](https://img.shields.io/github/v/release/jeremywhiteford/repo-baseline)](https://github.com/jeremywhiteford/repo-baseline/releases/latest) [![MIT license](https://img.shields.io/github/license/jeremywhiteford/repo-baseline)](LICENSE)
 
-One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have. It helps a solo maintainer, a small agency, or a team admin who starts new repos often and wants each repo to get the same setup.
+One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
+
+It is for a solo developer, a small agency, or a team admin who starts new repos often and wants the same setup on each repo.
+
+A run changes three things on GitHub:
+
+- **Merge rules.** Each change to the default branch must go through a pull request (PR). Force pushes and branch deletion are blocked. A PR can also need approvals or checks that pass.
+- **Settings.** Squash merge becomes the only merge method. Dependabot and the security features of your GitHub plan turn on. GitHub Actions can run only actions that GitHub owns, pinned to a full commit SHA.
+- **Files.** The command opens the baseline PR with the missing workflow and contributor files. It never changes a file that the repo already has.
+
+The rules and the settings change during the run. The files get to the default branch only when you merge the baseline PR. A preview (`--dry-run`) shows each change and changes nothing. A comparison (`--compare`) shows which files are different from the current templates.
+
+The command adds no tests for your app. To require your tests on each PR, give the check name from the CI workflow of your repo to `--check`.
 
 Go to the steps for your task:
 
@@ -147,6 +159,18 @@ Start with a dry run. It shows the plan and changes nothing in the repo.
    ```
 
 4. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR. To require a check from your CI, read [Add a required check](#add-a-required-check).
+
+## Engineering decisions
+
+Each line gives a decision, its trade-off, and the evidence.
+
+- **A dry run stops before the first write.** In `run()`, the line [`if (options.dryRun) return`](src/run.mjs#L754) is the boundary. The code before it only reads. Trade-off: a dry run reads the same state as a real run, so it also needs admin access. Evidence: [AGENTS.md](AGENTS.md#guarantees).
+- **Plan, then apply.** The plan shows `no change` for each request that GitHub already matches. A real run sends only the other requests. Trade-off: if GitHub refuses to read a current value, the command sends the request. Evidence: [Run it again](#run-it-again).
+- **A rerun keeps your settings.** A rerun keeps the approvals, checks, other rules, branch patterns, and merge queue parameters of the `baseline` ruleset. Trade-off: to remove a check or a rule, you must give `--reset`. You must also give `--keep` on each run. Evidence: [the v0.3.5 branch pattern run](COMPATIBILITY.md#results), [Remove protections](#remove-protections).
+- **A ruleset, not classic branch protection.** [`rulesetBody()`](src/settings.mjs#L112) makes one ruleset named `baseline` with no bypass. Each run updates it by name. Classic branch protection and other rulesets stay and apply together with it. Trade-off: a private repo on the Free plan gets no ruleset. Evidence: [Existing repos and monorepos](#existing-repos-and-monorepos), [Public and private repos](#public-and-private-repos).
+- **Attested and immutable releases.** From v0.3.3, GitHub signs an attestation for each release. Nobody can move the tag or change the assets of a published release. Trade-off: the quickstart command checks no attestation, and the check needs GitHub CLI 2.83.0 or later. Evidence: [Verify the release](#verify-the-release-before-you-run-it), [RELEASING.md](RELEASING.md#immutable-releases-and-attestations).
+- **Live runs on real repos.** COMPATIBILITY.md gives the release, the date, and the result of each live run, and names the options that no run tested. The [Integration workflow](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/integration.yml) creates a new public repo for each scenario. Trade-off: the workflow starts only by hand, so a PR does not run it. Evidence: [COMPATIBILITY.md](COMPATIBILITY.md#results), [Integration run 48713570279](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48713570279).
+- **A fake `gh` in the unit tests.** The tests give `run()` a fake `gh` that answers from fixed routes, so they make no calls to GitHub. AGENTS.md links each guarantee to the test that proves it. Trade-off: no test compares the fake routes with the real GitHub API. The live runs cover that gap. Evidence: [AGENTS.md](AGENTS.md#guarantees), [Run the tests](#run-the-tests).
 
 ## A real run
 
