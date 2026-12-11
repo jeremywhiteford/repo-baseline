@@ -9,7 +9,7 @@ It is for a solo developer, a small agency, or a team admin who starts new repos
 A run changes three things on GitHub:
 
 - **Merge rules.** Each change to the default branch must go through a pull request (PR). Force pushes and branch deletion are blocked. A PR can also need approvals or checks that pass.
-- **Settings.** Squash merge becomes the only merge method. Dependabot and the security features of your GitHub plan turn on. GitHub Actions can run only actions that GitHub owns, pinned to a full commit SHA.
+- **Settings.** Squash merge becomes the only merge method. On a repo that allows rebase merge and not squash merge, the command stops first, unless `--keep` [keeps the merge settings](#keep-a-repo-setting). Dependabot and the security features of your GitHub plan turn on. With a Renovate config, Dependabot security updates stay off. GitHub Actions can run only actions that GitHub owns, pinned to a full commit SHA. If a workflow uses another action, the command leaves the actions permissions as they are and names the cause.
 - **Files.** The command opens the baseline PR with the missing workflow and contributor files. It never changes a file that the repo already has.
 
 The rules and the settings change during the run. The files get to the default branch only when you merge the baseline PR. A preview (`--dry-run`) shows each change and changes nothing. A comparison (`--compare`) shows which files are different from the current templates.
