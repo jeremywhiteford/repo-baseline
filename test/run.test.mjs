@@ -1014,8 +1014,15 @@ test('requires the title check that a workflow the repo wrote reports', () => {
 
 test('a dry run names the workflow that holds the existing title check', () => {
   const { lines } = runWith(withOwnTitleJob(), [REPO, '--dry-run'])
-  assert.ok(lines.some((line) => line.includes(`${OWN_TITLE_PATH} has a job named ${TITLE_CHECK}`) && line.includes(`leaves out ${TITLE_WORKFLOW}`)), lines.join('\n'))
+  assert.ok(lines.includes(`${OWN_TITLE_PATH} has a job named ${TITLE_CHECK}, so the command does not add ${TITLE_WORKFLOW}.`), lines.join('\n'))
   assert.equal(lines.some((line) => line.includes('not required yet')), false)
+})
+
+test('a rerun with every other template file does not name a baseline PR for the existing title check', () => {
+  const routes = withOnlyMissing(withOwnTitleJob(), TITLE_WORKFLOW)
+  const { lines, writes } = runWith(routes, [REPO, '--dry-run'])
+  assert.equal(writes.length, 0)
+  assert.equal(lines.some((line) => line.includes(TITLE_CHECK) && line.includes('baseline PR')), false, lines.join('\n'))
 })
 
 test('gives no second title check warning when the repo job uses a title check action', () => {
