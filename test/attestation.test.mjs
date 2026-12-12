@@ -8,6 +8,8 @@ import { documentedInvocations, freshDir } from './pinned-cli.mjs'
 const readText = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8')
 const SECURITY_DOC = readText('docs/security.md')
 const RELEASING = readText('RELEASING.md')
+const ADR_RELEASES = readText('docs/adr/0005-attested-immutable-releases.md')
+const VERIFY_LINK = 'docs/security.md#verify-the-release-before-you-run-it'
 const PACKAGE_TAG = `v${JSON.parse(readText('package.json')).version}`
 const PINNED_SHA = '#$SHA '
 const ATTESTED_SHA = '0123456789abcdef0123456789abcdef01234567'
@@ -83,8 +85,15 @@ test('the security doc verify section links to the GitHub CLI install docs', () 
   assert.ok(verifySection().includes(GH_INSTALL_DOCS), verifySection())
 })
 
-test('the security doc and the release process name the same first release with an attestation', () => {
-  const named = [SECURITY_DOC, RELEASING].map((text) => text.match(FIRST_ATTESTED)?.[1])
-  assert.ok(named[0], 'The security doc names no first release with an attestation.')
-  assert.deepEqual(named, [named[0], named[0]])
+test('the security doc names the first release with an attestation', () => {
+  assert.match(SECURITY_DOC, FIRST_ATTESTED)
+})
+
+test('only the security doc names the first release with an attestation', () => {
+  const others = [RELEASING, ADR_RELEASES].filter((text) => FIRST_ATTESTED.test(text))
+  assert.deepEqual(others, [])
+})
+
+test('the release process links to the security doc for the first release with an attestation', () => {
+  assert.ok(RELEASING.includes(`](${VERIFY_LINK})`), RELEASING)
 })

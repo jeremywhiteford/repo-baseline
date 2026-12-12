@@ -63,6 +63,7 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - It keeps the merge limit, timeout and build limit of the merge queue. Test: [a rerun preserves custom merge queue parameters](test/run.test.mjs)
 - It keeps the bypass actors. Test: [a rerun keeps the bypass actors of the installed ruleset](test/run.test.mjs)
 - It keeps the enforcement. Test: [a rerun keeps the installed enforcement evaluate or disabled](test/run.test.mjs)
+- It keeps the thread resolution and the enforcement on create. Test: [a rerun keeps the review thread resolution that the owner turned off](test/rulesets.test.mjs)
 - With bypass actors and no other change, it shows `no change` for the ruleset. Test: [a dry run shows no change on the ruleset when the installed ruleset has bypass actors and evaluate enforcement](test/run.test.mjs)
 - A dry run shows the bypass actors and the enforcement that it keeps. Test: [a dry run shows the bypass actors and the enforcement that a rerun keeps](test/run.test.mjs)
 - With bypass actors, a dry run and a real run send the same ruleset request. Test: [a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors](test/run.test.mjs)
@@ -73,8 +74,13 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - A first run does the same. Test: [a first run sends no bypass actor and active enforcement](test/run.test.mjs)
 - A dry run with `--reset` names each bypass actor that the write removes. Test: [a dry run with the reset flag names each bypass actor that the ruleset write removes](test/run.test.mjs)
 - A dry run with `--reset` names the enforcement change. Test: [a dry run with the reset flag names the enforcement that the ruleset write changes](test/run.test.mjs)
+- A dry run with `--reset` names the thread resolution and the enforcement on create that change. Test: [a dry run with the reset flag names the review thread resolution that it turns on](test/rulesets.test.mjs)
 - A dry run names each protection that a ruleset write removes. Test: [a dry run with the reset flag names each protection that the ruleset write removes](test/run.test.mjs)
 - A dry run names each merge queue parameter that a ruleset write changes. Test: [a dry run with the reset and merge queue options names each merge queue parameter that changes](test/run.test.mjs)
+
+### Other rulesets named `baseline`
+
+- An organization ruleset or a tag ruleset with the name `baseline` does not change. The command makes a branch ruleset of the repo, and names the other ruleset in a note. Test: [a real run creates a repo ruleset when an organization ruleset is named baseline](test/rulesets.test.mjs)
 
 ### Push warning
 

@@ -38,3 +38,9 @@ for (const flag of HELP_FLAGS) {
     assert.equal(runBin(flag).calledGh, false)
   })
 }
+
+for (const flag of [...HELP_FLAGS, '--version']) {
+  test(`the usage names ${flag}`, () => {
+    assert.ok(USAGE.split(/[\s|[\]]+/).includes(flag), USAGE)
+  })
+}

@@ -19,6 +19,7 @@ const REAL_RUN_DOC = 'docs/real-run.md'
 
 export const docPaths = (root) => [
   'README.md',
+  'RECOVERY.md',
   ...readdirSync(join(root, DOCS_DIR), { recursive: true })
     .filter((path) => path.endsWith('.md'))
     .map((path) => join(DOCS_DIR, path))
