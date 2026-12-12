@@ -67,3 +67,13 @@ test('finds no pull_request trigger in a workflow without it', () => {
     assert.equal(hasPullRequestTrigger(triggered(on)), false, on)
   }
 })
+
+test('reads the job names of a workflow with CRLF line endings', () => {
+  const text = workflow(`  a:\n    name: "Lint"\n  b:\n    name: Tests # unit\n`).replaceAll('\n', '\r\n')
+  assert.deepEqual(jobNames(text), ['Lint', 'Tests'])
+})
+
+test('finds the triggers of a workflow with CRLF line endings', () => {
+  const text = triggered('on: [pull_request, merge_group]').replaceAll('\n', '\r\n')
+  assert.deepEqual([hasPullRequestTrigger(text), hasMergeGroupTrigger(text)], [true, true])
+})

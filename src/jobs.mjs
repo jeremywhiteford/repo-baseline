@@ -3,6 +3,9 @@ const JOB_KEY = /^\s*([\w-]+):\s*(#.*)?$/
 const NAME = /^\s*name:\s*(.+)$/
 const QUOTED = /^(['"])(.*)\1(\s+#.*)?$/
 const COMMENT = /\s+#.*$/
+const CARRIAGE_RETURN = /\r\n?/g
+
+const splitLines = (text) => text.replace(CARRIAGE_RETURN, '\n').split('\n')
 
 const indent = (line) => line.length - line.trimStart().length
 
@@ -36,7 +39,7 @@ const jobName = ({ key, lines }) => {
 }
 
 export function jobNames(workflowText) {
-  const lines = jobsBlock(workflowText.split('\n'))
+  const lines = jobsBlock(splitLines(workflowText))
   return lines.length ? splitJobs(lines).map(jobName) : []
 }
 
@@ -56,7 +59,7 @@ const onBlock = (lines) => {
 }
 
 const hasTrigger = (workflowText, inlinePattern, entryPattern) => {
-  const { inline, block } = onBlock(workflowText.split('\n'))
+  const { inline, block } = onBlock(splitLines(workflowText))
   if (inline.trim()) return inlinePattern.test(inline.replace(COMMENT, ''))
   const keyIndent = block.length ? indent(block[0]) : 0
   return block.some((line) => indent(line) === keyIndent && entryPattern.test(line))
