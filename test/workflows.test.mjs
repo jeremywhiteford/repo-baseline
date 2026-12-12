@@ -22,3 +22,7 @@ test('a new push to a PR cancels the older test run of that PR', () => {
     ['cancel-in-progress', "${{ github.event_name == 'pull_request' }}"],
   ])
 })
+
+test('the integration job reads its token only after the integration environment allows it', () => {
+  assert.equal(workflow('integration.yml').get('jobs').get('scenarios').get('environment'), 'integration')
+})
