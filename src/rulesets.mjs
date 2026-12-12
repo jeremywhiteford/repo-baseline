@@ -154,6 +154,7 @@ const installedRules = (gh, repo, { id }, branch) => {
     bypassActors: (detail?.bypass_actors ?? []).map(bypassActor),
     enforcement: detail?.enforcement ?? DEFAULT_ENFORCEMENT,
     strict: ruleParameters(rules, 'required_status_checks')?.strict_required_status_checks_policy,
+    skipOnCreate: ruleParameters(rules, 'required_status_checks')?.do_not_enforce_on_create,
   }
 }
 

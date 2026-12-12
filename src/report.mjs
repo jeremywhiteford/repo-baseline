@@ -157,17 +157,20 @@ const queueChangeLines = (described, repo) =>
     .filter((changes) => changes.length)
     .map((changes) => `Changes the merge queue: ${changes.join(', ')}`)
 
-const STRICT = 'strict_required_status_checks_policy'
+const TIGHTENED_SETTINGS = [
+  ['required_status_checks', 'strict_required_status_checks_policy', false, true],
+  ['pull_request', 'required_review_thread_resolution', false, true],
+  ['required_status_checks', 'do_not_enforce_on_create', true, false],
+]
 
-const strictChange = (before, after) => {
-  const installed = ruleParameters(before, 'required_status_checks')?.[STRICT]
-  const wanted = ruleParameters(after, 'required_status_checks')?.[STRICT]
-  return installed === false && wanted === true ? [`required_status_checks.${STRICT} (false -> true)`] : []
-}
+const settingChange = (before, after, [type, field, from, to]) =>
+  ruleParameters(before, type)?.[field] === from && ruleParameters(after, type)?.[field] === to ? [`${type}.${field} (${from} -> ${to})`] : []
+
+const tightenedSettings = (before, after) => TIGHTENED_SETTINGS.flatMap((setting) => settingChange(before, after, setting))
 
 const enforcementChange = (before, after) => (before !== undefined && before !== after ? [`enforcement (${before} -> ${after})`] : [])
 
-const policyChanges = ({ request, current }) => [...enforcementChange(current.enforcement, request.body.enforcement), ...strictChange(current.rules ?? [], request.body.rules)]
+const policyChanges = ({ request, current }) => [...enforcementChange(current.enforcement, request.body.enforcement), ...tightenedSettings(current.rules ?? [], request.body.rules)]
 
 const enforcementLines = (described, repo) =>
   described

@@ -139,7 +139,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const policy = findBaseline(rulesets) && !reset ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
   const wantsQueue = mergeQueue || kept.mergeQueue
   const queued = wantsQueue && canMergeQueue(state)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict }
+  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict, skipOnCreate: kept.skipOnCreate }
   const classic = readClassicProtection(gh, repo, state.branch)
   const gated = kept.checks.length + required.length + classic.checks.length > 0
   const allowed = state.current.allow_auto_merge === true

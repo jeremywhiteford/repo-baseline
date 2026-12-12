@@ -74,3 +74,57 @@ test('reads the target from the ruleset detail when the list entry has no target
   assert.equal(rulesetWrite(runWith(withListed(entry, tagDetail)).writes).method, 'POST')
   assert.equal(rulesetWrite(runWith(withListed(entry, branchDetail)).writes).method, 'PUT')
 })
+
+const installedDetail = () => ({
+  target: 'branch',
+  enforcement: 'active',
+  conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } },
+  rules: [
+    { type: 'pull_request', parameters: { required_approving_review_count: 0, required_review_thread_resolution: false } },
+    { type: 'required_status_checks', parameters: { strict_required_status_checks_policy: true, do_not_enforce_on_create: true, required_status_checks: [{ context: 'Tests' }] } },
+  ],
+})
+
+const rerunRoutes = () => withListed(listed(), { [`GET ${BASE}/rulesets/${BASELINE_ID}`]: installedDetail() })
+
+const sentParameters = (writes, type) => rulesetWrite(writes).body.rules.find((rule) => rule.type === type).parameters
+
+test('a rerun keeps the review thread resolution that the owner turned off', () => {
+  const { writes } = runWith(rerunRoutes())
+  assert.equal(sentParameters(writes, 'pull_request').required_review_thread_resolution, false)
+})
+
+test('a rerun keeps the status checks setting that skips enforcement on create', () => {
+  const { writes } = runWith(rerunRoutes())
+  assert.equal(sentParameters(writes, 'required_status_checks').do_not_enforce_on_create, true)
+})
+
+test('a rerun with the reset flag sends review thread resolution on', () => {
+  const { writes } = runWith(rerunRoutes(), [REPO, '--reset', '--check', 'Tests'])
+  assert.equal(sentParameters(writes, 'pull_request').required_review_thread_resolution, true)
+})
+
+test('a rerun with the reset flag enforces the status checks on create', () => {
+  const { writes } = runWith(rerunRoutes(), [REPO, '--reset', '--check', 'Tests'])
+  assert.equal(sentParameters(writes, 'required_status_checks').do_not_enforce_on_create, false)
+})
+
+test('a first run enforces the status checks on create', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
+  assert.equal(sentParameters(writes, 'required_status_checks').do_not_enforce_on_create, false)
+})
+
+test('a dry run with the reset flag names the review thread resolution that it turns on', () => {
+  const { lines } = runWith(rerunRoutes(), [REPO, '--reset', '--check', 'Tests', '--dry-run'])
+  assert.ok(lines.some((line) => line.includes('pull_request.required_review_thread_resolution (false -> true)')), lines.join('\n'))
+})
+
+test('a dry run with the reset flag names the enforcement on create that it turns on', () => {
+  const { lines } = runWith(rerunRoutes(), [REPO, '--reset', '--check', 'Tests', '--dry-run'])
+  assert.ok(lines.some((line) => line.includes('required_status_checks.do_not_enforce_on_create (true -> false)')), lines.join('\n'))
+})
+
+test('a bare rerun shows no change for the kept thread resolution and enforcement on create', () => {
+  const { lines } = runWith(rerunRoutes(), [REPO, '--dry-run'])
+  assert.equal(lines.some((line) => /(required_review_thread_resolution|do_not_enforce_on_create) \(/.test(line)), false, lines.join('\n'))
+})
