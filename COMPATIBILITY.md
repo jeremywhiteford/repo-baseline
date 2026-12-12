@@ -1,10 +1,10 @@
 # Compatibility results
 
-This file lists the repo types that a person ran the CLI on, the release that ran, and the result. Last check: 2026-12-11.
+This file lists the repo types that a person ran the CLI on, the release that ran, and the result. Last check: 2026-12-12.
 
 ## Results
 
-Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free plan" means a personal account on the GitHub Free plan. "Org plan" means an organization plan that allows a ruleset on a private repo. Each test repo held synthetic content only.
+Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free plan" means a personal account on the GitHub Free plan. "Org plan" means an organization plan that allows a ruleset on a private repo. Unless a row names an established repo, each test repo held synthetic content only.
 
 | Scenario | Tag | Date | Plan limits | Result | Evidence |
 |---|---|---|---|---|---|
@@ -70,6 +70,10 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free pl
 | Existing org repos with a second ruleset on the default branch, public and private | v0.3.10 | 2026-12-11 | Org plan | Pass. Both rulesets stay the same. On the public repo, `--reset --dry-run` names the merge queue and the `Tests` check as removals, and the up-to-date setting as a change. On the private repo, it names only the `Tests` check. | [Steps to reproduce](#steps-for-an-existing-repo) |
 | Integration workflow, all scenarios | v0.3.10 | 2026-12-11 | Free plan | Pass. It ran on main at the release commit `f66f217`, on the GitHub Actions Ubuntu runner. | [Integration run 48934703017](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48934703017) |
 | Release verification | v0.3.10 | 2026-12-11 | None | Pass. The attestation names the merge commit `f66f217`, the tag points to the same commit, and the release is immutable. `npx` with `#v0.3.10` shows version 0.3.10. | [Verify the release](README.md#verify-the-release-before-you-run-it) |
+| First run on an established private org repo with 34 workflows, review rules of its own, and only rebase merge allowed | v0.3.9 | 2026-12-11 | Org plan | Pass, with one defect. With both merge settings kept, the run opened the baseline PR with 4 files. The auto-merge workflow and CONTRIBUTING.md described squash merge. v0.3.10 fixes this. A repo test refused the `node-version` line in the title workflow, so the PR removed the line. The PR merged after 2 reviews. | [Keep rebase merge](README.md#keep-rebase-merge) |
+| Runs after the baseline PR merges on that repo | v0.3.10 | 2026-12-12 | Org plan | Pass. The next run added the Conventional Commits check to the ruleset. The owner then turned off the up-to-date setting to match the merge rules of the repo. A dry run keeps that setting and shows `no change` on each request. | [Run it again](README.md#run-it-again) |
+| First run on an established private repo with a title check job under another name | v0.3.9 | 2026-12-11 | Personal plan that allows a ruleset on a private repo | Pass, after one change to the repo. The command leaves out its title workflow only when the job name is `Conventional Commits`. Before the run, the repo renamed its job and the required check in its own ruleset. The baseline PR added 5 files. A dry run with v0.3.10 shows `no change` on each request. | [Steps to reproduce](#steps-for-an-existing-repo) |
+| First run on an established private repo with a scheduled job and a hosted CMS app that both commit to the default branch | v0.3.9 | 2026-12-11 | Personal plan that allows a ruleset on a private repo | Pass, with a bypass actor. Before the run, the scheduled job changed to push a branch for a PR. The owner added the CMS app as a bypass actor in the `baseline` ruleset. The baseline PR added 6 files. The next run added the title check and kept the bypass actor. A dry run with v0.3.10 shows `no change`. Nobody saved in the CMS after the run, so the bypass is not proven. | [Run it again](README.md#run-it-again) |
 
 [matrix]: https://github.com/jeremywhiteford/repo-baseline/issues/104#issuecomment-7604256201
 
