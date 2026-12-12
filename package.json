@@ -3,6 +3,7 @@
   "version": "0.3.10",
   "description": "Give every GitHub repo the same rulesets, merge settings, and CI checks.",
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/jeremywhiteford/repo-baseline.git" },
   "type": "module",
   "bin": { "repo-baseline": "bin/repo-baseline.mjs" },
   "files": ["bin", "src", ".github/workflows/conventional-commits.yml", ".github/workflows/dependabot-auto-merge.yml", ".github/scripts", ".github/dependabot.yml", ".github/pull_request_template.md", "templates", "SECURITY.md"],
