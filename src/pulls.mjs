@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 import { NOT_FOUND, read, requestError, write } from './requests.mjs'
 
 export const BRANCH = 'repo-baseline'
@@ -37,20 +39,29 @@ const pullStep = (gh, repo, { branch }, files, log) => ({
 
 const isBaselinePull = (pull, base) => pull.title === PR_TITLE && pull.base?.ref === base
 
-const madeByBaseline = (gh, repo, ref) => read(gh, `repos/${repo}/git/commits/${ref.object.sha}`)?.message === PR_TITLE
+const blobSha = (content) => createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest('hex')
 
-const existingPullRequest = (gh, repo, base) => {
-  const ref = read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)
-  if (!ref) return NO_BRANCH
+const addsFile = (changed, { path, content }) =>
+  changed.some(({ filename, status, sha }) => filename === path && status === 'added' && sha === blobSha(content))
+
+const addsOnly = (changed, files) => changed.length === files.length && files.every((file) => addsFile(changed, file))
+
+const madeByBaseline = (gh, repo, base, files) => {
+  const compared = read(gh, `repos/${repo}/compare/${base}...${BRANCH}`)
+  return compared?.ahead_by === 1 && compared.commits?.[0]?.commit?.message === PR_TITLE && addsOnly(compared.files ?? [], files)
+}
+
+const existingPullRequest = (gh, repo, base, files) => {
+  if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return NO_BRANCH
   const owner = repo.split('/')[0]
   const pulls = read(gh, `repos/${repo}/pulls?head=${owner}%3A${BRANCH}&state=open`) ?? []
   const url = pulls.find((candidate) => isBaselinePull(candidate, base))?.html_url
-  return { branchExists: true, base, url, resumable: !url && madeByBaseline(gh, repo, ref) }
+  return { branchExists: true, base, url, resumable: !url && madeByBaseline(gh, repo, base, files) }
 }
 
 export const isStale = (pending) => pending.branchExists && !pending.url && !pending.resumable
 
-export const pendingFor = (gh, repo, branch, files) => (files.length ? existingPullRequest(gh, repo, branch) : NO_BRANCH)
+export const pendingFor = (gh, repo, branch, files) => (files.length ? existingPullRequest(gh, repo, branch, files) : NO_BRANCH)
 
 export const pullRequestSteps = (gh, repo, { state, files, pending }, log) => {
   if (!files.length || pending.url || isStale(pending)) return []

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 
 import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
@@ -473,9 +474,21 @@ for (const [index, failed] of PULL_WRITES.entries()) {
 
 const openPullsPath = (head) => `${BASE}/pulls?head=octo%3A${head}&state=open`
 
+const blobSha = (content) => createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest('hex')
+
+const comparison = (routes, sha) => {
+  const commit = routes[`GET ${BASE}/git/commits/${sha}`]
+  const files = routes[`GET ${BASE}/git/trees/${commit.tree.sha}`].tree.map(({ path, content }) => ({ filename: path, status: 'added', sha: blobSha(content) }))
+  return { ahead_by: 1, commits: [{ commit: { message: commit.message } }], files }
+}
+
 const STATE_AFTER_WRITE = {
+  [`POST ${BASE}/git/trees`]: (routes, { body }, data) => ({ [`GET ${BASE}/git/trees/${data.sha}`]: { tree: body.tree } }),
   [`POST ${BASE}/git/commits`]: (routes, { body }, data) => ({ [`GET ${BASE}/git/commits/${data.sha}`]: { message: body.message, tree: { sha: body.tree } } }),
-  [`POST ${BASE}/git/refs`]: (routes, { body }) => ({ [`GET ${BASE}/git/ref/heads/${body.ref.replace('refs/heads/', '')}`]: { object: { sha: body.sha } } }),
+  [`POST ${BASE}/git/refs`]: (routes, { body }) => ({
+    [`GET ${BASE}/git/ref/heads/${body.ref.replace('refs/heads/', '')}`]: { object: { sha: body.sha } },
+    [`GET ${BASE}/compare/main...${body.ref.replace('refs/heads/', '')}`]: comparison(routes, body.sha),
+  }),
   [`POST ${BASE}/pulls`]: (routes, { body }, data) => ({ [`GET ${openPullsPath(body.head)}`]: [{ html_url: data.html_url, title: body.title, base: { ref: body.base }, head: { ref: body.head } }] }),
   [`PATCH ${BASE}`]: (routes, { body }) => ({ [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], ...body } }),
 }
@@ -509,9 +522,29 @@ test('a dry run after a failed pull request write shows that it opens the baseli
   assert.ok(lines.some((line) => line.startsWith('Open the baseline PR from the branch repo-baseline: ')))
 })
 
+const COMPARE_PATH = `GET ${BASE}/compare/main...repo-baseline`
+
+const withChangedComparison = (change) => {
+  const routes = stateAfterFailedPull()
+  return { ...routes, [COMPARE_PATH]: change(routes[COMPARE_PATH]) }
+}
+
+const BRANCH_CHANGES = {
+  'adds a file with other content': (compared) => ({ ...compared, files: compared.files.map((file, index) => (index === 0 ? { ...file, sha: 'b'.repeat(40) } : file)) }),
+  'adds one more file': (compared) => ({ ...compared, files: [...compared.files, { filename: 'run.sh', status: 'added', sha: 'c'.repeat(40) }] }),
+  'has one more commit': (compared) => ({ ...compared, ahead_by: 2, commits: [...compared.commits, { commit: { message: 'ci: add the repo baseline' } }] }),
+}
+
+for (const [name, change] of Object.entries(BRANCH_CHANGES)) {
+  test(`tells the user to rename a baseline branch that ${name} than the command planned`, () => {
+    const { writes, lines } = runWith(withChangedComparison(change))
+    assert.equal(writes.some(isPullWrite), false)
+    assert.ok(lines.some((line) => line.includes('Rename the branch repo-baseline on GitHub, then run again')))
+  })
+}
+
 test('still tells the user to rename a baseline branch whose head commit the command did not make', () => {
-  const routes = { ...withBaselineBranch([]), [`GET ${BASE}/git/commits/old-commit`]: { message: 'feat: add a page', tree: { sha: 'tree' } } }
-  const { writes, lines } = runWith(routes)
+  const { writes, lines } = runWith(withChangedComparison((compared) => ({ ...compared, commits: [{ commit: { message: 'feat: add a page' } }] })))
   assert.equal(writes.some(isPullWrite), false)
   assert.ok(lines.some((line) => line.includes('Rename the branch repo-baseline on GitHub, then run again')))
 })
