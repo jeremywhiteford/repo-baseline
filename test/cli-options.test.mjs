@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { candidatePackage, docPaths, documentedInvocations, freshDir, ghCalls, isRead, publishedTag, readDocs, rejectedInvocations } from './pinned-cli.mjs'
+import { candidatePackage, docPaths, documentedInvocations, dryRuns, freshDir, isRead, publishedTag, readDocs, rejectedInvocations } from './pinned-cli.mjs'
 
 const readText = (root, path) => readFileSync(join(root, path), 'utf8')
 const packageVersion = (root) => JSON.parse(readText(root, 'package.json')).version
@@ -62,11 +62,11 @@ test('lets an unpublished package version skip the published tag check', () => {
   assert.deepEqual({ ran, failures }, { ran: [HISTORICAL_TAG], failures: [] })
 })
 
-test('each documented command reaches the fake GitHub and sends no write', () => {
-  const runs = ghCalls(candidatePackage(ROOT), invocationsFor(CURRENT_TAG))
-  const silent = runs.filter(({ calls }) => calls.length === 0).map(({ line }) => line)
+test('each documented command as a dry run reaches the end of its plan and sends no write', () => {
+  const runs = dryRuns(candidatePackage(ROOT), invocationsFor(CURRENT_TAG))
+  const failed = runs.filter(({ status }) => status !== 0).map(({ line, stderr }) => `${line}: ${stderr.trim()}`)
   const writes = runs.flatMap(({ calls }) => calls.filter((call) => !isRead(call)).map((call) => call.join(' ')))
-  assert.deepEqual({ silent, writes }, { silent: [], writes: [] })
+  assert.deepEqual({ failed, writes }, { failed: [], writes: [] })
 })
 
 const cliWithoutCompare = (version) => {

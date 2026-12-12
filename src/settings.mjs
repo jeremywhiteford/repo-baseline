@@ -53,7 +53,7 @@ const pullRequestRule = (approvals, installed, methods) => ({
     dismiss_stale_reviews_on_push: false,
     require_code_owner_review: false,
     require_last_push_approval: false,
-    required_review_thread_resolution: true,
+    required_review_thread_resolution: installed.required_review_thread_resolution ?? true,
     allowed_merge_methods: methods,
     ...reviewsTurnedOn(installed),
   },
@@ -96,11 +96,11 @@ const statusCheck = ({ context, appId }) => (appId === undefined ? { context } :
 
 const statusChecks = (checks, kept) => uniqueChecks([...kept, ...checks]).map(statusCheck)
 
-const statusChecksRule = (required, strict) => ({
+const statusChecksRule = (required, strict, skipOnCreate) => ({
   type: 'required_status_checks',
   parameters: {
     strict_required_status_checks_policy: strict,
-    do_not_enforce_on_create: false,
+    do_not_enforce_on_create: skipOnCreate ?? false,
     required_status_checks: required,
   },
 })
@@ -111,7 +111,7 @@ const DEFAULT_SCOPE = { include: ['~DEFAULT_BRANCH'], exclude: [] }
 
 export const DEFAULT_ENFORCEMENT = 'active'
 
-export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE, mergeMethods: methods = DEFAULT_MERGE_METHODS, bypassActors = [], enforcement = DEFAULT_ENFORCEMENT, strict }) {
+export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = {}, reviews = {}, otherRules = [], scope = DEFAULT_SCOPE, mergeMethods: methods = DEFAULT_MERGE_METHODS, bypassActors = [], enforcement = DEFAULT_ENFORCEMENT, strict, skipOnCreate }) {
   const required = statusChecks(checks, kept)
   return {
     name: RULESET_NAME,
@@ -124,7 +124,7 @@ export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = 
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
       pullRequestRule(approvals, reviews, methods),
-      ...(required.length ? [statusChecksRule(required, mergeQueue ? false : (strict ?? true))] : []),
+      ...(required.length ? [statusChecksRule(required, mergeQueue ? false : (strict ?? true), skipOnCreate)] : []),
       ...(mergeQueue ? [mergeQueueRule(queue, methods)] : []),
       ...otherRules,
     ],

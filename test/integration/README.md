@@ -79,7 +79,7 @@ Each wait stops after 15 minutes. On a timeout or a failure, the error gives the
 4. A shim named `gh` records the method and path of each CLI request, without the body or the token. The shim calls the real `gh` with the `PATH` from before the shim, so that a `gh` wrapper does not call the shim again.
 5. The scenario fails when the request log of a CLI run is missing, empty, unreadable, truncated, or not valid JSON, or has a line with no method and path. The error names the CLI run and the line, but not its content. When the CLI stops before it writes a log, the error keeps the CLI error.
 6. A run with no writes must log a read of `repos/<target>`. Without it, the log does not prove that the run sent no writes.
-7. The scenario fails when the CLI sends a write outside the target repo or a `DELETE` request.
+7. The shim refuses a write outside the target repo and a `DELETE` request before it calls the real `gh`. The scenario then fails.
 8. After the CLI runs, the runner reads the repo itself. The scenario fails when the repo has two `baseline` rulesets or two baseline PRs.
 
 For `partial-failure`, the shim fails the request that `INJECT_FAILURE` names, for example `POST repos/<target>/rulesets`.

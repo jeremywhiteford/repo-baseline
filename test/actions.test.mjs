@@ -82,3 +82,8 @@ test('finds an action reference in a flow mapping step of a composite action', (
   const action = 'name: Setup\nruns:\n  using: composite\n  steps:\n    - {uses: third/party@v1}\n'
   assert.deepEqual(actionReferences(action), ['third/party@v1'])
 })
+
+test('finds an action reference in a workflow with CRLF or CR line endings', () => {
+  const lines = ['on: push', 'jobs:', '  a:', '    runs-on: x', '    steps:', '      - uses: x/y@v1', '']
+  for (const ending of ['\r\n', '\r']) assert.deepEqual(actionReferences(lines.join(ending)), ['x/y@v1'], JSON.stringify(ending))
+})
