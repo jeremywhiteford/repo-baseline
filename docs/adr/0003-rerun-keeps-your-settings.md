@@ -10,7 +10,7 @@ The quickstart runs the command two times. The second run reset the approvals to
 
 ## Decision
 
-A rerun reads the installed `baseline` ruleset in [`keptRules`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.12/src/rulesets.mjs#L142) and keeps each protection that the run options leave out. An option changes only its own setting.
+A rerun reads the installed `baseline` ruleset in [`keptRules`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.13/src/rulesets.mjs#L161) and keeps each protection that the run options leave out. An option changes only its own setting.
 
 ## Consequences
 

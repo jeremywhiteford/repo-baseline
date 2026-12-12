@@ -10,7 +10,7 @@ A target repo can already have classic branch protection and other rulesets. The
 
 ## Decision
 
-[`rulesetBody()`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.12/src/settings.mjs#L114) makes one ruleset named `baseline`. A first run gives it no bypass actor, and a rerun keeps the installed bypass actors. Each run updates it by name. The command never writes classic branch protection. GitHub applies all the rules together. The plan names each other ruleset on the default branch, and the classic branch protection when it requires a check.
+[`rulesetBody()`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.13/src/settings.mjs#L114) makes one ruleset named `baseline`. A first run gives it no bypass actor, and a rerun keeps the installed bypass actors. Each run updates it by name. The command never writes classic branch protection. GitHub applies all the rules together. The plan names each other ruleset on the default branch, and the classic branch protection when it requires a check.
 
 ## Consequences
 
