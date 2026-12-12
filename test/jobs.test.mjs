@@ -67,3 +67,23 @@ test('finds no pull_request trigger in a workflow without it', () => {
     assert.equal(hasPullRequestTrigger(triggered(on)), false, on)
   }
 })
+
+test('reads the job names of a workflow with CRLF line endings', () => {
+  const text = workflow(`  a:\n    name: "Lint"\n  b:\n    name: Tests # unit\n`).replaceAll('\n', '\r\n')
+  assert.deepEqual(jobNames(text), ['Lint', 'Tests'])
+})
+
+test('finds the triggers of a workflow with CRLF line endings', () => {
+  const text = triggered('on: [pull_request, merge_group]').replaceAll('\n', '\r\n')
+  assert.deepEqual([hasPullRequestTrigger(text), hasMergeGroupTrigger(text)], [true, true])
+})
+
+test('finds the triggers in a block after an on key with only a comment', () => {
+  const text = triggered('on: # triggers\n  pull_request:\n  merge_group:')
+  assert.deepEqual([hasPullRequestTrigger(text), hasMergeGroupTrigger(text)], [true, true])
+})
+
+test('reads a quoted job key and a flow mapping job', () => {
+  const text = workflow(`  "lint":\n    runs-on: x\n  'test':\n    runs-on: x\n  build: {runs-on: x}\n`)
+  assert.deepEqual(jobNames(text), ['lint', 'test', 'build'])
+})

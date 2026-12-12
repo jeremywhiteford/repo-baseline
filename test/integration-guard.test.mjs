@@ -162,7 +162,7 @@ const runShim = ({ args, input, inject }) => {
   const shimDir = freshDir()
   const log = join(shimDir, 'requests.jsonl')
   installShim(shimDir)
-  const env = { ...process.env, PATH: `${shimDir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: real.path, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
+  const env = { ...process.env, PATH: `${shimDir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: real.path, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '', TARGET_REPO: TARGET }
   const result = spawnSync(join(shimDir, 'gh'), args, { input, encoding: 'utf8', env })
   return { result, log: readFileSync(log, 'utf8'), calledFile: join(real.dir, 'called'), pathFile: join(real.dir, 'path') }
 }
@@ -188,4 +188,20 @@ test('the gh shim fails the injected request without calling GitHub', () => {
   assert.equal(result.status, 1)
   assert.match(result.stderr, /HTTP 500/)
   assert.equal(existsSync(calledFile), false)
+})
+
+test('the gh shim refuses a write to a repo other than the scenario repo without calling GitHub', () => {
+  const args = ['api', '--method', 'PATCH', `repos/${OWNER}/other`, '--input', '-']
+  const { result, calledFile } = runShim({ args, input: '{}' })
+  assert.deepEqual({ status: result.status, called: existsSync(calledFile) }, { status: 1, called: false })
+})
+
+test('the gh shim refuses to delete the scenario repo without calling GitHub', () => {
+  const { result, calledFile } = runShim({ args: ['api', '--method', 'DELETE', `repos/${TARGET}`], input: '' })
+  assert.deepEqual({ status: result.status, called: existsSync(calledFile) }, { status: 1, called: false })
+})
+
+test('the gh shim names the refused write', () => {
+  const { result } = runShim({ args: ['api', '--method', 'POST', 'user/repos', '--input', '-'], input: '{}' })
+  assert.match(result.stderr, /Refused the write POST user\/repos/)
 })

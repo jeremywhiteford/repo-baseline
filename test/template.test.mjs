@@ -196,7 +196,7 @@ test('a path that the manifest does not list has no template source', () => {
 
 const packedFiles = () => {
   const env = { ...process.env, npm_config_cache: mkdtempSync(join(tmpdir(), 'npm-cache-')) }
-  const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { env, encoding: 'utf8' })
+  const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline', '--no-update-notifier'], { env, encoding: 'utf8' })
   const [packed] = Object.values(JSON.parse(output))
   return packed.files.map((file) => file.path)
 }
@@ -232,8 +232,8 @@ test('SECURITY.md is a template file', () => {
 
 test('SECURITY.md sends a reporter to the Report a vulnerability button on the Security tab', () => {
   const { content } = templateFile('SECURITY.md')
-  assert.match(content, /Report a vulnerability/)
-  assert.match(content, /Security/)
+  assert.match(content, /Open the \*\*Security\*\* tab/)
+  assert.match(content, /Select \*\*Report a vulnerability\*\*/)
 })
 
 const guideText = '# Guide\n\nIntro.\n\n## Rules\n\nRule text.\n\n## Links\n\nLink text.\n'

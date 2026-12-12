@@ -98,7 +98,7 @@ const cliRunner = (repo, realGh) => {
     count += 1
     const invocation = `CLI run ${count} (${[repo, ...args].join(' ')})`
     const log = join(dir, `requests-${randomBytes(4).toString('hex')}.jsonl`)
-    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: realGh, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '' }
+    const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: realGh, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '', TARGET_REPO: repo }
     const result = spawnSync(process.execPath, [CLI, repo, ...args], { encoding: 'utf8', env })
     const requests = readRequestLog({ log, invocation, repo, status: result.status, stderr: result.stderr ?? '' })
     const unexpected = unexpectedWrites(requests, repo)
