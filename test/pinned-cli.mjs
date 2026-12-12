@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -14,6 +14,18 @@ const USAGE = 'Usage: repo-baseline'
 const READ_CALL = ['api', '--method', 'GET']
 const BIN = join('bin', 'repo-baseline.mjs')
 const ARCHIVE_LIMIT = 64 * 1024 * 1024
+const DOCS_DIR = 'docs'
+const REAL_RUN_DOC = 'docs/real-run.md'
+
+export const docPaths = (root) => [
+  'README.md',
+  ...readdirSync(join(root, DOCS_DIR), { recursive: true })
+    .filter((path) => path.endsWith('.md'))
+    .map((path) => join(DOCS_DIR, path))
+    .sort(),
+]
+export const currentDocPaths = (root) => docPaths(root).filter((path) => path !== REAL_RUN_DOC)
+export const readDocs = (root, paths) => paths.map((path) => readFileSync(join(root, path), 'utf8')).join('\n')
 
 const createdDirs = []
 process.on('exit', () => createdDirs.forEach((dir) => rmSync(dir, { recursive: true, force: true })))
