@@ -12,6 +12,7 @@ jobs:
   node:
     name: Node ${{ matrix.node-version }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     strategy:
       fail-fast: false
       matrix:
@@ -32,6 +33,7 @@ jobs:
     needs: node
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     steps:
       - name: Check that each Node version passed
         env:
