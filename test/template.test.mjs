@@ -71,8 +71,8 @@ test('the title workflow gives the job read-only access to the repo', () => {
 
 const AUTO_MERGE = '.github/workflows/dependabot-auto-merge.yml'
 
-test('the template Dependabot config puts every action update in one PR', () => {
-  assert.match(templateFile('.github/dependabot.yml').content, /groups:\n\s+github-actions:\n\s+patterns:\n\s+- ["']\*["']/)
+test('the template Dependabot config puts each minor and patch action update in one PR', () => {
+  assert.match(templateFile('.github/dependabot.yml').content, /groups:\n\s+github-actions:\n\s+patterns:\n\s+- "\*"\n\s+update-types:\n\s+- minor\n\s+- patch\n/)
 })
 
 test('the auto-merge workflow is a template file', () => {
@@ -91,9 +91,9 @@ test('the auto-merge workflow skips a push to a Dependabot branch by anyone else
   assert.match(templateFile(AUTO_MERGE).content, /&& github\.actor == 'dependabot\[bot\]'/)
 })
 
-test('the auto-merge workflow turns on auto-merge only for GitHub Actions updates', () => {
+test('the auto-merge workflow turns on auto-merge only for the PR of the minor and patch group', () => {
   const enableJob = templateFile(AUTO_MERGE).content.split('disable-auto-merge:')[0]
-  assert.match(enableJob, /if: .*&& startsWith\(github\.event\.pull_request\.head\.ref, 'dependabot\/github_actions\/'\)\n/)
+  assert.match(enableJob, /if: .*&& startsWith\(github\.event\.pull_request\.head\.ref, 'dependabot\/github_actions\/github-actions-'\)\n/)
 })
 
 test('the auto-merge workflow turns auto-merge off when anyone else pushes to a Dependabot PR', () => {

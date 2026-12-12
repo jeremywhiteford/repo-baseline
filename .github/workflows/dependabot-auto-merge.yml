@@ -10,8 +10,9 @@ permissions:
 jobs:
   auto-merge:
     name: Dependabot auto-merge
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' && startsWith(github.event.pull_request.head.ref, 'dependabot/github_actions/')
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor == 'dependabot[bot]' && startsWith(github.event.pull_request.head.ref, 'dependabot/github_actions/github-actions-')
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     permissions:
       contents: write
       pull-requests: write
@@ -26,6 +27,7 @@ jobs:
     name: Dependabot auto-merge off
     if: github.event.pull_request.user.login == 'dependabot[bot]' && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 2
     permissions:
       contents: write
       pull-requests: write
