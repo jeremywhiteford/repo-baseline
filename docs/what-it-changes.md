@@ -10,8 +10,8 @@ The command adds each file below that the repo does not have, in one PR. It neve
 |---|---|
 | `.github/workflows/conventional-commits.yml` | Checks that each PR title follows [Conventional Commits](https://www.conventionalcommits.org/) |
 | `.github/scripts/check-conventional-title.mjs` | The title check, with no dependencies |
-| `.github/dependabot.yml` | Opens one weekly PR that updates every pinned action. A new release waits 7 days before Dependabot proposes it. |
-| `.github/workflows/dependabot-auto-merge.yml` | Turns on auto-merge for each Dependabot PR that updates GitHub Actions. A person must merge each other Dependabot PR. |
+| `.github/dependabot.yml` | Opens one weekly PR for the minor and patch updates of the pinned actions, and one PR for each major update. A new release waits 7 days before Dependabot proposes it. |
+| `.github/workflows/dependabot-auto-merge.yml` | Turns on auto-merge only for the weekly PR with the minor and patch updates. A person must merge each major update PR and each other Dependabot PR. |
 | `.github/pull_request_template.md` | Gives each new PR a body outline with the headings `What changes`, `Why`, `How to test` and `Issue` |
 | `CONTRIBUTING.md` | Tells contributors about the title format and the merge rules |
 | `SECURITY.md` | Tells a reporter how to send a private vulnerability report. Only a public repo gets this file. |
