@@ -39,25 +39,22 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free pl
 | Rerun on public and private repos already at the baseline | v0.3.10 | 2026-12-11 | Free plan and org plan | Pass. Each request shows `no change`. |
 | Existing org repos with a second ruleset, public and private | v0.3.10 | 2026-12-11 | Org plan | Pass. Both rulesets stay the same. |
 | Integration workflow, all scenarios | v0.3.10 | 2026-12-11 | Free plan | Pass. [Integration run 48934703017](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48934703017) |
-| Release verification | v0.3.10 | 2026-12-11 | None | Pass. The attestation and the tag name `f66f217`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
-| Release verification | v0.3.9 | 2026-12-11 | None | Pass. The attestation and the tag name `4ca1ac1`. |
+| Release verification | v0.3.12 | 2026-12-12 | None | Pass. The attestation and the tag name `61db34b`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
 
 [matrix]: https://github.com/jeremywhiteford/repo-baseline/issues/104#issuecomment-7604256201
 
 ## Limits and workarounds
 
-- A private repo on the Free plan gets no ruleset, so the command leaves out Dependabot auto-merge. Run the command again after you upgrade the plan.
-- A private repo gets no secret scanning, CodeQL, or `SECURITY.md` without a paid licence.
-- A ruleset with 2 approvals blocks a solo owner. Give `--approvals 0`, or ask a second person to approve the PR.
+- [Public and private repos](docs/what-it-changes.md#public-and-private-repos) gives the plan limits of a private repo. [Merge queue](docs/what-it-changes.md#merge-queue) gives the limits of a merge queue.
+- With no bypass actor, a ruleset that needs 1 or more approvals blocks a solo owner. Give `--approvals 0`, or ask a second person to approve the PR.
 - A required check that never reports blocks each PR. Remove the check from the ruleset, or make the workflow report it.
-- A merge queue needs a public repo that an organization owns. On other repos, the command keeps the up-to-date rule.
 - `gh api orgs/<org>/rulesets` gives 404 without the `admin:org` scope. Read `gh api repos/<owner>/<repo>/rules/branches/<branch>` instead.
 
 ## Steps for an existing repo
 
 Use a repo that you own. Steps 1 to 3 change nothing.
 
-1. Save the state: `gh api repos/<owner>/<repo>` and `gh api repos/<owner>/<repo>/rulesets/<id>` for each ruleset.
+1. Save the state with [step 1 of RECOVERY.md](RECOVERY.md#1-save-the-state-before-the-run). Do not do step 1.13, the real run.
 2. Run the command with `--dry-run`, and read the plan.
 3. Run the command with `--compare`. Make sure that the state did not change.
 4. Run the command two times without `--dry-run`. Compare the state with the state from step 1.

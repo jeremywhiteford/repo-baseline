@@ -12,18 +12,18 @@ The command adds each file below that the repo does not have, in one PR. It neve
 | `.github/scripts/check-conventional-title.mjs` | The title check, with no dependencies |
 | `.github/dependabot.yml` | Opens one weekly PR that updates every pinned action. A new release waits 7 days before Dependabot proposes it. |
 | `.github/workflows/dependabot-auto-merge.yml` | Turns on auto-merge for each Dependabot PR that updates GitHub Actions. A person must merge each other Dependabot PR. |
-| `.github/pull_request_template.md` | Gives each new PR a body outline and a line that closes an issue |
+| `.github/pull_request_template.md` | Gives each new PR a body outline with the headings `What changes`, `Why`, `How to test` and `Issue` |
 | `CONTRIBUTING.md` | Tells contributors about the title format and the merge rules |
 | `SECURITY.md` | Tells a reporter how to send a private vulnerability report. Only a public repo gets this file. |
 
-If the repo already has a `Conventional Commits` job that runs on pull requests, the baseline PR leaves out the title workflow.
+If the repo already has a `Conventional Commits` job that runs on pull requests, the baseline PR leaves out the title workflow. The ruleset then requires the `Conventional Commits` check from the job of the repo.
 
 ## Ruleset
 
 The command adds a ruleset named `baseline` on the default branch. A new ruleset has no bypass, so it applies to admins too.
 
 - Changes need a PR. By default the PR needs no approvals.
-- All review conversations must be resolved before the merge.
+- A PR merges only after a person resolves each review conversation.
 - Squash merge is the only merge method, and history stays linear.
 - Force pushes and branch deletion are blocked.
 - The PR branch must be up to date with the default branch. A merge queue replaces this rule.
@@ -47,7 +47,7 @@ Auto-merge:
 - The command turns on auto-merge only when the `baseline` ruleset or classic branch protection requires at least one check.
 - A fresh repo gets auto-merge on the second run, when the ruleset requires the `Conventional Commits` check.
 - If the repo already allows auto-merge and no check is required, the baseline PR leaves out the Dependabot auto-merge workflow. A later run with a required check adds it in a new PR.
-- On a repo with no ruleset, the command does not change the auto-merge setting.
+- On a repo that cannot have a ruleset, such as a private repo on the Free plan, the command does not change the auto-merge setting.
 
 Renovate:
 
@@ -72,7 +72,7 @@ The command reads the visibility of the repo from GitHub. On a private repo, som
 
 | Feature | On a private repo |
 |---|---|
-| Rulesets | Need GitHub Pro, Team, or Enterprise. On a free plan, the repo gets no ruleset and no Dependabot auto-merge workflow. |
+| Rulesets | Need GitHub Pro, Team, or Enterprise. On a free plan, the repo gets no ruleset and no Dependabot auto-merge workflow. The command also removes the `## Branch rules` section from the CONTRIBUTING.md that it adds. |
 | Secret scanning and push protection | Need a GitHub Secret Protection licence. The command skips them. |
 | Code scanning with CodeQL | Needs a GitHub Code Security licence. The command skips it. |
 | Private vulnerability reporting | Works only on a public repo. The command skips it and adds no `SECURITY.md`. |

@@ -10,7 +10,7 @@ A user must be able to check that the code they run is the code of the release.
 
 ## Decision
 
-The repo uses GitHub immutable releases and release attestations, and no tag signing key. From v0.3.3, GitHub signs an attestation for each release, and nobody can move a release tag.
+The repo uses GitHub immutable releases and release attestations, and no tag signing key. GitHub signs an attestation for each release, and nobody can move a release tag. [Verify the release before you run it](../security.md#verify-the-release-before-you-run-it) names the first release with an attestation.
 
 ## Consequences
 

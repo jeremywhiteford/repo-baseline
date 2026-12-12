@@ -12,7 +12,7 @@ A run can change how the CI, release bots, and contributors of a repo work. Do a
 | The wiki and Projects are turned off. | medium |
 | Dependabot security updates open one PR for each known vulnerability. A test monorepo got 7 PRs in 3 minutes. | medium |
 | The up-to-date rule makes each PR rebase after every merge. | low |
-| Classic branch protection and other rulesets stay, and apply together with the ruleset. The plan names them. | low |
+| Classic branch protection and other rulesets stay, and apply together with the ruleset. The plan names each other ruleset on the default branch. It names the classic branch protection only when that protection requires a check. | low |
 
 ## Workflows that push
 

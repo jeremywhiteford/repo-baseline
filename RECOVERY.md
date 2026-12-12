@@ -4,7 +4,7 @@ This runbook saves the state of a repo before a real run, and restores that stat
 
 Do step 1 before the run. Without the saved files, you cannot know the values to restore.
 
-The steps use `gh` and `jq` in bash or zsh. They cover each write of releases v0.3.6 and v0.3.7. The [rehearsal](#rehearsal-evidence) used v0.3.6.
+The steps use `gh` and `jq` in bash or zsh. They cover each write of releases v0.3.6 to v0.3.12, because these releases send the same set of writes. From v0.3.7, a rerun keeps the bypass actors and the enforcement of the installed ruleset. Step 7 restores the full saved ruleset, so the steps stay the same. The [rehearsal](#rehearsal-evidence) used v0.3.6.
 
 ## The writes of a run
 
@@ -105,7 +105,7 @@ The CLI reads the classic branch protection, but it does not write it.
 13. Do the run, and save its output.
 
     ```sh
-    npx github:jeremywhiteford/repo-baseline#v0.3.7 $R 2>&1 | tee run.txt
+    { npx github:jeremywhiteford/repo-baseline#v0.3.12 $R; } 2>&1 | tee run.txt
     ```
 
 ## 2. Find the changes that the run made
@@ -114,9 +114,21 @@ The CLI reads the classic branch protection, but it does not write it.
 
 2. If the run stopped, the line `Applied:` names the writes that succeeded. You do not restore the writes on the line `Not applied:`.
 
-3. Make a folder named `after`. In it, do steps 3 to 11 of [step 1](#1-save-the-state-before-the-run) again.
+3. Make a folder named `after`, and go into it.
 
-4. List the changed files.
+   ```sh
+   mkdir after && cd after
+   ```
+
+4. Do steps 1.3 to 1.11 of [step 1](#1-save-the-state-before-the-run) again.
+
+5. Go back to the parent folder.
+
+   ```sh
+   cd ..
+   ```
+
+6. List the changed files.
 
    ```sh
    for f in before/*.json; do
@@ -126,13 +138,13 @@ The CLI reads the classic branch protection, but it does not write it.
    ls after | grep ruleset-
    ```
 
-5. Show the changes of one file.
+7. Show the changes of one file.
 
    ```sh
    diff <(jq -S . before/repo.json) <(jq -S . after/repo.json)
    ```
 
-6. Compare the vulnerability alerts state.
+8. Compare the vulnerability alerts state.
 
    ```sh
    diff before/vulnerability-alerts.txt after/vulnerability-alerts.txt
@@ -179,7 +191,7 @@ Do this step first. When you remove a required check, GitHub merges each PR that
    jq '{security_and_analysis: (.security_and_analysis | {secret_scanning, secret_scanning_push_protection})}' before/repo.json | gh api -X PATCH repos/$R --input -
    ```
 
-2. If `before/automated-security-fixes.json` shows `"enabled": false`, turn off the automated security fixes. Do this before step 3.
+2. If `before/automated-security-fixes.json` shows `"enabled": false`, turn off the automated security fixes. Do this before step 5.3.
 
    ```sh
    gh api -X DELETE repos/$R/automated-security-fixes
@@ -259,7 +271,7 @@ GitHub can give the restored rules in a different order. The rules themselves do
    gh api -X PATCH repos/$R/pulls/<number> -f state=closed
    ```
 
-3. If the baseline PR came from the `repo-baseline` branch, delete the branch.
+3. Delete the `repo-baseline` branch.
 
    ```sh
    gh api -X DELETE repos/$R/git/refs/heads/repo-baseline
@@ -281,10 +293,11 @@ The `baseline` ruleset can block the revert PR. For example, a rerun requires th
    gh api repos/$R/pulls/<number> --jq .merge_commit_sha
    ```
 
-5. In a clone of the repo, make a branch from the default branch.
+5. In a clone of the repo, get the latest commits, and make a branch from the default branch.
 
    ```sh
-   git switch -c revert-baseline origin/main
+   git fetch origin &&
+     git switch -c revert-baseline "origin/$(gh repo view $R --json defaultBranchRef --jq .defaultBranchRef.name)"
    ```
 
 6. Revert the merge commit.

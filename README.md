@@ -96,7 +96,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
    npx github:jeremywhiteford/repo-baseline#v0.3.12 owner/repo --dry-run
    ```
 
-   The plan shows three types of line. The first two lines below are an example. The third line comes from a real dry run.
+   The plan has a line for each change, and a line for each change that the command skips. The first two lines below are an example. The third line comes from a real dry run.
 
    ```text
    Add in a PR: CONTRIBUTING.md
@@ -130,12 +130,15 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 |---|---|
 | `--check <name>` | Adds a required status check that GitHub Actions must report. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
 | `--app-check <app-id>:<name>` | Adds a required status check that the GitHub App with this ID must report, such as a check from an external CI service. Repeat the option for each check. To require one check name from two apps, give the name with each app. |
-| `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. With no bypass actor, a value above 0 stops a solo owner from merging their own PRs. |
+| `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. With no bypass actor, any value above 0 blocks a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](docs/what-it-changes.md#merge-queue). |
 | `--keep <setting>` | Leaves the repo setting as it is. Use `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, or `has_wiki`. Give the option on each run. See [Keep a repo setting](docs/what-it-changes.md#keep-a-repo-setting). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. See [Remove protections](docs/existing-repos.md#remove-protections). |
-| `--dry-run` | Shows each change and the body of each API request, and sends no write. Shows `no change` for each request that matches the repo. |
+| `--dry-run` | Stops after the plan, and sends no write. The plan shows each change and the body of each API request, and `no change` for each request that matches the repo. A real run shows the same plan before it sends the writes. |
 | `--compare` | Shows which template files in the repo are different from the current templates, and sends no write. See [Compare the template files](docs/existing-repos.md#compare-the-template-files). |
+| `--help`, `-h`, `--version` | `--help` and `-h` show the usage. `--version` shows the version. Each one stops before it reads the repo. |
+
+The command exits with code 1 when an error occurs, and writes the message to stderr. Otherwise it exits with code 0.
 
 A run without `--reset` keeps the ruleset values of earlier runs. [Run it again](docs/existing-repos.md#run-it-again) lists them.
 

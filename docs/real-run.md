@@ -15,7 +15,7 @@ On 2026-12-10, release [v0.3.6](https://github.com/jeremywhiteford/repo-baseline
    ```
 
    <details>
-   <summary>The plan of the dry run</summary>
+   <summary>An excerpt of the plan of the dry run</summary>
 
    ```text
    Add in a PR: .github/workflows/conventional-commits.yml, .github/workflows/dependabot-auto-merge.yml, .github/scripts/check-conventional-title.mjs, .github/dependabot.yml, .github/pull_request_template.md, CONTRIBUTING.md, SECURITY.md
