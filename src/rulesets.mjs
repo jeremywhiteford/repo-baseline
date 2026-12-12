@@ -1,4 +1,4 @@
-import { FORBIDDEN, NOT_FOUND, read, requestError } from './requests.mjs'
+import { FORBIDDEN, NOT_FOUND, encodePath, read, requestError } from './requests.mjs'
 import { DEFAULT_ENFORCEMENT, GITHUB_ACTIONS_APP_ID, MANAGED_RULE_TYPES, RULESET_NAME, TITLE_CHECK, rulesetBody, uniqueChecks } from './settings.mjs'
 
 const ORGANIZATION = 'Organization'
@@ -97,7 +97,7 @@ const classicForbiddenNote = (branch) =>
   `The command cannot read the classic branch protection of ${branch}, so the plan does not count its required checks.`
 
 export const readClassicProtection = (gh, repo, branch) => {
-  const path = `repos/${repo}/branches/${branch}/protection`
+  const path = `repos/${repo}/branches/${encodePath(branch)}/protection`
   const result = gh('GET', path)
   if (result.ok) return { checks: classicChecks(result.data), note: null }
   if (result.status === NOT_FOUND) return { checks: [], note: null }

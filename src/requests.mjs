@@ -1,6 +1,10 @@
 const EMPTY_REPO = 409
 export const FORBIDDEN = 403
 export const NOT_FOUND = 404
+export const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/')
+
+export const contentsPath = (repo, path, branch) => `repos/${repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`
+
 export const requestError = (method, path, { status, message }) =>
   new Error(`${method} ${path} failed with HTTP ${status}${message ? `: ${message}` : ''}`)
 
@@ -24,7 +28,7 @@ const requireAdmin = (gh, repo, info) => {
 }
 
 const readHead = (gh, repo, branch) => {
-  const path = `repos/${repo}/git/ref/heads/${branch}`
+  const path = `repos/${repo}/git/ref/heads/${encodePath(branch)}`
   const result = gh('GET', path)
   if (result.ok) return result.data
   if (result.status === NOT_FOUND || result.status === EMPTY_REPO) return null
@@ -44,7 +48,7 @@ export const repoState = (gh, repo) => {
 export const decode = (content) => Buffer.from(content, 'base64').toString('utf8')
 
 export const readFile = ({ gh, repo, branch }, path) => {
-  const file = read(gh, `repos/${repo}/contents/${path}?ref=${branch}`)
+  const file = read(gh, contentsPath(repo, path, branch))
   return file && { ...file, path }
 }
 

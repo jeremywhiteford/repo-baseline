@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { NOT_FOUND, read, requestError, write } from './requests.mjs'
+import { NOT_FOUND, encodePath, read, requestError, write } from './requests.mjs'
 
 export const BRANCH = 'repo-baseline'
 const NO_BRANCH = { branchExists: false }
@@ -47,7 +47,7 @@ const addsFile = (changed, { path, content }) =>
 const addsOnly = (changed, files) => changed.length === files.length && files.every((file) => addsFile(changed, file))
 
 const madeByBaseline = (gh, repo, base, files) => {
-  const compared = read(gh, `repos/${repo}/compare/${base}...${BRANCH}`)
+  const compared = read(gh, `repos/${repo}/compare/${encodePath(base)}...${BRANCH}`)
   return compared?.ahead_by === 1 && compared.commits?.[0]?.commit?.message === PR_TITLE && addsOnly(compared.files ?? [], files)
 }
 

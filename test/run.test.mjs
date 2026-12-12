@@ -220,6 +220,31 @@ test('tells the user to add the workflow scope when GitHub refuses the workflow 
   assert.equal(calls.some((call) => call.path === `${BASE}/rulesets` && call.method === 'POST'), false)
 })
 
+const RELEASE_BRANCH = 'release#1'
+const ENCODED_RELEASE = 'release%231'
+
+const releaseBranchRoutes = () => ({
+  ...baseRoutes(),
+  [`GET ${BASE}`]: { default_branch: RELEASE_BRANCH, visibility: 'public', permissions: { admin: true } },
+  [`GET ${BASE}/git/ref/heads/${ENCODED_RELEASE}`]: { object: { sha: 'head-sha' } },
+  [`GET ${BASE}/git/ref/heads/repo-baseline`]: { object: { sha: 'old-commit' } },
+  [`GET ${BASE}/pulls?head=octo%3Arepo-baseline&state=open`]: [],
+})
+
+const releaseBranchPaths = () => runWith(releaseBranchRoutes(), [REPO, '--dry-run']).calls.map((call) => call.path)
+
+test('encodes a default branch named release#1 in each request path', () => {
+  assert.deepEqual(releaseBranchPaths().filter((path) => path.includes('#')), [])
+})
+
+test('reads a template file on a default branch named release#1 with an encoded ref', () => {
+  assert.ok(releaseBranchPaths().includes(`${BASE}/contents/.github/workflows/conventional-commits.yml?ref=${ENCODED_RELEASE}`))
+})
+
+test('compares the baseline branch with a default branch named release#1 through an encoded path', () => {
+  assert.ok(releaseBranchPaths().includes(`${BASE}/compare/${ENCODED_RELEASE}...repo-baseline`))
+})
+
 test('a dry run reads the repo but changes nothing', () => {
   const { writes, lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
   assert.deepEqual(writes, [])

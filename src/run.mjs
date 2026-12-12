@@ -1,7 +1,7 @@
 import { actionsCheck, parseArgs } from './args.mjs'
 import { isStale, pendingFor, pullRequestSteps } from './pulls.mjs'
 import { KEEP_REBASE, KEEP_SQUASH, isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
-import { applyRequests, read, readFile, readText, repoState } from './requests.mjs'
+import { applyRequests, readFile, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
 import { RULESET_NAME, TITLE_CHECK, autoMergeRequest, mergeMethods, queueMergeMethod, settingsRequests } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
@@ -47,7 +47,7 @@ const templateFilesFor = ({ hasRulesets, isPublic, methods }) =>
 
 const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic, methods }) => {
   const files = templateFilesFor({ hasRulesets, isPublic, methods })
-  const existing = new Set(files.filter((file) => read(gh, `repos/${repo}/contents/${file.path}?ref=${branch}`)).map((file) => file.path))
+  const existing = new Set(files.filter((file) => readFile({ gh, repo, branch }, file.path)).map((file) => file.path))
   return missingFiles(files, existing)
 }
 
