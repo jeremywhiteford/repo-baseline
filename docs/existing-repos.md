@@ -41,6 +41,7 @@ A rerun keeps these values of the `baseline` ruleset:
 - The up-to-date setting of the required checks, also when it is off.
 - The include and exclude branch patterns, such as `refs/heads/release/*`.
 - The bypass actors and the enforcement, such as `evaluate`.
+- The conversation resolution setting (`required_review_thread_resolution`) and the enforcement on create setting (`do_not_enforce_on_create`), also when the owner changed them.
 
 An option changes only its own setting. The plan shows the kept values, for example `Kept from the baseline ruleset: enforcement active, bypass actors Team 5 (always)`. If the baseline PR is still open, the command opens no second PR. If the branch patterns do not cover the default branch, the command stops.
 
