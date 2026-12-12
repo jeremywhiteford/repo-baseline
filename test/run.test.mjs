@@ -6,6 +6,7 @@ import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { USAGE, parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { errorMessage } from '../src/gh.mjs'
+import { fakeGh } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -22,20 +23,33 @@ const baseRoutes = () => ({
   [`GET ${BASE}/automated-security-fixes`]: { enabled: false, paused: false },
   [`POST ${BASE}/git/trees`]: { sha: 'new-tree' },
   [`POST ${BASE}/git/commits`]: { sha: 'new-commit' },
+  [`POST ${BASE}/git/refs`]: { ref: 'refs/heads/repo-baseline' },
   [`POST ${BASE}/pulls`]: { html_url: 'https://github.com/octo/app/pull/1' },
+  ...writeRoutes(),
 })
 
-const fakeGh = (routes) => {
-  const calls = []
-  const gh = (method, path, body) => {
-    calls.push({ method, path, body })
-    const key = `${method} ${path}`
-    if (key in routes) return { ok: routes[key] !== null, status: routes[key] === null ? 404 : 200, data: routes[key] }
-    if (method === 'GET') return { ok: false, status: 404, data: null }
-    return { ok: true, status: 200, data: {} }
-  }
-  return { gh, calls }
-}
+const writeRoutes = () => ({
+  [`PATCH ${BASE}`]: {},
+  [`PUT ${BASE}/vulnerability-alerts`]: {},
+  [`PUT ${BASE}/automated-security-fixes`]: {},
+  [`PUT ${BASE}/private-vulnerability-reporting`]: {},
+  [`PATCH ${BASE}/code-scanning/default-setup`]: {},
+  [`PUT ${BASE}/actions/permissions`]: {},
+  [`PUT ${BASE}/actions/permissions/selected-actions`]: {},
+  [`PUT ${BASE}/actions/permissions/workflow`]: {},
+  [`POST ${BASE}/rulesets`]: {},
+  [`PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: {},
+})
+
+test('the fake gh fails a write that has no route', () => {
+  const { gh } = fakeGh({})
+  assert.throws(() => gh('PUT', `${BASE}/unknown`, {}), /no route for PUT repos\/octo\/app\/unknown/)
+})
+
+test('the fake gh answers a null route with HTTP 404', () => {
+  const { gh } = fakeGh({ [`POST ${BASE}/pulls`]: null })
+  assert.deepEqual(gh('POST', `${BASE}/pulls`, {}), { ok: false, status: 404, data: null })
+})
 
 const runWith = (routes, argv = [REPO]) => {
   const { gh, calls } = fakeGh(routes)
