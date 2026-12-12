@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
 import { gh } from '../src/gh.mjs'
-import { USAGE, run } from '../src/run.mjs'
+import { USAGE } from '../src/args.mjs'
+import { run } from '../src/run.mjs'
 
 const VERSION_FLAG = '--version'
 const HELP_FLAGS = ['--help', '-h']

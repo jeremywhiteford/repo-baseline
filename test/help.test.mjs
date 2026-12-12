@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { USAGE } from '../src/run.mjs'
+import { USAGE } from '../src/args.mjs'
 
 const BIN = fileURLToPath(new URL('../bin/repo-baseline.mjs', import.meta.url))
 const HELP_FLAGS = ['--help', '-h']

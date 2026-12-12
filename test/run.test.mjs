@@ -3,7 +3,8 @@ import { test } from 'node:test'
 
 import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
 import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
-import { USAGE, parseArgs, run } from '../src/run.mjs'
+import { USAGE, parseArgs } from '../src/args.mjs'
+import { run } from '../src/run.mjs'
 import { errorMessage } from '../src/gh.mjs'
 
 const REPO = 'octo/app'
