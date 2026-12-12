@@ -61,13 +61,42 @@ test('accepts a document start marker on the first line', () => {
   assert.deepEqual(parseYaml('---\na: b\n'), map([['a', 'b']]))
 })
 
+test('resolves an alias to an anchored scalar', () => {
+  assert.deepEqual(parseYaml('a: &x b\nc: *x # same\n'), map([['a', 'b'], ['c', 'b']]))
+})
+
+test('resolves an alias to an anchored block mapping', () => {
+  assert.deepEqual(parseYaml('a: &x\n  b: c\nd: *x\n'), map([['a', map([['b', 'c']])], ['d', map([['b', 'c']])]]))
+})
+
+test('resolves an alias to an anchored block scalar', () => {
+  assert.deepEqual(parseYaml('a: &s |\n  echo\nb: *s\n'), map([['a', 'echo'], ['b', 'echo']]))
+})
+
+test('resolves an alias to an anchored sequence item on the lines below the anchor', () => {
+  const step = map([['uses', 'x']])
+  assert.deepEqual(parseYaml('steps:\n  - &co\n    uses: x\n  - *co\n'), map([['steps', [step, step]]]))
+})
+
+test('resolves an alias to an anchored sequence item on the line of the anchor', () => {
+  const step = map([['uses', 'x'], ['with', 'y']])
+  assert.deepEqual(parseYaml('- &co uses: x\n  with: y\n- *co\n'), [step, step])
+})
+
+test('resolves anchors and aliases in flow collections', () => {
+  assert.deepEqual(parseYaml('a: [&x b, *x]\nc: {d: &y e}\nf: *y\n'), map([['a', ['b', 'b']], ['c', map([['d', 'e']])], ['f', 'e']]))
+})
+
+test('resolves an alias to an anchored flow mapping on a sequence item', () => {
+  const step = map([['uses', 'x']])
+  assert.deepEqual(parseYaml('- &co { uses: x }\n- *co\n'), [step, step])
+})
+
 const rejects = (name, text, pattern) => test(name, () => assert.throws(() => parseYaml(text), pattern))
 
 rejects('rejects a flow mapping that is not closed', 'a: {b: c\n', /line 1: .*not closed/)
-rejects('rejects an anchor', 'a: &x b\n', /line 1: anchors/)
-rejects('rejects an alias', 'a: b\nc: *x\n', /line 2: anchors/)
-rejects('rejects an anchor on a block node', 'a: &x\n  b: c\n', /line 1: anchors/)
-rejects('rejects an alias in a flow sequence', 'a: [b, *x]\n', /anchors/)
+rejects('rejects an alias with no anchor above it', 'a: b\nc: *x\n', /line 2: .*\*x/)
+rejects('rejects text after an alias', 'a: &x b\nc: *x d\n', /line 2: /)
 rejects('rejects a tag', 'if: !cancelled()\n', /line 1: tags/)
 rejects('rejects a second document', 'a: b\n---\nc: d\n', /line 2: .*document/)
 rejects('rejects a directive', '%YAML 1.2\na: b\n', /line 1: directives/)

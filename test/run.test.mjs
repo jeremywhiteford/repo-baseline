@@ -1322,10 +1322,17 @@ test('names the owner and not the pin when a pinned action that GitHub does not 
   assert.equal(line, `Action permissions not changed because of: third/party@${SHA} (not owned by GitHub).`)
 })
 
-test('keeps action permissions and names a workflow that uses an anchor', () => {
-  const { writes, lines } = runWith(withWorkflow(`on: push\njobs:\n  build:\n    steps:\n      - &checkout { uses: actions/checkout@${SHA} }\n`))
+const aliasedCheckout = (reference) => `on: push\njobs:\n  build:\n    steps:\n      - &checkout\n        uses: ${reference}\n  test:\n    steps:\n      - *checkout\n`
+
+test('locks actions when a workflow with an anchor uses only pinned GitHub actions', () => {
+  const { writes } = runWith(withWorkflow(aliasedCheckout(`actions/checkout@${SHA}`)))
+  assert.equal(locksActions(writes), true)
+})
+
+test('keeps action permissions when an alias points to an unpinned action', () => {
+  const { writes, lines } = runWith(withWorkflow(aliasedCheckout('actions/checkout@v4')))
   assert.equal(locksActions(writes), false)
-  assert.ok(lines.some((line) => line.includes('.github/workflows/ci.yml (cannot parse: line 5: anchors')))
+  assert.ok(lines.some((line) => line.startsWith('Action permissions not changed') && line.includes('actions/checkout@v4 (not pinned to a full commit SHA)')))
 })
 
 const CUSTOM_CHECK = 'Tests'
