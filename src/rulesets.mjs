@@ -107,7 +107,7 @@ export const readClassicProtection = (gh, repo, branch) => {
 
 export const classicChecksLine = (checks) => `Required by classic branch protection: ${uniqueChecks(checks).map(checkSource).join(', ')}`
 
-export const canMergeQueue = ({ isPublic, current }) => isPublic && current.owner?.type === ORGANIZATION
+export const canMergeQueue = ({ isPublic, current }, installedQueue) => current.owner?.type === ORGANIZATION && (isPublic || installedQueue)
 
 const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false, queue: {}, reviews: {}, otherRules: [], bypassActors: [], enforcement: DEFAULT_ENFORCEMENT }
 

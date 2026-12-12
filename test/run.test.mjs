@@ -1438,6 +1438,17 @@ const ruleOf = (rules, type) => rules.find((rule) => rule.type === type)
 
 const rerunChecks = (rules) => ruleOf(rules, 'required_status_checks').parameters.required_status_checks.map((check) => check.context)
 
+const privateOrgRoutes = (routes) => ({ ...routes, [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], visibility: 'private' } })
+
+test('a bare rerun keeps the installed merge queue on a private repo that an organization owns', () => {
+  const { writes } = runWith(privateOrgRoutes(rerunRoutes([CUSTOM_CHECK])))
+  assert.ok(ruleOf(rulesetWrite(writes).body.rules, 'merge_queue'))
+})
+
+test('gives no merge queue note when a rerun keeps the installed queue on a private organization repo', () => {
+  assert.equal(hasMergeQueueNote(runWith(privateOrgRoutes(rerunRoutes([CUSTOM_CHECK])), [REPO, '--dry-run']).lines), false)
+})
+
 test('a bare rerun keeps the approvals of the installed ruleset', () => {
   assert.equal(ruleOf(rerunRules(), 'pull_request').parameters.required_approving_review_count, 2)
 })
