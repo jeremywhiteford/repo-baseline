@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { errorMessage } from '../src/gh.mjs'
+import { errorMessage, ghWith } from '../src/gh.mjs'
 
 test('takes the GitHub message and each validation error from stdout', () => {
   const stdout = JSON.stringify({ message: 'Validation Failed', errors: [{ message: 'Name must be unique' }, 'Bad rule'], status: '422' })
@@ -19,4 +19,60 @@ test('takes the error text when GitHub gives errors as a string', () => {
 
 test('takes only the GitHub message when the body has no errors', () => {
   assert.equal(errorMessage(JSON.stringify({ message: 'Not Found', status: '404' }), 'gh: Not Found (HTTP 404)'), 'Not Found')
+})
+
+const spawnResult = (overrides = {}) => ({ status: 0, stdout: '', stderr: '', error: undefined, ...overrides })
+
+const recordingSpawn = (result = spawnResult()) => {
+  const calls = []
+  const spawn = (command, args, options) => {
+    calls.push({ command, args, options })
+    return result
+  }
+  return { spawn, calls }
+}
+
+test('runs gh api with the method and the path', () => {
+  const { spawn, calls } = recordingSpawn()
+  ghWith(spawn)('GET', 'repos/octo/app')
+  assert.deepEqual([calls[0].command, ...calls[0].args], ['gh', 'api', '--method', 'GET', 'repos/octo/app'])
+})
+
+test('sends no input when the request has no body', () => {
+  const { spawn, calls } = recordingSpawn()
+  ghWith(spawn)('PUT', 'repos/octo/app/vulnerability-alerts')
+  assert.equal(calls[0].options.input, undefined)
+})
+
+test('sends the body as JSON on stdin with --input -', () => {
+  const { spawn, calls } = recordingSpawn()
+  ghWith(spawn)('PATCH', 'repos/octo/app', { has_wiki: false })
+  assert.deepEqual(calls[0].args.slice(-2), ['--input', '-'])
+  assert.equal(calls[0].options.input, '{"has_wiki":false}')
+})
+
+test('reads up to 64 MiB of gh output', () => {
+  const { spawn, calls } = recordingSpawn()
+  ghWith(spawn)('GET', 'repos/octo/app')
+  assert.ok(calls[0].options.maxBuffer >= 64 * 1024 * 1024)
+})
+
+test('parses the JSON that gh prints on success', () => {
+  const { spawn } = recordingSpawn(spawnResult({ stdout: '{"id":7}\n' }))
+  assert.deepEqual(ghWith(spawn)('GET', 'repos/octo/app/rulesets/7'), { ok: true, status: 200, data: { id: 7 } })
+})
+
+test('takes the HTTP status of a failed request from stderr', () => {
+  const { spawn } = recordingSpawn(spawnResult({ status: 1, stderr: 'gh: Not Found (HTTP 404)\n' }))
+  assert.deepEqual(ghWith(spawn)('GET', 'repos/octo/app'), { ok: false, status: 404, data: null, message: 'gh: Not Found (HTTP 404)' })
+})
+
+test('tells the user to install gh when the gh command is missing', () => {
+  const { spawn } = recordingSpawn(spawnResult({ status: null, error: Object.assign(new Error('spawnSync gh ENOENT'), { code: 'ENOENT' }) }))
+  assert.throws(() => ghWith(spawn)('GET', 'repos/octo/app'), /Install the GitHub CLI/)
+})
+
+test('names the request and not the gh install when the gh output is too large', () => {
+  const { spawn } = recordingSpawn(spawnResult({ status: null, error: Object.assign(new Error('spawnSync gh ENOBUFS'), { code: 'ENOBUFS' }) }))
+  assert.throws(() => ghWith(spawn)('GET', 'repos/octo/app/contents/big.yml'), (error) => error.message.includes('GET repos/octo/app/contents/big.yml') && !error.message.includes('Install the GitHub CLI'))
 })
