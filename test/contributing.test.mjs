@@ -4,8 +4,8 @@ import { test } from 'node:test'
 
 const ROOT = new URL('../', import.meta.url)
 const RUN_HEADING = '## How a run works'
-const README_HEADING = '## What it changes'
-const RUN_LINK = 'CONTRIBUTING.md#how-a-run-works'
+const CHANGES_DOC = 'docs/what-it-changes.md'
+const RUN_LINK = '../CONTRIBUTING.md#how-a-run-works'
 const MERMAID_BLOCK = /```mermaid\n([\s\S]*?)```/
 const NUMBERED_STEP = /^\d+\. /gm
 const NAMED_FUNCTION = /`(\w+)\(\)`/g
@@ -41,6 +41,7 @@ test('each function that the run section names exists in the source', () => {
   assert.deepEqual(namedFunctions().filter((name) => !defines(name)), [])
 })
 
-test('the README section about changes links to the run section of the contributor guide', () => {
-  assert.ok((section('README.md', README_HEADING) ?? '').includes(`](${RUN_LINK})`), `no link to ${RUN_LINK}`)
+test('the doc about changes links to the run section of the contributor guide before its first section', () => {
+  const intro = readText(CHANGES_DOC).split(/^## /m)[0]
+  assert.ok(intro.includes(`](${RUN_LINK})`), `no link to ${RUN_LINK}`)
 })

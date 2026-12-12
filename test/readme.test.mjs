@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
+import { dirname, join, normalize } from 'node:path'
 import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 
 import { KEEPABLE_SETTINGS } from '../src/settings.mjs'
+import { currentDocPaths, docPaths, readDocs } from './pinned-cli.mjs'
 
 const INSTALL_LINE = /^ *npx github:jeremywhiteford\/repo-baseline\S* .*$/m
 const INSTALL_LINES = /^ *npx github:jeremywhiteford\/repo-baseline\S*.*$/gm
@@ -11,22 +13,24 @@ const CHECK_OPTION = '--check'
 const DRY_RUN_OPTION = '--dry-run'
 const ATTESTED_SHA_REF = 'repo-baseline#$SHA '
 
-const readme = () => readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+const readText = (path) => readFileSync(join(ROOT, path), 'utf8')
+const readme = () => readText('README.md')
 const packageVersion = () => JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 const installLines = () => readme().match(INSTALL_LINES)
-const REAL_RUN_HEADING = '## A real run'
+const REAL_RUN_DOC = 'docs/real-run.md'
 const RECORDED_RELEASE = /release \[v(\d+\.\d+\.\d+)\]/
 
 const sections = () => readme().split(/^(?=## )/m)
-const realRun = () => sections().find((section) => section.startsWith(REAL_RUN_HEADING))
-const currentText = () => sections().filter((section) => !section.startsWith(REAL_RUN_HEADING)).join('')
+const realRun = () => readText(REAL_RUN_DOC)
+const currentText = () => readDocs(ROOT, currentDocPaths(ROOT))
 
 test('the first README install command requires no check that a fresh repo cannot report', () => {
   const [first] = readme().match(INSTALL_LINE)
   assert.equal(first.includes(CHECK_OPTION), false, first)
 })
 
-test('each README install command outside the real run pins the tag of the package version', () => {
+test('each install command in the docs outside the real run pins the tag of the package version', () => {
   const tag = `npx github:jeremywhiteford/repo-baseline#v${packageVersion()} `
   const unpinned = currentText()
     .match(INSTALL_LINES)
@@ -45,7 +49,7 @@ const TASK_LINKS = [
   '#quickstart-for-a-new-repo',
   '#quickstart-for-an-existing-repo',
   'COMPATIBILITY.md',
-  '#engineering-decisions',
+  '#documentation',
   'CONTRIBUTING.md',
 ]
 const RELATIVE_LINK = /\]\((?!https?:)([^)]+)\)/g
@@ -54,21 +58,36 @@ const HEADING = /^#{1,6} (.+)$/gm
 const intro = () => readme().split(/^## /m)[0]
 const relativeLinks = (text) => [...text.matchAll(RELATIVE_LINK)].map(([, target]) => target)
 const headingSlug = (heading) => heading.toLowerCase().replace(/[^\w\- ]/g, '').replaceAll(' ', '-')
-const headingAnchors = () => [...readme().matchAll(HEADING)].map(([, heading]) => `#${headingSlug(heading)}`)
-const withoutFragment = (target) => target.split('#')[0]
-const linkResolves = (target) =>
-  target.startsWith('#')
-    ? headingAnchors().includes(target)
-    : existsSync(new URL(`../${withoutFragment(target)}`, import.meta.url))
+const headingAnchors = (path) => [...readText(path).matchAll(HEADING)].map(([, heading]) => headingSlug(heading))
+const linkedPath = (from, file) => (file === '' ? from : normalize(join(dirname(from), file)))
+const linkResolves = (from, target) => {
+  const [file, fragment] = target.split('#')
+  const path = linkedPath(from, file)
+  if (!existsSync(join(ROOT, path))) return false
+  return fragment === undefined || !path.endsWith('.md') || headingAnchors(path).includes(fragment)
+}
 
 test('the README links to each task start point before its first section', () => {
   const missing = TASK_LINKS.filter((target) => !relativeLinks(intro()).includes(target))
   assert.deepEqual(missing, [])
 })
 
-test('each relative README link names a heading or a file that exists', () => {
-  const broken = relativeLinks(readme()).filter((target) => !linkResolves(target))
+test('each relative link in the docs names a heading or a file that exists', () => {
+  const broken = docPaths(ROOT).flatMap((path) =>
+    relativeLinks(readText(path))
+      .filter((target) => !linkResolves(path, target))
+      .map((target) => `${path}: ${target}`),
+  )
   assert.deepEqual(broken, [])
+})
+
+const DOCUMENTATION_HEADING = '## Documentation'
+const README_DOCS = ['docs/what-it-changes.md', 'docs/existing-repos.md', 'docs/security.md', 'docs/real-run.md']
+
+test('the README documentation section links to each doc of the README split', () => {
+  const section = sections().find((part) => part.startsWith(`${DOCUMENTATION_HEADING}\n`)) ?? ''
+  const targets = relativeLinks(section)
+  assert.deepEqual(README_DOCS.filter((path) => !targets.includes(path)), [])
 })
 
 test('each command in the real run pins the release that the real run records', () => {
@@ -87,8 +106,8 @@ test('the real run names only the demo repo', () => {
   assert.deepEqual(repos, [DEMO_REPO])
 })
 
-test('the README does not name the retired example repo', () => {
-  assert.equal(readme().includes(RETIRED_EXAMPLE_REPO), false)
+test('the docs do not name the retired example repo', () => {
+  assert.equal(readDocs(ROOT, docPaths(ROOT)).includes(RETIRED_EXAMPLE_REPO), false)
 })
 
 const REPO_URL = 'https://github.com/jeremywhiteford/repo-baseline'
@@ -135,7 +154,7 @@ const FIRST_COMMAND_BLOCK = '```sh'
 const TRUST_LINKS = [
   '#run-the-tests',
   `${REPO_URL}/releases`,
-  '#verify-the-release-before-you-run-it',
+  'docs/security.md#verify-the-release-before-you-run-it',
   'COMPATIBILITY.md',
   'SECURITY.md',
 ]
@@ -180,56 +199,4 @@ test('the README intro says that a required check for the app tests comes from t
 
 test('the README intro has no command block', () => {
   assert.equal(intro().includes('```'), false)
-})
-
-const DECISIONS_HEADING = '## Engineering decisions'
-const DECISION_LINKS = [
-  'AGENTS.md#guarantees',
-  'COMPATIBILITY.md#results',
-  `${REPO_URL}/actions/workflows/integration.yml`,
-  'RELEASING.md#immutable-releases-and-attestations',
-  '#verify-the-release-before-you-run-it',
-  '#run-it-again',
-  '#run-the-tests',
-]
-const DRY_RUN_BOUNDARY = 'if (options.dryRun) return'
-const SOURCE_LINE_LINK = /\[`([^`]+)`\]\(https:\/\/github\.com\/jeremywhiteford\/repo-baseline\/blob\/([^/]+)\/(src\/[^)#]+)#L(\d+)\)/g
-const ROOT = new URL('..', import.meta.url).pathname
-
-const decisions = () => sections().find((section) => section.startsWith(`${DECISIONS_HEADING}\n`)) ?? ''
-const decisionItems = () => decisions().split('\n').filter((line) => line.startsWith('- '))
-const sourceLinks = () => [...readme().matchAll(SOURCE_LINE_LINK)].map(([link, code, ref, path, line]) => ({ link, code, ref, path, line: Number(line) }))
-const hasTag = (ref) => spawnSync('git', ['-C', ROOT, 'rev-parse', '--verify', '--quiet', `refs/tags/${ref}`]).status === 0
-const lineAtTag = (ref, path, line) => spawnSync('git', ['-C', ROOT, 'show', `${ref}:${path}`], { encoding: 'utf8' }).stdout.split('\n')[line - 1] ?? ''
-const namesItsLine = ({ code, ref, path, line }) => lineAtTag(ref, path, line).includes(code.replace(/\(\)$/, ''))
-
-test('the README engineering decisions section links to the evidence of each decision', () => {
-  const targets = linkTargets(decisions())
-  const missing = DECISION_LINKS.filter((target) => !targets.includes(target))
-  assert.deepEqual(missing, [])
-})
-
-test('each README engineering decision gives a trade-off and a link', () => {
-  const items = decisionItems()
-  const incomplete = items.filter((item) => !item.includes('Trade-off:') || linkTargets(item).length === 0)
-  assert.ok(items.length >= 7, `${items.length} decisions`)
-  assert.deepEqual(incomplete, [])
-})
-
-test('the README links the dry run boundary in src/run.mjs', () => {
-  const boundary = sourceLinks().filter(({ code, path }) => code === DRY_RUN_BOUNDARY && path === 'src/run.mjs')
-  assert.equal(boundary.length, 1, DRY_RUN_BOUNDARY)
-})
-
-test('each README link to a source line uses the tag of the package version', () => {
-  const links = sourceLinks()
-  const other = links.filter(({ ref }) => ref !== `v${packageVersion()}`).map(({ link }) => link)
-  assert.ok(links.length > 0)
-  assert.deepEqual(other, [])
-})
-
-test('each README link to a source line points to the code that the link names at its tag', (t) => {
-  const tagged = sourceLinks().filter(({ ref }) => hasTag(ref))
-  if (tagged.length === 0) return t.skip('The release tag is not in the local clone. Run git fetch --tags.')
-  assert.deepEqual(tagged.filter((link) => !namesItsLine(link)).map(({ link }) => link), [])
 })
