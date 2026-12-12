@@ -10,10 +10,16 @@ const DEFAULT_PAGE_SIZE = 30
 const withLaterPages = (gh, path, rulesets, page = 2) =>
   rulesets.length < DEFAULT_PAGE_SIZE ? rulesets : [...rulesets, ...withLaterPages(gh, path, read(gh, `${path}?page=${page}`) ?? [], page + 1)]
 
+const REPOSITORY = 'Repository'
+
+const needsTarget = (ruleset) => ruleset.name === RULESET_NAME && ruleset.source_type === REPOSITORY && ruleset.target === undefined
+
+const withTarget = (gh, repo) => (ruleset) => (needsTarget(ruleset) ? { ...ruleset, target: read(gh, `repos/${repo}/rulesets/${ruleset.id}`)?.target } : ruleset)
+
 export const readRulesets = (gh, repo, isPublic) => {
   const path = `repos/${repo}/rulesets`
   const result = gh('GET', path)
-  if (result.ok) return withLaterPages(gh, path, result.data ?? [])
+  if (result.ok) return withLaterPages(gh, path, result.data ?? []).map(withTarget(gh, repo))
   if (isPlanLimit(result) && !isPublic) return null
   if (result.status === NOT_FOUND) return []
   throw requestError('GET', path, result)
@@ -64,7 +70,9 @@ const installedScope = (detail, branch) => {
   return scope
 }
 
-const isOtherActive = (ruleset) => ruleset.name !== RULESET_NAME && ruleset.target === 'branch' && ruleset.enforcement === 'active'
+const isBaseline = (ruleset) => ruleset.name === RULESET_NAME && ruleset.source_type === REPOSITORY && ruleset.target === 'branch'
+
+const isOtherActive = (ruleset) => !isBaseline(ruleset) && ruleset.target === 'branch' && ruleset.enforcement === 'active'
 
 export const otherRulesets = (gh, repo, branch, rulesets) =>
   rulesets
@@ -103,7 +111,17 @@ export const canMergeQueue = ({ isPublic, current }) => isPublic && current.owne
 
 const NOTHING_INSTALLED = { approvals: 0, checks: [], mergeQueue: false, queue: {}, reviews: {}, otherRules: [], bypassActors: [], enforcement: DEFAULT_ENFORCEMENT }
 
-export const findBaseline = (rulesets) => rulesets.find((ruleset) => ruleset.name === RULESET_NAME)
+export const findBaseline = (rulesets) => rulesets.find(isBaseline)
+
+const isNamesake = (ruleset) => ruleset.name === RULESET_NAME && !isBaseline(ruleset)
+
+const describeNamesake = ({ id, source_type, source, target }) => `ruleset ${id} (${source_type} ${source}, ${target})`
+
+export const namesakeNote = (rulesets) => {
+  const namesakes = rulesets.filter(isNamesake)
+  if (!namesakes.length) return null
+  return `The command does not change these rulesets with the name ${RULESET_NAME}: ${namesakes.map(describeNamesake).join(', ')}. It uses only the branch ruleset of the repo.`
+}
 
 export const ruleParameters = (rules, type) => rules.find((rule) => rule.type === type)?.parameters
 
