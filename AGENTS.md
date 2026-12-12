@@ -76,6 +76,7 @@ Each guarantee below links to the test that proves it.
 - With `--keep allow_rebase_merge`, the ruleset allows the merge methods that the repo allows after the run. Test: [a rebase-only repo with only rebase merge kept gets squash merge and a squash and rebase ruleset](test/run.test.mjs)
 - The command never sends an empty list of merge methods. Test: [stops before any write when the kept settings leave no merge method](test/run.test.mjs)
 - The merge queue uses a merge method that the ruleset allows. Test: [a rebase-only repo with both merge settings kept names the installed squash queue method that it changes](test/run.test.mjs)
+- When the ruleset allows only rebase merge, the auto-merge workflow and CONTRIBUTING.md describe rebase merge. Test: [a rebase-only repo with both merge settings kept gets an auto-merge workflow that rebases](test/run.test.mjs)
 - A rerun with the same kept merge settings shows no change. Test: [a rerun with both merge settings kept shows no change on each request](test/run.test.mjs)
 - A compare run sends no write. Test: [a compare run sends no write](test/compare.test.mjs)
 - A compare run does not call a different file outdated. Test: [a compare run does not call a different file outdated](test/compare.test.mjs)

@@ -1642,6 +1642,28 @@ test('a rebase-only repo with both merge settings kept gets a rebase-only rulese
   assert.deepEqual(mergeSettingFields(writes), [])
 })
 
+const rebaseOnlyNewRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { ...baseRoutes()[`GET ${BASE}`], allow_squash_merge: false, allow_rebase_merge: true } })
+
+const addedFile = (writes, path) => writes.find((call) => call.path === `${BASE}/git/trees`).body.tree.find((entry) => entry.path === path).content
+
+test('a rebase-only repo with both merge settings kept gets an auto-merge workflow that rebases', () => {
+  const workflow = addedFile(runWith(rebaseOnlyNewRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS]).writes, '.github/workflows/dependabot-auto-merge.yml')
+  assert.match(workflow, /gh pr merge --auto --rebase "\$PR_URL"/)
+  assert.doesNotMatch(workflow, /--squash/)
+})
+
+test('a rebase-only repo with both merge settings kept gets a contributing guide that describes rebase merge', () => {
+  const guide = addedGuide(runWith(rebaseOnlyNewRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS]).writes)
+  assert.match(guide, /A rebase merge puts each commit of your branch on the default branch/)
+  assert.doesNotMatch(guide, /squash/i)
+})
+
+test('a repo that allows squash merge gets an auto-merge workflow and a contributing guide that squash', () => {
+  const { writes } = runWith(baseRoutes())
+  assert.match(addedFile(writes, '.github/workflows/dependabot-auto-merge.yml'), /--auto --squash/)
+  assert.match(addedGuide(writes), /A squash merge uses the PR title as the commit title/)
+})
+
 test('a rebase-only repo with only rebase merge kept gets squash merge and a squash and rebase ruleset', () => {
   const { writes } = runWith(rebaseOnlyRoutes(), [REPO, '--keep', 'allow_rebase_merge'])
   assert.deepEqual(mergeMethodsOf(rulesetWrite(writes)), ['squash', 'rebase'])

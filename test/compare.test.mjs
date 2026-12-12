@@ -159,3 +159,12 @@ test('a compare run does not list the title workflow as missing when the repo ha
   assert.equal(lines.some((line) => line.startsWith('Missing: ') && line.includes(TITLE_WORKFLOW)), false, lines.join('\n'))
   assert.ok(lines.includes(`${OWN_TITLE_PATH} has a job named Conventional Commits, so the command does not add ${TITLE_WORKFLOW}.`), lines.join('\n'))
 })
+
+test('a compare run on a rebase-only repo names the rebase versions of the merge files as same', () => {
+  const routes = repoRoutes()
+  routes[`GET ${BASE}`] = { ...routes[`GET ${BASE}`], allow_squash_merge: false, allow_rebase_merge: true }
+  const rebase = (path) => template(path).replace(/--auto --squash/, '--auto --rebase').replace(/A squash merge uses[^\n]*/, 'A rebase merge puts each commit of your branch on the default branch. Give each commit a title in the same format.').replace(/The repo uses the PR body as the squash commit message, so the link also goes into the history\./, 'A rebase merge does not put the PR body in the history. Also put the issue in a commit message.')
+  const { lines } = compareWith(withFiles(routes, { [AUTO_MERGE]: rebase(AUTO_MERGE), [GUIDE]: rebase(GUIDE) }))
+  const same = lines.find((line) => line.startsWith('Same as the template:')) ?? ''
+  assert.ok(same.includes(AUTO_MERGE) && same.includes(GUIDE), lines.join('\n'))
+})
