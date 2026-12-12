@@ -272,7 +272,7 @@ A diagram in the contributor guide shows [how a run previews and applies these c
 - Private vulnerability reporting is on for a public repo. A researcher can then report a security problem without a public issue. The command skips it on a private repo.
 - Code scanning default setup with CodeQL is on for a public repo. A private repo needs GitHub Code Security for this, so the command skips it and gives the reason.
 
-**Actions permissions.** The repo allows only actions that GitHub owns, and each action must be pinned to a full commit SHA. The command reads the workflows on the default branch first, and each local action that they call. If a workflow uses an action that breaks these rules, the command does not change the actions permissions. It names each action that you must pin or replace. If the command cannot parse a workflow or an action file, it names the file and does not change the actions permissions. The command does not accept YAML anchors, aliases, or tags in these files.
+**Actions permissions.** The repo allows only actions that GitHub owns, and each action must be pinned to a full commit SHA. The command reads the workflows on the default branch first, and each local action that they call. If a workflow uses an action that breaks these rules, the command does not change the actions permissions. It names each action that you must pin or replace. If the command cannot parse a workflow or an action file, it names the file and does not change the actions permissions. The command reads YAML anchors and aliases in these files, but it does not accept YAML tags.
 
 ## Options
 

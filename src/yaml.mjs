@@ -17,8 +17,10 @@ const SINGLE_BODY = /^((?:[^']|'')*)'/
 const DOUBLE_BODY = /^((?:[^"\\]|\\[\s\S])*)"/
 const ESCAPE = /\\([\s\S])/g
 const ESCAPES = { '\\': '\\', '"': '"', '/': '/', ' ': ' ', n: '\n', t: '\t', r: '\r', 0: '\0' }
-const ANCHORS = 'anchors and aliases are not supported'
-const PROPERTIES = { '&': ANCHORS, '*': ANCHORS, '!': 'tags are not supported', '@': 'the @ character is reserved', '`': 'the ` character is reserved' }
+const ANCHOR = /^&([^\s,[\]{}]+)(?:\s+|$)/
+const ALIAS = /^\*([^\s,[\]{}]+)/
+const ANCHOR_NAME = /^&([^\s,[\]{}]+)/
+const PROPERTIES = { '!': 'tags are not supported', '@': 'the @ character is reserved', '`': 'the ` character is reserved' }
 const INDENT = 'the indentation does not match the lines above'
 
 const fail = (number, message) => {
@@ -27,6 +29,23 @@ const fail = (number, message) => {
 
 const checkProperty = (number, char) => {
   if (char in PROPERTIES) fail(number, PROPERTIES[char])
+}
+
+const splitAnchor = (text) => {
+  const match = ANCHOR.exec(text)
+  if (!match) return { name: null, rest: text }
+  const rest = text.slice(match[0].length)
+  return { name: match[1], rest: rest.startsWith('#') ? '' : rest }
+}
+
+const remember = (anchors, name, value) => {
+  if (name) anchors.set(name, value)
+  return value
+}
+
+const resolve = (anchors, number, name) => {
+  if (!anchors.has(name)) fail(number, `the alias *${name} has no anchor above it`)
+  return anchors.get(name)
 }
 
 const checkMarker = (line, first) => {
@@ -122,9 +141,17 @@ const readFlowMapping = (reader) => {
   return entries
 }
 
+const readFlowName = (reader, pattern) => {
+  const [text, name] = pattern.exec(reader.text.slice(reader.position))
+  reader.position += text.length
+  return name
+}
+
 const readFlowNode = (reader) => {
   skipSpace(reader)
   const char = peek(reader)
+  if (char === '&') return remember(reader.anchors, readFlowName(reader, ANCHOR_NAME), readFlowNode(reader))
+  if (char === '*') return resolve(reader.anchors, reader.number, readFlowName(reader, ALIAS))
   checkProperty(reader.number, char)
   if (char === '{') return readFlowMapping(reader)
   if (char === '[') return readFlowCollection(reader, ']', 'sequence', readFlowNode)
@@ -139,11 +166,11 @@ const readBlockPlain = (text) =>
     .filter(Boolean)
     .join(' ') || null
 
-const parseValueText = (text, number) => {
+const parseValueText = (text, number, anchors) => {
   const value = text.trimStart()
-  checkProperty(number, value[0])
-  if (!FLOW_START.test(value)) return readBlockPlain(value)
-  const reader = { text: value, position: 0, number }
+  if (value[0] !== '*') checkProperty(number, value[0])
+  if (!FLOW_START.test(value) && value[0] !== '*') return readBlockPlain(value)
+  const reader = { text: value, position: 0, number, anchors }
   const node = readFlowNode(reader)
   skipSpace(reader)
   if (reader.position < value.length) fail(number, 'unexpected text after a value')
@@ -195,7 +222,7 @@ const parseInlineValue = (state, text, parent) => {
   state.index += 1
   if (BLOCK_SCALAR.test(text)) return readBlockScalar(state, parent)
   const continuation = takeDeeper(state, parent).map((line) => line.raw)
-  return parseValueText([text, ...continuation].join('\n'), number)
+  return parseValueText([text, ...continuation].join('\n'), number, state.anchors)
 }
 
 const deeperLine = (state, column) => {
@@ -204,7 +231,12 @@ const deeperLine = (state, column) => {
   return next && next.indent > column ? next : null
 }
 
-const parseEntryValue = (state, rest, column) => {
+const parseEntryValue = (state, text, column) => {
+  const { name, rest } = splitAnchor(text)
+  return remember(state.anchors, name, parseEntryBody(state, rest, column))
+}
+
+const parseEntryBody = (state, rest, column) => {
   if (rest) return parseInlineValue(state, rest, column)
   const deeper = deeperLine(state, column)
   if (deeper) return parseNode(state, deeper.indent, column)
@@ -246,9 +278,17 @@ const parseSequence = (state, column) => {
   return items
 }
 
+const parseAnchoredNode = (state, column, parent, { name, rest }) => {
+  if (!rest) return remember(state.anchors, name, deeperLine(state, parent) ? parseNode(state, current(state).indent, parent) : null)
+  const line = current(state)
+  state.lines = state.lines.with(state.index, { ...line, raw: line.raw.slice(0, column) + rest })
+  return remember(state.anchors, name, parseNode(state, column, parent))
+}
+
 const parseNode = (state, column, parent) => {
   const { number } = current(state)
   const text = textAt(state, column)
+  if (ANCHOR.test(text)) return parseAnchoredNode(state, column, parent, splitAnchor(text))
   checkProperty(number, text[0])
   if (SEQUENCE_ITEM.test(text)) return parseSequence(state, column)
   if (COMPLEX_KEY.test(text)) fail(number, 'complex keys are not supported')
@@ -257,7 +297,7 @@ const parseNode = (state, column, parent) => {
 }
 
 export function parseYaml(text) {
-  const state = { lines: structuralLines(text), index: 0, offset: null }
+  const state = { lines: structuralLines(text), index: 0, offset: null, anchors: new Map() }
   if (!state.lines.length) return null
   const value = parseNode(state, state.lines[0].indent, -1)
   const rest = current(state)
