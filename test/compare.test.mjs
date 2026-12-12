@@ -85,7 +85,7 @@ test('a compare run names a file that the repo changed on purpose as different',
 
 test('a compare run does not call a different file outdated', () => {
   const { lines } = compareWith(withFiles(repoRoutes(), { [GUIDE]: customized(GUIDE) }))
-  assert.equal(lines.some((line) => /outdated|out of date|stale/i.test(line)), false)
+  assert.deepEqual(lines.filter((line) => line.includes(GUIDE)), [`Different from the template: ${GUIDE}`])
 })
 
 test('a compare run says that a different file can hold a change that the repo made on purpose', () => {
