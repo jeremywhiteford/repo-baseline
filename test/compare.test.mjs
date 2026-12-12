@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import { parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { compareFiles, readTemplateFiles, withoutSection } from '../src/template.mjs'
+import { fakeGh } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -26,18 +27,6 @@ const withFiles = (routes, files) => ({
   ...routes,
   ...Object.fromEntries(Object.entries(files).map(([path, text]) => [`GET ${BASE}/contents/${path}?ref=main`, { content: encode(text) }])),
 })
-
-const fakeGh = (routes) => {
-  const calls = []
-  const gh = (method, path, body) => {
-    calls.push({ method, path, body })
-    const key = `${method} ${path}`
-    if (key in routes) return { ok: true, status: 200, data: routes[key] }
-    if (method === 'GET') return { ok: false, status: 404, data: null }
-    return { ok: true, status: 200, data: {} }
-  }
-  return { gh, calls }
-}
 
 const compareWith = (routes, argv = [REPO, '--compare']) => {
   const { gh, calls } = fakeGh(routes)
@@ -96,7 +85,7 @@ test('a compare run names a file that the repo changed on purpose as different',
 
 test('a compare run does not call a different file outdated', () => {
   const { lines } = compareWith(withFiles(repoRoutes(), { [GUIDE]: customized(GUIDE) }))
-  assert.equal(lines.some((line) => /outdated|out of date|stale/i.test(line)), false)
+  assert.deepEqual(lines.filter((line) => line.includes(GUIDE)), [`Different from the template: ${GUIDE}`])
 })
 
 test('a compare run says that a different file can hold a change that the repo made on purpose', () => {

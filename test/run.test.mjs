@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 
 import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS, TITLE_CHECK, rulesetBody } from '../src/settings.mjs'
@@ -6,6 +7,7 @@ import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { USAGE, parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { errorMessage } from '../src/gh.mjs'
+import { fakeGh, writesOf } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -22,20 +24,33 @@ const baseRoutes = () => ({
   [`GET ${BASE}/automated-security-fixes`]: { enabled: false, paused: false },
   [`POST ${BASE}/git/trees`]: { sha: 'new-tree' },
   [`POST ${BASE}/git/commits`]: { sha: 'new-commit' },
+  [`POST ${BASE}/git/refs`]: { ref: 'refs/heads/repo-baseline' },
   [`POST ${BASE}/pulls`]: { html_url: 'https://github.com/octo/app/pull/1' },
+  ...writeRoutes(),
 })
 
-const fakeGh = (routes) => {
-  const calls = []
-  const gh = (method, path, body) => {
-    calls.push({ method, path, body })
-    const key = `${method} ${path}`
-    if (key in routes) return { ok: routes[key] !== null, status: routes[key] === null ? 404 : 200, data: routes[key] }
-    if (method === 'GET') return { ok: false, status: 404, data: null }
-    return { ok: true, status: 200, data: {} }
-  }
-  return { gh, calls }
-}
+const writeRoutes = () => ({
+  [`PATCH ${BASE}`]: {},
+  [`PUT ${BASE}/vulnerability-alerts`]: {},
+  [`PUT ${BASE}/automated-security-fixes`]: {},
+  [`PUT ${BASE}/private-vulnerability-reporting`]: {},
+  [`PATCH ${BASE}/code-scanning/default-setup`]: {},
+  [`PUT ${BASE}/actions/permissions`]: {},
+  [`PUT ${BASE}/actions/permissions/selected-actions`]: {},
+  [`PUT ${BASE}/actions/permissions/workflow`]: {},
+  [`POST ${BASE}/rulesets`]: {},
+  [`PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: {},
+})
+
+test('the fake gh fails a write that has no route', () => {
+  const { gh } = fakeGh({})
+  assert.throws(() => gh('PUT', `${BASE}/unknown`, {}), /no route for PUT repos\/octo\/app\/unknown/)
+})
+
+test('the fake gh answers a null route with HTTP 404', () => {
+  const { gh } = fakeGh({ [`POST ${BASE}/pulls`]: null })
+  assert.deepEqual(gh('POST', `${BASE}/pulls`, {}), { ok: false, status: 404, data: null })
+})
 
 const runWith = (routes, argv = [REPO]) => {
   const { gh, calls } = fakeGh(routes)
@@ -203,6 +218,31 @@ test('tells the user to add the workflow scope when GitHub refuses the workflow 
   const { gh, calls } = failingOn(baseRoutes(), (method, path) => method === 'POST' && path === `${BASE}/git/trees`, { status: 404, message: 'Not Found' })
   assert.throws(() => run([REPO], { gh, log: () => {} }), /gh auth refresh -s workflow/)
   assert.equal(calls.some((call) => call.path === `${BASE}/rulesets` && call.method === 'POST'), false)
+})
+
+const RELEASE_BRANCH = 'release#1'
+const ENCODED_RELEASE = 'release%231'
+
+const releaseBranchRoutes = () => ({
+  ...baseRoutes(),
+  [`GET ${BASE}`]: { default_branch: RELEASE_BRANCH, visibility: 'public', permissions: { admin: true } },
+  [`GET ${BASE}/git/ref/heads/${ENCODED_RELEASE}`]: { object: { sha: 'head-sha' } },
+  [`GET ${BASE}/git/ref/heads/repo-baseline`]: { object: { sha: 'old-commit' } },
+  [`GET ${BASE}/pulls?head=octo%3Arepo-baseline&state=open`]: [],
+})
+
+const releaseBranchPaths = () => runWith(releaseBranchRoutes(), [REPO, '--dry-run']).calls.map((call) => call.path)
+
+test('encodes a default branch named release#1 in each request path', () => {
+  assert.deepEqual(releaseBranchPaths().filter((path) => path.includes('#')), [])
+})
+
+test('reads a template file on a default branch named release#1 with an encoded ref', () => {
+  assert.ok(releaseBranchPaths().includes(`${BASE}/contents/.github/workflows/conventional-commits.yml?ref=${ENCODED_RELEASE}`))
+})
+
+test('compares the baseline branch with a default branch named release#1 through an encoded path', () => {
+  assert.ok(releaseBranchPaths().includes(`${BASE}/compare/${ENCODED_RELEASE}...repo-baseline`))
 })
 
 test('a dry run reads the repo but changes nothing', () => {
@@ -443,10 +483,108 @@ test('names the steps that succeeded and the steps that remain when a request fa
   assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
+const PULL_WRITES = [`POST ${BASE}/git/trees`, `POST ${BASE}/git/commits`, `POST ${BASE}/git/refs`, `POST ${BASE}/pulls`]
+
+const failingPullWrite = (failed) => failingOn(baseRoutes(), (method, path) => `${method} ${path}` === failed, { status: 500, message: 'Server Error' })
+
+for (const [index, failed] of PULL_WRITES.entries()) {
+  test(`names the steps that remain when the baseline PR write ${failed} fails`, () => {
+    const { gh } = failingPullWrite(failed)
+    const error = captureError(() => run([REPO], { gh, log: () => {} }))
+    const applied = PULL_WRITES.slice(0, index).join(', ') || 'none'
+    assert.match(error.message, new RegExp(`Applied: ${applied.replaceAll('/', '\\/')}\\.\\n`))
+    assert.match(error.message, new RegExp(`Not applied: ${PULL_WRITES.slice(index).join(', ')}, PATCH ${BASE} \\([^\\n]*POST ${BASE}/rulesets\\.\\n`))
+  })
+}
+
+const openPullsPath = (head) => `${BASE}/pulls?head=octo%3A${head}&state=open`
+
+const blobSha = (content) => createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest('hex')
+
+const comparison = (routes, sha) => {
+  const commit = routes[`GET ${BASE}/git/commits/${sha}`]
+  const files = routes[`GET ${BASE}/git/trees/${commit.tree.sha}`].tree.map(({ path, content }) => ({ filename: path, status: 'added', sha: blobSha(content) }))
+  return { ahead_by: 1, commits: [{ commit: { message: commit.message } }], files }
+}
+
+const STATE_AFTER_WRITE = {
+  [`POST ${BASE}/git/trees`]: (routes, { body }, data) => ({ [`GET ${BASE}/git/trees/${data.sha}`]: { tree: body.tree } }),
+  [`POST ${BASE}/git/commits`]: (routes, { body }, data) => ({ [`GET ${BASE}/git/commits/${data.sha}`]: { message: body.message, tree: { sha: body.tree } } }),
+  [`POST ${BASE}/git/refs`]: (routes, { body }) => ({
+    [`GET ${BASE}/git/ref/heads/${body.ref.replace('refs/heads/', '')}`]: { object: { sha: body.sha } },
+    [`GET ${BASE}/compare/main...${body.ref.replace('refs/heads/', '')}`]: comparison(routes, body.sha),
+  }),
+  [`POST ${BASE}/pulls`]: (routes, { body }, data) => ({ [`GET ${openPullsPath(body.head)}`]: [{ html_url: data.html_url, title: body.title, base: { ref: body.base }, head: { ref: body.head } }] }),
+  [`PATCH ${BASE}`]: (routes, { body }) => ({ [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], ...body } }),
+}
+
+const afterWrites = (routes, writes) =>
+  writes.reduce((state, call) => {
+    const key = `${call.method} ${call.path}`
+    return { ...state, ...(STATE_AFTER_WRITE[key]?.(state, call, state[key]) ?? {}) }
+  }, routes)
+
+const isPullWrite = (call) => call.path.startsWith(`${BASE}/git/`) || call.path === `${BASE}/pulls`
+
+const stateAfterFailedPull = () => {
+  const { gh, calls } = failingPullWrite(`POST ${BASE}/pulls`)
+  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  return afterWrites(baseRoutes(), writesOf(calls))
+}
+
+test('a rerun after a failed pull request write opens the baseline PR from the branch that the first run made', () => {
+  const { writes } = runWith(stateAfterFailedPull())
+  assert.deepEqual(writes.filter(isPullWrite).map((call) => `${call.method} ${call.path}`), [`POST ${BASE}/pulls`])
+})
+
+test('a rerun after a failed pull request write logs the baseline PR that it opens', () => {
+  const { lines } = runWith(stateAfterFailedPull())
+  assert.ok(lines.includes('Opened https://github.com/octo/app/pull/1'))
+})
+
+test('a dry run after a failed pull request write shows that it opens the baseline PR from the branch', () => {
+  const { lines } = runWith(stateAfterFailedPull(), [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => line.startsWith('Open the baseline PR from the branch repo-baseline: ')))
+})
+
+const COMPARE_PATH = `GET ${BASE}/compare/main...repo-baseline`
+
+const withChangedComparison = (change) => {
+  const routes = stateAfterFailedPull()
+  return { ...routes, [COMPARE_PATH]: change(routes[COMPARE_PATH]) }
+}
+
+const BRANCH_CHANGES = {
+  'adds a file with other content': (compared) => ({ ...compared, files: compared.files.map((file, index) => (index === 0 ? { ...file, sha: 'b'.repeat(40) } : file)) }),
+  'adds one more file': (compared) => ({ ...compared, files: [...compared.files, { filename: 'run.sh', status: 'added', sha: 'c'.repeat(40) }] }),
+  'has one more commit': (compared) => ({ ...compared, ahead_by: 2, commits: [...compared.commits, { commit: { message: 'ci: add the repo baseline' } }] }),
+}
+
+for (const [name, change] of Object.entries(BRANCH_CHANGES)) {
+  test(`tells the user to rename a baseline branch that ${name} than the command planned`, () => {
+    const { writes, lines } = runWith(withChangedComparison(change))
+    assert.equal(writes.some(isPullWrite), false)
+    assert.ok(lines.some((line) => line.includes('Rename the branch repo-baseline on GitHub, then run again')))
+  })
+}
+
+test('still tells the user to rename a baseline branch whose head commit the command did not make', () => {
+  const { writes, lines } = runWith(withChangedComparison((compared) => ({ ...compared, commits: [{ commit: { message: 'feat: add a page' } }] })))
+  assert.equal(writes.some(isPullWrite), false)
+  assert.ok(lines.some((line) => line.includes('Rename the branch repo-baseline on GitHub, then run again')))
+})
+
+test('keeps the workflow scope hint and names the steps that remain when GitHub refuses the baseline files', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => method === 'POST' && path === `${BASE}/git/trees`, { status: 404, message: 'Not Found' })
+  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  assert.match(error.message, /gh auth refresh -s workflow/)
+  assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/git/trees, `))
+})
+
 test('a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge', () => {
-  const { gh } = failingRuleset()
+  const { gh, calls } = failingRuleset()
   assert.throws(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
-  const { writes } = runWith(withBaselineBranch([pullRequest()]), [REPO, '--check', 'Tests'])
+  const { writes } = runWith(afterWrites(baseRoutes(), writesOf(calls)), [REPO, '--check', 'Tests'])
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
   assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
 })
@@ -1357,6 +1495,17 @@ const rerunRules = (flags = [], routes = rerunRoutes([CUSTOM_CHECK])) => ruleset
 const ruleOf = (rules, type) => rules.find((rule) => rule.type === type)
 
 const rerunChecks = (rules) => ruleOf(rules, 'required_status_checks').parameters.required_status_checks.map((check) => check.context)
+
+const privateOrgRoutes = (routes) => ({ ...routes, [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], visibility: 'private' } })
+
+test('a bare rerun keeps the installed merge queue on a private repo that an organization owns', () => {
+  const { writes } = runWith(privateOrgRoutes(rerunRoutes([CUSTOM_CHECK])))
+  assert.ok(ruleOf(rulesetWrite(writes).body.rules, 'merge_queue'))
+})
+
+test('gives no merge queue note when a rerun keeps the installed queue on a private organization repo', () => {
+  assert.equal(hasMergeQueueNote(runWith(privateOrgRoutes(rerunRoutes([CUSTOM_CHECK])), [REPO, '--dry-run']).lines), false)
+})
 
 test('a bare rerun keeps the approvals of the installed ruleset', () => {
   assert.equal(ruleOf(rerunRules(), 'pull_request').parameters.required_approving_review_count, 2)

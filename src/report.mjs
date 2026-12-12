@@ -21,6 +21,7 @@ const DIFFERENT_NOTE = 'A different file can hold a change that the repo made on
 const filesLine = (files, pending) => {
   if (!files.length) return 'The repo has every template file.'
   if (pending.url) return `The baseline PR is already open: ${pending.url}`
+  if (pending.resumable) return `Open the baseline PR from the branch ${BRANCH}: ${files.map((file) => file.path).join(', ')}`
   if (pending.branchExists) return `The branch ${BRANCH} exists but has no open baseline PR to ${pending.base}, so the command adds no files. Rename the branch ${BRANCH} on GitHub, then run again.`
   return `Add in a PR: ${files.map((file) => file.path).join(', ')}`
 }

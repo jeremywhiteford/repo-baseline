@@ -1,7 +1,7 @@
 import { actionReferences, actionViolations, describeViolation } from './actions.mjs'
 import { hasMergeGroupTrigger, hasPullRequestTrigger, jobNames } from './jobs.mjs'
 import { isStale } from './pulls.mjs'
-import { decode, read, readFile, readText } from './requests.mjs'
+import { contentsPath, decode, read, readFile, readText } from './requests.mjs'
 import { actorList } from './rulesets.mjs'
 import { DEFAULT_ENFORCEMENT, GITHUB_ACTIONS_APP_ID, RULESET_NAME, TITLE_CHECK } from './settings.mjs'
 
@@ -93,7 +93,7 @@ const queueJobs = (file) => {
 }
 
 export const readWorkflows = (context) => {
-  const entries = read(context.gh, `repos/${context.repo}/contents/.github/workflows?ref=${context.branch}`) ?? []
+  const entries = read(context.gh, contentsPath(context.repo, '.github/workflows', context.branch)) ?? []
   return entries.filter((entry) => YAML_FILE.test(entry.name)).map((entry) => readFile(context, entry.path))
 }
 

@@ -1,6 +1,10 @@
 const EMPTY_REPO = 409
 export const FORBIDDEN = 403
 export const NOT_FOUND = 404
+export const encodePath = (path) => path.split('/').map(encodeURIComponent).join('/')
+
+export const contentsPath = (repo, path, branch) => `repos/${repo}/contents/${encodePath(path)}?ref=${encodeURIComponent(branch)}`
+
 export const requestError = (method, path, { status, message }) =>
   new Error(`${method} ${path} failed with HTTP ${status}${message ? `: ${message}` : ''}`)
 
@@ -24,7 +28,7 @@ const requireAdmin = (gh, repo, info) => {
 }
 
 const readHead = (gh, repo, branch) => {
-  const path = `repos/${repo}/git/ref/heads/${branch}`
+  const path = `repos/${repo}/git/ref/heads/${encodePath(branch)}`
   const result = gh('GET', path)
   if (result.ok) return result.data
   if (result.status === NOT_FOUND || result.status === EMPTY_REPO) return null
@@ -44,7 +48,7 @@ export const repoState = (gh, repo) => {
 export const decode = (content) => Buffer.from(content, 'base64').toString('utf8')
 
 export const readFile = ({ gh, repo, branch }, path) => {
-  const file = read(gh, `repos/${repo}/contents/${path}?ref=${branch}`)
+  const file = read(gh, contentsPath(repo, path, branch))
   return file && { ...file, path }
 }
 
@@ -56,21 +60,24 @@ export const readText = (context, path) => {
 const stepName = ({ method, path, body }, repo) =>
   path === `repos/${repo}` && body ? `${method} ${path} (${Object.keys(body).join(', ')})` : `${method} ${path}`
 
-const partialError = (error, requests, index, repo) => {
-  const names = (list) => list.map((request) => stepName(request, repo)).join(', ') || 'none'
-  const steps = `Applied: ${names(requests.slice(0, index))}.\nNot applied: ${names(requests.slice(index))}.`
+const stepList = (names) => names.join(', ') || 'none'
+
+const partialError = (error, names, index) => {
+  const steps = `Applied: ${stepList(names.slice(0, index))}.\nNot applied: ${stepList(names.slice(index))}.`
   return new Error(`${error.message}\nThe command applied only part of the baseline.\n${steps}\nRun the command again to finish.`)
 }
 
-export const applyRequests = (gh, requests, repo) => {
-  requests.forEach((request, index) => {
+const applySteps = (steps) =>
+  steps.reduce((previous, step, index) => {
     try {
-      write(gh, request)
+      return step.run(previous)
     } catch (error) {
-      throw partialError(error, requests, index, repo)
+      throw partialError(error, steps.map(({ name }) => name), index)
     }
-  })
-}
+  }, undefined)
+
+export const applyRequests = (gh, requests, repo, firstSteps = []) =>
+  applySteps([...firstSteps, ...requests.map((request) => ({ name: stepName(request, repo), run: () => write(gh, request) }))])
 
 export const readOptional = (gh, path) => {
   const result = gh('GET', path)

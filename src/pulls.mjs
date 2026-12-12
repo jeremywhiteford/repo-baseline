@@ -1,4 +1,6 @@
-import { NOT_FOUND, read, requestError, write } from './requests.mjs'
+import { createHash } from 'node:crypto'
+
+import { NOT_FOUND, encodePath, read, requestError, write } from './requests.mjs'
 
 export const BRANCH = 'repo-baseline'
 const NO_BRANCH = { branchExists: false }
@@ -14,27 +16,55 @@ const writeTree = (gh, repo, body) => {
   throw requestError('POST', path, result)
 }
 
-export const openPullRequest = (gh, repo, { branch, headSha }, files) => {
-  const baseTree = read(gh, `repos/${repo}/git/commits/${headSha}`).tree.sha
-  const tree = files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content }))
-  const treeSha = writeTree(gh, repo, { base_tree: baseTree, tree }).sha
-  const commit = write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree: treeSha, parents: [headSha] } })
-  write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha: commit.sha } })
-  const body = `Adds these files from repo-baseline: ${files.map((file) => file.path).join(', ')}.\n\n${FORMATTER_NOTE}`
-  const pull = { title: PR_TITLE, head: BRANCH, base: branch, body }
-  return write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url
-}
+const pullBody = (files) => `Adds these files from repo-baseline: ${files.map((file) => file.path).join(', ')}.\n\n${FORMATTER_NOTE}`
+
+const treeEntries = (files) => files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content }))
+
+const branchSteps = (gh, repo, { headSha }, files) => [
+  {
+    name: `POST repos/${repo}/git/trees`,
+    run: () => writeTree(gh, repo, { base_tree: read(gh, `repos/${repo}/git/commits/${headSha}`).tree.sha, tree: treeEntries(files) }).sha,
+  },
+  { name: `POST repos/${repo}/git/commits`, run: (tree) => write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree, parents: [headSha] } }).sha },
+  { name: `POST repos/${repo}/git/refs`, run: (sha) => write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha } }) },
+]
+
+const pullStep = (gh, repo, { branch }, files, log) => ({
+  name: `POST repos/${repo}/pulls`,
+  run: () => {
+    const pull = { title: PR_TITLE, head: BRANCH, base: branch, body: pullBody(files) }
+    log(`Opened ${write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url}`)
+  },
+})
 
 const isBaselinePull = (pull, base) => pull.title === PR_TITLE && pull.base?.ref === base
 
-const existingPullRequest = (gh, repo, base) => {
-  if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return { branchExists: false }
-  const owner = repo.split('/')[0]
-  const pulls = read(gh, `repos/${repo}/pulls?head=${owner}%3A${BRANCH}&state=open`) ?? []
-  const pull = pulls.find((candidate) => isBaselinePull(candidate, base))
-  return { branchExists: true, base, url: pull?.html_url }
+const blobSha = (content) => createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest('hex')
+
+const addsFile = (changed, { path, content }) =>
+  changed.some(({ filename, status, sha }) => filename === path && status === 'added' && sha === blobSha(content))
+
+const addsOnly = (changed, files) => changed.length === files.length && files.every((file) => addsFile(changed, file))
+
+const madeByBaseline = (gh, repo, base, files) => {
+  const compared = read(gh, `repos/${repo}/compare/${encodePath(base)}...${BRANCH}`)
+  return compared?.ahead_by === 1 && compared.commits?.[0]?.commit?.message === PR_TITLE && addsOnly(compared.files ?? [], files)
 }
 
-export const isStale = (pending) => pending.branchExists && !pending.url
+const existingPullRequest = (gh, repo, base, files) => {
+  if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return NO_BRANCH
+  const owner = repo.split('/')[0]
+  const pulls = read(gh, `repos/${repo}/pulls?head=${owner}%3A${BRANCH}&state=open`) ?? []
+  const url = pulls.find((candidate) => isBaselinePull(candidate, base))?.html_url
+  return { branchExists: true, base, url, resumable: !url && madeByBaseline(gh, repo, base, files) }
+}
 
-export const pendingFor = (gh, repo, branch, files) => (files.length ? existingPullRequest(gh, repo, branch) : NO_BRANCH)
+export const isStale = (pending) => pending.branchExists && !pending.url && !pending.resumable
+
+export const pendingFor = (gh, repo, branch, files) => (files.length ? existingPullRequest(gh, repo, branch, files) : NO_BRANCH)
+
+export const pullRequestSteps = (gh, repo, { state, files, pending }, log) => {
+  if (!files.length || pending.url || isStale(pending)) return []
+  const pull = pullStep(gh, repo, state, files, log)
+  return pending.resumable ? [pull] : [...branchSteps(gh, repo, state, files), pull]
+}
