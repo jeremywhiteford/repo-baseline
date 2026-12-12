@@ -22,6 +22,7 @@ const ALIAS = /^\*([^\s,[\]{}]+)/
 const ANCHOR_NAME = /^&([^\s,[\]{}]+)/
 const PROPERTIES = { '!': 'tags are not supported', '@': 'the @ character is reserved', '`': 'the ` character is reserved' }
 const INDENT = 'the indentation does not match the lines above'
+const CARRIAGE_RETURN = /\r\n?/g
 
 const fail = (number, message) => {
   throw new SyntaxError(`line ${number}: ${message}`)
@@ -297,7 +298,7 @@ const parseNode = (state, column, parent) => {
 }
 
 export function parseYaml(text) {
-  const state = { lines: structuralLines(text), index: 0, offset: null, anchors: new Map() }
+  const state = { lines: structuralLines(text.replace(CARRIAGE_RETURN, '\n')), index: 0, offset: null, anchors: new Map() }
   if (!state.lines.length) return null
   const value = parseNode(state, state.lines[0].indent, -1)
   const rest = current(state)
