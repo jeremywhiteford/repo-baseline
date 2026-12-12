@@ -35,18 +35,25 @@ const pullStep = (gh, repo, { branch }, files, log) => ({
   },
 })
 
-export const pullRequestSteps = (gh, repo, state, files, log) => [...branchSteps(gh, repo, state, files), pullStep(gh, repo, state, files, log)]
-
 const isBaselinePull = (pull, base) => pull.title === PR_TITLE && pull.base?.ref === base
 
+const madeByBaseline = (gh, repo, ref) => read(gh, `repos/${repo}/git/commits/${ref.object.sha}`)?.message === PR_TITLE
+
 const existingPullRequest = (gh, repo, base) => {
-  if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return { branchExists: false }
+  const ref = read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)
+  if (!ref) return NO_BRANCH
   const owner = repo.split('/')[0]
   const pulls = read(gh, `repos/${repo}/pulls?head=${owner}%3A${BRANCH}&state=open`) ?? []
-  const pull = pulls.find((candidate) => isBaselinePull(candidate, base))
-  return { branchExists: true, base, url: pull?.html_url }
+  const url = pulls.find((candidate) => isBaselinePull(candidate, base))?.html_url
+  return { branchExists: true, base, url, resumable: !url && madeByBaseline(gh, repo, ref) }
 }
 
-export const isStale = (pending) => pending.branchExists && !pending.url
+export const isStale = (pending) => pending.branchExists && !pending.url && !pending.resumable
 
 export const pendingFor = (gh, repo, branch, files) => (files.length ? existingPullRequest(gh, repo, branch) : NO_BRANCH)
+
+export const pullRequestSteps = (gh, repo, { state, files, pending }, log) => {
+  if (!files.length || pending.url || isStale(pending)) return []
+  const pull = pullStep(gh, repo, state, files, log)
+  return pending.resumable ? [pull] : [...branchSteps(gh, repo, state, files), pull]
+}

@@ -51,7 +51,7 @@ flowchart TD
 4. `plan()` builds the list of requests. `settingsRequests()` gives the repo settings, and `rulesetBody()` gives the body of the `baseline` ruleset.
 5. `readStates()` reads the current value of each request. `reportPlan()` prints the plan, with `no change` for each request that GitHub already matches.
 6. With `--dry-run`, the run stops here.
-7. If template files are missing, `openPullRequest()` commits them to the `repo-baseline` branch and opens the baseline PR. It opens no PR when the branch already exists.
+7. If template files are missing, `pullRequestSteps()` gives the steps that commit them to the `repo-baseline` branch and open the baseline PR. When the branch has the baseline commit and no open baseline PR, the only step opens the PR. It opens no PR when the branch has a different head commit.
 8. `applyRequests()` sends each changed request to GitHub. It does not wait for the baseline PR.
 9. `titleCheckStatus()` reads `.github/workflows/conventional-commits.yml` on the default branch. The ruleset requires the `Conventional Commits` check only when that workflow is there, because a required check with no workflow blocks each PR.
 10. The first run adds the workflow in the baseline PR. Merge the PR, then run the command again to require the check.

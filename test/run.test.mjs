@@ -6,7 +6,7 @@ import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { USAGE, parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { errorMessage } from '../src/gh.mjs'
-import { fakeGh } from './fake-gh.mjs'
+import { fakeGh, writesOf } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -470,6 +470,51 @@ for (const [index, failed] of PULL_WRITES.entries()) {
     assert.match(error.message, new RegExp(`Not applied: ${PULL_WRITES.slice(index).join(', ')}, PATCH ${BASE} \\([^\\n]*POST ${BASE}/rulesets\\.\\n`))
   })
 }
+
+const openPullsPath = (head) => `${BASE}/pulls?head=octo%3A${head}&state=open`
+
+const STATE_AFTER_WRITE = {
+  [`POST ${BASE}/git/commits`]: (routes, { body }, data) => ({ [`GET ${BASE}/git/commits/${data.sha}`]: { message: body.message, tree: { sha: body.tree } } }),
+  [`POST ${BASE}/git/refs`]: (routes, { body }) => ({ [`GET ${BASE}/git/ref/heads/${body.ref.replace('refs/heads/', '')}`]: { object: { sha: body.sha } } }),
+  [`POST ${BASE}/pulls`]: (routes, { body }, data) => ({ [`GET ${openPullsPath(body.head)}`]: [{ html_url: data.html_url, title: body.title, base: { ref: body.base }, head: { ref: body.head } }] }),
+  [`PATCH ${BASE}`]: (routes, { body }) => ({ [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], ...body } }),
+}
+
+const afterWrites = (routes, writes) =>
+  writes.reduce((state, call) => {
+    const key = `${call.method} ${call.path}`
+    return { ...state, ...(STATE_AFTER_WRITE[key]?.(state, call, state[key]) ?? {}) }
+  }, routes)
+
+const isPullWrite = (call) => call.path.startsWith(`${BASE}/git/`) || call.path === `${BASE}/pulls`
+
+const stateAfterFailedPull = () => {
+  const { gh, calls } = failingPullWrite(`POST ${BASE}/pulls`)
+  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  return afterWrites(baseRoutes(), writesOf(calls))
+}
+
+test('a rerun after a failed pull request write opens the baseline PR from the branch that the first run made', () => {
+  const { writes } = runWith(stateAfterFailedPull())
+  assert.deepEqual(writes.filter(isPullWrite).map((call) => `${call.method} ${call.path}`), [`POST ${BASE}/pulls`])
+})
+
+test('a rerun after a failed pull request write logs the baseline PR that it opens', () => {
+  const { lines } = runWith(stateAfterFailedPull())
+  assert.ok(lines.includes('Opened https://github.com/octo/app/pull/1'))
+})
+
+test('a dry run after a failed pull request write shows that it opens the baseline PR from the branch', () => {
+  const { lines } = runWith(stateAfterFailedPull(), [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => line.startsWith('Open the baseline PR from the branch repo-baseline: ')))
+})
+
+test('still tells the user to rename a baseline branch whose head commit the command did not make', () => {
+  const routes = { ...withBaselineBranch([]), [`GET ${BASE}/git/commits/old-commit`]: { message: 'feat: add a page', tree: { sha: 'tree' } } }
+  const { writes, lines } = runWith(routes)
+  assert.equal(writes.some(isPullWrite), false)
+  assert.ok(lines.some((line) => line.includes('Rename the branch repo-baseline on GitHub, then run again')))
+})
 
 test('keeps the workflow scope hint and names the steps that remain when GitHub refuses the baseline files', () => {
   const { gh } = failingOn(baseRoutes(), (method, path) => method === 'POST' && path === `${BASE}/git/trees`, { status: 404, message: 'Not Found' })

@@ -34,7 +34,7 @@ In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` 
 | Installed rulesets | `readRulesets()`, `keptRules()` and `readClassicProtection()` in [src/rulesets.mjs](src/rulesets.mjs) |
 | Baseline PR | `existingPullRequest()` in [src/pulls.mjs](src/pulls.mjs) finds an open baseline PR |
 | Plan report | `readStates()` and `reportPlan()` in [src/report.mjs](src/report.mjs) |
-| Writes | `openPullRequest()` in [src/pulls.mjs](src/pulls.mjs) and `applyRequests()` in [src/requests.mjs](src/requests.mjs) |
+| Writes | `pullRequestSteps()` in [src/pulls.mjs](src/pulls.mjs) gives the baseline PR writes. `applyRequests()` in [src/requests.mjs](src/requests.mjs) sends them, then the other requests |
 | Ruleset builder | `rulesetBody()` in [src/settings.mjs](src/settings.mjs) |
 | Repo settings | `settingsRequests()` in [src/settings.mjs](src/settings.mjs) |
 | Template manifest | `TEMPLATE_PATHS` in [src/template.mjs](src/template.mjs) lists each file that goes to a target repo |

@@ -174,7 +174,6 @@ export function run(argv, { gh, log }) {
   const described = readStates(gh, steps)
   reportPlan(log, described, steps)
   if (options.dryRun) return
-  const pullSteps = steps.files.length && !steps.pending.branchExists ? pullRequestSteps(gh, options.repo, steps.state, steps.files, log) : []
-  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), options.repo, pullSteps)
+  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), options.repo, pullRequestSteps(gh, options.repo, steps, log))
   log(`Applied the baseline to ${options.repo}.`)
 }
