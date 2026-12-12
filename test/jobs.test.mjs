@@ -77,3 +77,8 @@ test('finds the triggers of a workflow with CRLF line endings', () => {
   const text = triggered('on: [pull_request, merge_group]').replaceAll('\n', '\r\n')
   assert.deepEqual([hasPullRequestTrigger(text), hasMergeGroupTrigger(text)], [true, true])
 })
+
+test('finds the triggers in a block after an on key with only a comment', () => {
+  const text = triggered('on: # triggers\n  pull_request:\n  merge_group:')
+  assert.deepEqual([hasPullRequestTrigger(text), hasMergeGroupTrigger(text)], [true, true])
+})

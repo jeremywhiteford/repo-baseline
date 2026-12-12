@@ -3,6 +3,7 @@ const JOB_KEY = /^\s*([\w-]+):\s*(#.*)?$/
 const NAME = /^\s*name:\s*(.+)$/
 const QUOTED = /^(['"])(.*)\1(\s+#.*)?$/
 const COMMENT = /\s+#.*$/
+const LEADING_COMMENT = /^#.*$/
 const CARRIAGE_RETURN = /\r\n?/g
 
 const splitLines = (text) => text.replace(CARRIAGE_RETURN, '\n').split('\n')
@@ -60,7 +61,8 @@ const onBlock = (lines) => {
 
 const hasTrigger = (workflowText, inlinePattern, entryPattern) => {
   const { inline, block } = onBlock(splitLines(workflowText))
-  if (inline.trim()) return inlinePattern.test(inline.replace(COMMENT, ''))
+  const value = inline.replace(LEADING_COMMENT, '').replace(COMMENT, '').trim()
+  if (value) return inlinePattern.test(value)
   const keyIndent = block.length ? indent(block[0]) : 0
   return block.some((line) => indent(line) === keyIndent && entryPattern.test(line))
 }
