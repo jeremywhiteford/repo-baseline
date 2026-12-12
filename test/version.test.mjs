@@ -28,3 +28,7 @@ test('pins each README install command outside the real run to the tag of the pa
   assert.ok(refs.length > 0)
   assert.deepEqual(refs, refs.map(() => `#v${packageVersion()}`))
 })
+
+test('names this repo as the source in the package metadata', () => {
+  assert.deepEqual(JSON.parse(readText('package.json')).repository, { type: 'git', url: 'git+https://github.com/jeremywhiteford/repo-baseline.git' })
+})
