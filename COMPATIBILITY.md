@@ -38,8 +38,9 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free pl
 | Established private org repo that allows only rebase merge | v0.3.10 | 2026-12-12 | Org plan | Pass. A rerun keeps the up-to-date setting. [Keep rebase merge](docs/what-it-changes.md#keep-rebase-merge) |
 | Rerun on public and private repos already at the baseline | v0.3.10 | 2026-12-11 | Free plan and org plan | Pass. Each request shows `no change`. |
 | Existing org repos with a second ruleset, public and private | v0.3.10 | 2026-12-11 | Org plan | Pass. Both rulesets stay the same. |
-| Integration workflow, all scenarios | v0.3.10 | 2026-12-11 | Free plan | Pass. [Integration run 48934703017](https://github.com/jeremywhiteford/repo-baseline/actions/runs/48934703017) |
-| Release verification | v0.3.12 | 2026-12-12 | None | Pass. The attestation and the tag name `61db34b`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
+| Rerun on a private repo and a private org repo with a second ruleset, both at the baseline | v0.3.13 | 2026-12-12 | Free plan: no ruleset. Org plan | Pass. Each request shows `no change`, and the state stays the same. Both rulesets stay. |
+| Integration workflow, all scenarios | v0.3.13 | 2026-12-12 | Free plan | Pass. [Integration run 49034727092](https://github.com/jeremywhiteford/repo-baseline/actions/runs/49034727092) |
+| Release verification | v0.3.13 | 2026-12-12 | None | Pass. The attestation and the tag name `5df5e11`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
 
 [matrix]: https://github.com/jeremywhiteford/repo-baseline/issues/104#issuecomment-7604256201
 
