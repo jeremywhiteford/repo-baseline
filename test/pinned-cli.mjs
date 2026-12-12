@@ -60,11 +60,25 @@ const currentRef = (readme) => sectionText(readme, '## Quickstart').match(/repo-
 
 export const documentedInvocations = (readme) => [...commandInvocations(readme), ...optionInvocations(readme, currentRef(readme))]
 
+const SAMPLE_BASE = `repos/${SAMPLE_REPO}`
+const READ_ROUTES = {
+  [SAMPLE_BASE]: { default_branch: 'main', visibility: 'public', permissions: { admin: true } },
+  user: { login: 'octocat' },
+  [`${SAMPLE_BASE}/git/ref/heads/main`]: { object: { sha: 'head-sha' } },
+  [`${SAMPLE_BASE}/git/commits/head-sha`]: { tree: { sha: 'tree-sha' } },
+  [`${SAMPLE_BASE}/rulesets`]: [],
+  [`${SAMPLE_BASE}/automated-security-fixes`]: { enabled: false, paused: false },
+}
+
 const fakeGh = () => {
   const dir = freshDir()
   const script = [
     `#!${process.execPath}`,
-    `require('node:fs').appendFileSync(process.env.FAKE_GH_LOG, JSON.stringify(process.argv.slice(2)) + '\\n')`,
+    `const args = process.argv.slice(2)`,
+    `require('node:fs').appendFileSync(process.env.FAKE_GH_LOG, JSON.stringify(args) + '\\n')`,
+    `const routes = ${JSON.stringify(READ_ROUTES)}`,
+    `const body = args[2] === 'GET' ? routes[args[3]] : undefined`,
+    `if (body !== undefined) { process.stdout.write(JSON.stringify(body)); process.exit(0) }`,
     `process.stderr.write('gh: Not Found (HTTP 404)\\n')`,
     `process.exit(1)`,
   ].join('\n')
@@ -86,7 +100,7 @@ const runPinned = (root, args) => {
   const log = join(ghDir, 'calls.jsonl')
   const env = { ...process.env, PATH: `${ghDir}:${process.env.PATH}`, FAKE_GH_LOG: log }
   const result = spawnSync(process.execPath, [join(root, BIN), ...args], { encoding: 'utf8', env })
-  return { stderr: result.stderr, calls: readCalls(log) }
+  return { status: result.status, stderr: result.stderr, calls: readCalls(log) }
 }
 
 export const rejectedInvocations = (root, invocations) =>
@@ -94,7 +108,10 @@ export const rejectedInvocations = (root, invocations) =>
 
 export const isRead = (call) => READ_CALL.every((part, index) => call[index] === part)
 
-export const ghCalls = (root, invocations) => invocations.map(({ line, args }) => ({ line, calls: runPinned(root, args).calls }))
+const DRY_RUN = '--dry-run'
+const asDryRun = (args) => (args.includes(DRY_RUN) ? args : [...args, DRY_RUN])
+
+export const dryRuns = (root, invocations) => invocations.map(({ line, args }) => ({ line, ...runPinned(root, asDryRun(args)) }))
 
 const run = (command, args, options) => {
   const result = spawnSync(command, args, options)
