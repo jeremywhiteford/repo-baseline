@@ -10,7 +10,7 @@ The command runs with admin access, and an owner must see each change before it 
 
 ## Decision
 
-In `run()`, the line [`if (options.dryRun) return`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.12/src/run.mjs#L176) is the boundary. The code before it reads the repo and shows the plan. The code after it writes. A dry run and a real run share the code up to this line, so they show the same plan.
+In `run()`, the line [`if (options.dryRun) return`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.13/src/run.mjs#L223) is the boundary. The code before it reads the repo and shows the plan. The code after it writes. A dry run and a real run share the code up to this line, so they show the same plan.
 
 ## Consequences
 

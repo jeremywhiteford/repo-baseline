@@ -10,7 +10,7 @@ The plan showed `no change` for requests that GitHub already matched, but a real
 
 ## Decision
 
-The command reads each current value one time, and the plan and the real run use that result. A real run sends only the requests that [`needsWrite`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.12/src/run.mjs#L178) marks as a change.
+The command reads each current value one time, and the plan and the real run use that result. A real run sends only the requests that [`needsWrite`](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.13/src/run.mjs#L224) marks as a change.
 
 ## Consequences
 
