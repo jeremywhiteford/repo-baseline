@@ -1,5 +1,5 @@
 import { actionsCheck, parseArgs } from './args.mjs'
-import { isStale, openPullRequest, pendingFor } from './pulls.mjs'
+import { isStale, pendingFor, pullRequestSteps } from './pulls.mjs'
 import { KEEP_REBASE, KEEP_SQUASH, isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
 import { applyRequests, read, readFile, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
@@ -174,7 +174,7 @@ export function run(argv, { gh, log }) {
   const described = readStates(gh, steps)
   reportPlan(log, described, steps)
   if (options.dryRun) return
-  if (steps.files.length && !steps.pending.branchExists) log(`Opened ${openPullRequest(gh, options.repo, steps.state, steps.files)}`)
-  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), options.repo)
+  const pullSteps = steps.files.length && !steps.pending.branchExists ? pullRequestSteps(gh, options.repo, steps.state, steps.files, log) : []
+  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), options.repo, pullSteps)
   log(`Applied the baseline to ${options.repo}.`)
 }

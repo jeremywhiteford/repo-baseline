@@ -457,6 +457,27 @@ test('names the steps that succeeded and the steps that remain when a request fa
   assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
+const PULL_WRITES = [`POST ${BASE}/git/trees`, `POST ${BASE}/git/commits`, `POST ${BASE}/git/refs`, `POST ${BASE}/pulls`]
+
+const failingPullWrite = (failed) => failingOn(baseRoutes(), (method, path) => `${method} ${path}` === failed, { status: 500, message: 'Server Error' })
+
+for (const [index, failed] of PULL_WRITES.entries()) {
+  test(`names the steps that remain when the baseline PR write ${failed} fails`, () => {
+    const { gh } = failingPullWrite(failed)
+    const error = captureError(() => run([REPO], { gh, log: () => {} }))
+    const applied = PULL_WRITES.slice(0, index).join(', ') || 'none'
+    assert.match(error.message, new RegExp(`Applied: ${applied.replaceAll('/', '\\/')}\\.\\n`))
+    assert.match(error.message, new RegExp(`Not applied: ${PULL_WRITES.slice(index).join(', ')}, PATCH ${BASE} \\([^\\n]*POST ${BASE}/rulesets\\.\\n`))
+  })
+}
+
+test('keeps the workflow scope hint and names the steps that remain when GitHub refuses the baseline files', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => method === 'POST' && path === `${BASE}/git/trees`, { status: 404, message: 'Not Found' })
+  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  assert.match(error.message, /gh auth refresh -s workflow/)
+  assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/git/trees, `))
+})
+
 test('a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge', () => {
   const { gh } = failingRuleset()
   assert.throws(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))

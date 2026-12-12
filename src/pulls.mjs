@@ -14,16 +14,28 @@ const writeTree = (gh, repo, body) => {
   throw requestError('POST', path, result)
 }
 
-export const openPullRequest = (gh, repo, { branch, headSha }, files) => {
-  const baseTree = read(gh, `repos/${repo}/git/commits/${headSha}`).tree.sha
-  const tree = files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content }))
-  const treeSha = writeTree(gh, repo, { base_tree: baseTree, tree }).sha
-  const commit = write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree: treeSha, parents: [headSha] } })
-  write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha: commit.sha } })
-  const body = `Adds these files from repo-baseline: ${files.map((file) => file.path).join(', ')}.\n\n${FORMATTER_NOTE}`
-  const pull = { title: PR_TITLE, head: BRANCH, base: branch, body }
-  return write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url
-}
+const pullBody = (files) => `Adds these files from repo-baseline: ${files.map((file) => file.path).join(', ')}.\n\n${FORMATTER_NOTE}`
+
+const treeEntries = (files) => files.map(({ path, content }) => ({ path, mode: '100644', type: 'blob', content }))
+
+const branchSteps = (gh, repo, { headSha }, files) => [
+  {
+    name: `POST repos/${repo}/git/trees`,
+    run: () => writeTree(gh, repo, { base_tree: read(gh, `repos/${repo}/git/commits/${headSha}`).tree.sha, tree: treeEntries(files) }).sha,
+  },
+  { name: `POST repos/${repo}/git/commits`, run: (tree) => write(gh, { method: 'POST', path: `repos/${repo}/git/commits`, body: { message: PR_TITLE, tree, parents: [headSha] } }).sha },
+  { name: `POST repos/${repo}/git/refs`, run: (sha) => write(gh, { method: 'POST', path: `repos/${repo}/git/refs`, body: { ref: `refs/heads/${BRANCH}`, sha } }) },
+]
+
+const pullStep = (gh, repo, { branch }, files, log) => ({
+  name: `POST repos/${repo}/pulls`,
+  run: () => {
+    const pull = { title: PR_TITLE, head: BRANCH, base: branch, body: pullBody(files) }
+    log(`Opened ${write(gh, { method: 'POST', path: `repos/${repo}/pulls`, body: pull }).html_url}`)
+  },
+})
+
+export const pullRequestSteps = (gh, repo, state, files, log) => [...branchSteps(gh, repo, state, files), pullStep(gh, repo, state, files, log)]
 
 const isBaselinePull = (pull, base) => pull.title === PR_TITLE && pull.base?.ref === base
 

@@ -56,21 +56,24 @@ export const readText = (context, path) => {
 const stepName = ({ method, path, body }, repo) =>
   path === `repos/${repo}` && body ? `${method} ${path} (${Object.keys(body).join(', ')})` : `${method} ${path}`
 
-const partialError = (error, requests, index, repo) => {
-  const names = (list) => list.map((request) => stepName(request, repo)).join(', ') || 'none'
-  const steps = `Applied: ${names(requests.slice(0, index))}.\nNot applied: ${names(requests.slice(index))}.`
+const stepList = (names) => names.join(', ') || 'none'
+
+const partialError = (error, names, index) => {
+  const steps = `Applied: ${stepList(names.slice(0, index))}.\nNot applied: ${stepList(names.slice(index))}.`
   return new Error(`${error.message}\nThe command applied only part of the baseline.\n${steps}\nRun the command again to finish.`)
 }
 
-export const applyRequests = (gh, requests, repo) => {
-  requests.forEach((request, index) => {
+const applySteps = (steps) =>
+  steps.reduce((previous, step, index) => {
     try {
-      write(gh, request)
+      return step.run(previous)
     } catch (error) {
-      throw partialError(error, requests, index, repo)
+      throw partialError(error, steps.map(({ name }) => name), index)
     }
-  })
-}
+  }, undefined)
+
+export const applyRequests = (gh, requests, repo, firstSteps = []) =>
+  applySteps([...firstSteps, ...requests.map((request) => ({ name: stepName(request, repo), run: () => write(gh, request) }))])
 
 export const readOptional = (gh, path) => {
   const result = gh('GET', path)
