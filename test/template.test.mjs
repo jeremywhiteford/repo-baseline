@@ -232,8 +232,8 @@ test('SECURITY.md is a template file', () => {
 
 test('SECURITY.md sends a reporter to the Report a vulnerability button on the Security tab', () => {
   const { content } = templateFile('SECURITY.md')
-  assert.match(content, /Report a vulnerability/)
-  assert.match(content, /Security/)
+  assert.match(content, /Open the \*\*Security\*\* tab/)
+  assert.match(content, /Select \*\*Report a vulnerability\*\*/)
 })
 
 const guideText = '# Guide\n\nIntro.\n\n## Rules\n\nRule text.\n\n## Links\n\nLink text.\n'
