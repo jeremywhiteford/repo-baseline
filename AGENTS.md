@@ -27,8 +27,14 @@ In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` 
 | Part | Location |
 |---|---|
 | Entry point | [bin/repo-baseline.mjs](bin/repo-baseline.mjs) calls `run()` in [src/run.mjs](src/run.mjs) |
+| Arguments | `parseArgs()` in [src/args.mjs](src/args.mjs) |
 | Planner | `plan()` in [src/run.mjs](src/run.mjs) reads the repo and makes the list of requests |
-| Writes | `openPullRequest()` and `applyRequests()` in [src/run.mjs](src/run.mjs) |
+| GitHub reads | `read()` and `repoState()` in [src/requests.mjs](src/requests.mjs) |
+| Workflow scan | `scanWorkflows()` in [src/workflows.mjs](src/workflows.mjs) reads the workflows and each local action that they call |
+| Installed rulesets | `readRulesets()`, `keptRules()` and `readClassicProtection()` in [src/rulesets.mjs](src/rulesets.mjs) |
+| Baseline PR | `existingPullRequest()` in [src/pulls.mjs](src/pulls.mjs) finds an open baseline PR |
+| Plan report | `readStates()` and `reportPlan()` in [src/report.mjs](src/report.mjs) |
+| Writes | `openPullRequest()` in [src/pulls.mjs](src/pulls.mjs) and `applyRequests()` in [src/requests.mjs](src/requests.mjs) |
 | Ruleset builder | `rulesetBody()` in [src/settings.mjs](src/settings.mjs) |
 | Repo settings | `settingsRequests()` in [src/settings.mjs](src/settings.mjs) |
 | Template manifest | `TEMPLATE_PATHS` in [src/template.mjs](src/template.mjs) lists each file that goes to a target repo |

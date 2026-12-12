@@ -9,7 +9,7 @@ const RUN_LINK = 'CONTRIBUTING.md#how-a-run-works'
 const MERMAID_BLOCK = /```mermaid\n([\s\S]*?)```/
 const NUMBERED_STEP = /^\d+\. /gm
 const NAMED_FUNCTION = /`(\w+)\(\)`/g
-const SOURCES = ['src/run.mjs', 'src/settings.mjs']
+const SOURCES = ['src/run.mjs', 'src/args.mjs', 'src/pulls.mjs', 'src/report.mjs', 'src/requests.mjs', 'src/rulesets.mjs', 'src/workflows.mjs', 'src/settings.mjs']
 const MIN_STEPS = 5
 
 const readText = (path) => readFileSync(new URL(path, ROOT), 'utf8')

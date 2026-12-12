@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { parseArgs, run } from '../src/run.mjs'
+import { parseArgs } from '../src/args.mjs'
+import { run } from '../src/run.mjs'
 import { compareFiles, readTemplateFiles, withoutSection } from '../src/template.mjs'
 
 const REPO = 'octo/app'

@@ -1,0 +1,213 @@
+import { BRANCH } from './pulls.mjs'
+import { readEnabled, readOptional } from './requests.mjs'
+import { actorList, bypassActor, checkSource, classicChecksLine, describeActor, otherRulesetsLine, ruleChecks, ruleParameters } from './rulesets.mjs'
+import { RULESET_NAME, uniqueChecks } from './settings.mjs'
+import { TITLE_WORKFLOW } from './workflows.mjs'
+
+const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
+const NO_SECRET_SCANNING = 'The command skips secret scanning and push protection, because they need a paid GitHub Secret Protection licence on a private repo.'
+const NO_PRIVATE_REPORTING = 'The command skips private vulnerability reporting, because GitHub offers it only on a public repo.'
+const PRIVATE_SKIP_NOTES = [NO_SECRET_SCANNING, NO_PRIVATE_REPORTING, NO_CODEQL]
+const SECURITY_PR_NOTE = 'After the run, Dependabot can open one security PR for each known vulnerability, many of them in a few minutes.'
+export const KEEP_REBASE = 'allow_rebase_merge'
+export const KEEP_SQUASH = 'allow_squash_merge'
+const COMPARE_GROUPS = [
+  ['same', 'Same as the template'],
+  ['missing', 'Missing'],
+  ['different', 'Different from the template'],
+]
+const DIFFERENT_NOTE = 'A different file can hold a change that the repo made on purpose. Compare each different file with the template before you change it.'
+
+const filesLine = (files, pending) => {
+  if (!files.length) return 'The repo has every template file.'
+  if (pending.url) return `The baseline PR is already open: ${pending.url}`
+  if (pending.branchExists) return `The branch ${BRANCH} exists but has no open baseline PR to ${pending.base}, so the command adds no files. Rename the branch ${BRANCH} on GitHub, then run again.`
+  return `Add in a PR: ${files.map((file) => file.path).join(', ')}`
+}
+
+const isFlat = (body) => Object.values(body).every((value) => typeof value !== 'object')
+
+const changedFields = (body, current) =>
+  Object.entries(body)
+    .filter(([field, value]) => current[field] !== value)
+    .map(([field, value]) => `${field}: ${current[field]} -> ${value}`)
+
+const describeSettings = ({ method, path, body }, current) => `${method} ${path}: ${changedFields(body, current).join(', ')}`
+
+const ENABLED = { enabled: true }
+const VULNERABILITY_ALERTS = '/vulnerability-alerts'
+const SECURITY_FIXES = '/automated-security-fixes'
+const UNKNOWN = 'unknown'
+
+export const isObject = (value) => value !== null && typeof value === 'object'
+
+const containsList = (current, expected) =>
+  Array.isArray(current) && current.length === expected.length && expected.every((item) => current.some((entry) => contains(entry, item)))
+
+const contains = (current, expected) => {
+  if (Array.isArray(expected)) return containsList(current, expected)
+  if (isObject(expected)) return isObject(current) && Object.entries(expected).every(([field, value]) => contains(current[field], value))
+  return current === expected
+}
+
+const readCurrent = (gh, { method, path }, { repo, current }) => {
+  if (path === `repos/${repo}`) return current
+  if (method === 'POST') return null
+  if (path.endsWith(VULNERABILITY_ALERTS)) return readEnabled(gh, path)
+  return readOptional(gh, path)
+}
+
+export const readStates = (gh, { repo, state, requests }) =>
+  requests.map((request) => ({ request, current: readCurrent(gh, request, { repo, current: state.current }) }))
+
+export const needsWrite = ({ request, current }) => !contains(current, request.body ?? ENABLED)
+
+const describe = (request, { repo, current }) => {
+  const { method, path, body } = request
+  if (contains(current, body ?? ENABLED)) return `${method} ${path}: no change`
+  if (path.endsWith(SECURITY_FIXES)) return `${method} ${path}: enabled: ${current?.enabled ?? UNKNOWN} -> true`
+  if (!body) return `${method} ${path}`
+  if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return describeSettings(request, current)
+  return `${method} ${path} ${JSON.stringify(body)}`
+}
+
+const turnsOnSecurityFixes = (described) =>
+  described.some(({ request, current }) => request.path.endsWith(SECURITY_FIXES) && !contains(current, ENABLED))
+
+const titleChecksLine = (titleChecks) =>
+  `A workflow on the default branch already checks the PR title: ${titleChecks.join(', ')}. With ${TITLE_WORKFLOW}, each PR runs two title checks. Remove the other check, because the command adds ${TITLE_WORKFLOW} again when it is missing.`
+
+const requiredChecksLine = (checks) => `Required checks: ${uniqueChecks(checks).map(checkSource).join(', ')}`
+
+const PROTECTION_SETTINGS = ['dismiss_stale_reviews_on_push', 'require_code_owner_review', 'require_last_push_approval', 'required_review_thread_resolution', 'strict_required_status_checks_policy']
+
+const GITHUB_DEFAULTS = { require_extra_approval_for_unattributed_changes: true }
+
+const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+const isEmptySetting = (value) =>
+  value === false || value === null || value === 0 || (Array.isArray(value) && value.length === 0) || (isPlainObject(value) && Object.values(value).every(isEmptySetting))
+
+const isGitHubDefault = (field, value) => isEmptySetting(value) || GITHUB_DEFAULTS[field] === value
+
+const removedSetting = (type, field, before, after) => {
+  if (!(field in after)) return isGitHubDefault(field, before) ? null : `${type}.${field}`
+  if (PROTECTION_SETTINGS.includes(field) && before === true && after[field] !== true) return `${type}.${field} (true -> ${after[field]})`
+  if (field === 'required_approving_review_count' && after[field] < before) return `${type}.${field} (${before} -> ${after[field]})`
+  return null
+}
+
+const removedSettings = (before, after) =>
+  before.flatMap(({ type, parameters = {} }) => {
+    const kept = ruleParameters(after, type)
+    if (!kept) return []
+    return Object.entries(parameters).map(([field, value]) => removedSetting(type, field, value, kept)).filter(Boolean)
+  })
+
+const removedPatterns = (kind, before = [], after = []) => before.filter((pattern) => !after.includes(pattern)).map((pattern) => `${kind} ${pattern}`)
+
+const scopeRemovals = (before, after) => {
+  const { include, exclude } = before?.ref_name ?? {}
+  return [...removedPatterns('include', include, after.ref_name.include), ...removedPatterns('exclude', exclude, after.ref_name.exclude)]
+}
+
+const ruleRemovals = (before, after) => {
+  const types = new Set(after.map((rule) => rule.type))
+  const keys = new Set(ruleChecks(after).map(checkSource))
+  return [
+    ...before.filter((rule) => !types.has(rule.type)).map((rule) => `rule ${rule.type}`),
+    ...ruleChecks(before).map(checkSource).filter((source) => !keys.has(source)).map((source) => `check ${source}`),
+    ...removedSettings(before, after),
+  ]
+}
+
+const actorKey = (actor) => describeActor(bypassActor(actor))
+
+const bypassRemovals = (before = [], after) => {
+  const kept = new Set(after.map(actorKey))
+  return before.filter((actor) => !kept.has(actorKey(actor))).map((actor) => `bypass actor ${describeActor(actor)}`)
+}
+
+const isRulesetUpdate = ({ request, current }, repo) => request.method === 'PUT' && request.path.startsWith(`repos/${repo}/rulesets/`) && current !== null
+
+const removalLines = (described, repo) =>
+  described
+    .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
+    .map(({ request, current }) => [
+      ...ruleRemovals(current.rules ?? [], request.body.rules),
+      ...scopeRemovals(current.conditions, request.body.conditions),
+      ...bypassRemovals(current.bypass_actors, request.body.bypass_actors),
+    ])
+    .filter((removals) => removals.length)
+    .map((removals) => `Removes from the ${RULESET_NAME} ruleset: ${removals.join(', ')}`)
+
+const queueChanges = (before, after) => {
+  const installed = ruleParameters(before, 'merge_queue')
+  const wanted = ruleParameters(after, 'merge_queue')
+  if (!installed || !wanted) return []
+  return Object.entries(wanted)
+    .filter(([field, value]) => field in installed && installed[field] !== value)
+    .map(([field, value]) => `merge_queue.${field} (${installed[field]} -> ${value})`)
+}
+
+const queueChangeLines = (described, repo) =>
+  described
+    .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
+    .map(({ request, current }) => queueChanges(current.rules ?? [], request.body.rules))
+    .filter((changes) => changes.length)
+    .map((changes) => `Changes the merge queue: ${changes.join(', ')}`)
+
+const STRICT = 'strict_required_status_checks_policy'
+
+const strictChange = (before, after) => {
+  const installed = ruleParameters(before, 'required_status_checks')?.[STRICT]
+  const wanted = ruleParameters(after, 'required_status_checks')?.[STRICT]
+  return installed === false && wanted === true ? [`required_status_checks.${STRICT} (false -> true)`] : []
+}
+
+const enforcementChange = (before, after) => (before !== undefined && before !== after ? [`enforcement (${before} -> ${after})`] : [])
+
+const policyChanges = ({ request, current }) => [...enforcementChange(current.enforcement, request.body.enforcement), ...strictChange(current.rules ?? [], request.body.rules)]
+
+const enforcementLines = (described, repo) =>
+  described
+    .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
+    .map(policyChanges)
+    .filter((changes) => changes.length)
+    .map((changes) => `Changes the ${RULESET_NAME} ruleset: ${changes.join(', ')}`)
+
+const keptPolicyLine = ({ enforcement, bypassActors }) => `Kept from the ${RULESET_NAME} ruleset: enforcement ${enforcement}, bypass actors ${actorList(bypassActors)}`
+
+const mergeMethodsLine = (methods) => `Merge methods of the ${RULESET_NAME} ruleset: ${methods.join(', ')}. They follow the merge settings that --keep keeps.`
+
+const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
+
+export const reportPlan = (log, described, { repo, state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
+  log(filesLine(files, pending))
+  for (const { request, current } of described) log(describe(request, { repo, current }))
+  for (const line of removalLines(described, repo)) log(line)
+  for (const line of queueChangeLines(described, repo)) log(line)
+  for (const line of enforcementLines(described, repo)) log(line)
+  if (policy) log(keptPolicyLine(policy))
+  if (required.length) log(requiredChecksLine(required))
+  if (classic.length) log(classicChecksLine(classic))
+  if (keep.length) log(keptLine(keep, state.current))
+  if (keepsMergeSetting(keep)) log(mergeMethodsLine(methods))
+  if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
+  if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
+  if (others.length) log(otherRulesetsLine(others))
+  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}.`)
+  for (const warning of warnings) log(warning)
+  if (titleChecks.length) log(titleChecksLine(titleChecks))
+  for (const note of notes) log(note)
+}
+
+const keepsMergeSetting = (keep) => keep.includes(KEEP_REBASE) || keep.includes(KEEP_SQUASH)
+
+export const reportComparison = (log, results) => {
+  for (const [status, label] of COMPARE_GROUPS) {
+    const paths = results.filter((result) => result.status === status).map((result) => result.path)
+    if (paths.length) log(`${label}: ${paths.join(', ')}`)
+  }
+  if (results.some((result) => result.status === 'different')) log(DIFFERENT_NOTE)
+}
