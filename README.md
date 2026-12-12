@@ -104,7 +104,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
    Action permissions not changed because of: actions/checkout@v7 (not pinned to a full commit SHA), amannn/action-semantic-pull-request@v6 (not pinned to a full commit SHA, not owned by GitHub).
    ```
 
-   - `Add in a PR` names each file that goes into the baseline PR.
+   - `Add in a PR` names each file that goes into the baseline PR. After a run that stopped before it opened the PR, the line is `Open the baseline PR from the branch repo-baseline` instead.
    - `PATCH repos/owner/repo` gives each repo setting that changes, with its old and new value. The command applies the setting during the run.
    - `not changed because of` names a change that the command skips, and the reason.
 

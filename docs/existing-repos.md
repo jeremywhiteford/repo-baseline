@@ -35,7 +35,7 @@ The command is safe to run again. It updates the `baseline` ruleset in place, ad
 
 A rerun keeps these values of the `baseline` ruleset:
 
-- The approvals, the required checks, and the merge queue with its parameters.
+- The approvals, the required checks, and the merge queue with its parameters, also on a private organization repo.
 - Each rule that the command does not make, such as signed commits.
 - Each review setting that is on, such as code owner review.
 - The up-to-date setting of the required checks, also when it is off.
@@ -43,7 +43,7 @@ A rerun keeps these values of the `baseline` ruleset:
 - The bypass actors and the enforcement, such as `evaluate`.
 - The conversation resolution setting (`required_review_thread_resolution`) and the enforcement on create setting (`do_not_enforce_on_create`), also when the owner changed them.
 
-An option changes only its own setting. The plan shows the kept values, for example `Kept from the baseline ruleset: enforcement active, bypass actors Team 5 (always)`. If the baseline PR is still open, the command opens no second PR. If the branch patterns do not cover the default branch, the command stops.
+An option changes only its own setting. The plan shows the kept values, for example `Kept from the baseline ruleset: enforcement active, bypass actors Team 5 (always)`. If the baseline PR is still open, the command opens no second PR. A run can stop after it makes the `repo-baseline` branch and before it opens the PR. The next run then opens the PR from that branch. The branch must hold only the baseline commit, and that commit must add only the planned files. If the branch patterns do not cover the default branch, the command stops.
 
 ## Remove protections
 

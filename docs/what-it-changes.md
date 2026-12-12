@@ -84,7 +84,8 @@ After you upgrade the plan or make the repo public, run the command again.
 
 Give `--merge-queue` to add a merge queue to the `baseline` ruleset. The queue squash merges each PR and replaces the up-to-date rule.
 
-- A merge queue needs a public repo that an organization owns. On each other repo, the command logs the reason and keeps the up-to-date rule.
+- A new merge queue needs a public repo that an organization owns. On each other repo, the command logs the reason and keeps the up-to-date rule.
+- A rerun keeps an installed queue on each repo that an organization owns, also on a private repo.
 - The queue runs the required checks again on a merge group. Each workflow that you name with `--check` needs the `merge_group` trigger. Without it, the check never reports, and the queue removes the PR.
 - The `Conventional Commits` workflow has the trigger. It skips the title check on a merge group, and GitHub counts a skipped check as a pass.
 - The plan names each GitHub Actions check with no job in a workflow with the trigger. It can also name a matrix job or a reusable workflow job.
