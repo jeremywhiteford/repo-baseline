@@ -7,7 +7,7 @@ import { test } from 'node:test'
 const ROOT = new URL('..', import.meta.url).pathname
 const ADR_DIR = join(ROOT, 'docs/adr')
 const ADR_FILE = /^\d{4}-[a-z0-9-]+\.md$/
-const ADR_COUNT = 7
+const ADR_COUNT = 8
 const DRY_RUN_ADR = '0001-dry-run-stops-before-first-write.md'
 const DRY_RUN_BOUNDARY = 'if (options.dryRun) return'
 const DATE_LINE = /^Date: \d{4}-\d{2}-\d{2}$/m
