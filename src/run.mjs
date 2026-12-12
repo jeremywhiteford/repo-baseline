@@ -283,14 +283,30 @@ const actionsCheckNames = (checks) => checks.filter((check) => check.appId === G
 const withoutBranchRules = (file) =>
   file.path === CONTRIBUTING_GUIDE ? { ...file, content: withoutSection(file.content, BRANCH_RULES) } : file
 
-const templateFilesFor = ({ hasRulesets, isPublic }) =>
+const REBASE_TEXT = {
+  [AUTO_MERGE_WORKFLOW]: [['gh pr merge --auto --squash', 'gh pr merge --auto --rebase']],
+  [CONTRIBUTING_GUIDE]: [
+    [
+      'A squash merge uses the PR title as the commit title. Keep that title when you merge. With a squash merge, the commits on your branch do not need the format.',
+      'A rebase merge puts each commit of your branch on the default branch. Give each commit a title in the same format.',
+    ],
+    ['The repo uses the PR body as the squash commit message, so the link also goes into the history.', 'A rebase merge does not put the PR body in the history. Also put the issue in a commit message.'],
+  ],
+}
+
+const rebasesOnly = (methods) => methods.includes('rebase') && !methods.includes('squash')
+
+const withRebaseText = (file) => ({ ...file, content: (REBASE_TEXT[file.path] ?? []).reduce((content, [squash, rebase]) => content.replace(squash, rebase), file.content) })
+
+const templateFilesFor = ({ hasRulesets, isPublic, methods }) =>
   readTemplateFiles()
     .filter((file) => hasRulesets || file.path !== AUTO_MERGE_WORKFLOW)
     .filter((file) => isPublic || file.path !== SECURITY_POLICY)
     .map((file) => (hasRulesets ? file : withoutBranchRules(file)))
+    .map((file) => (rebasesOnly(methods) ? withRebaseText(file) : file))
 
-const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic }) => {
-  const files = templateFilesFor({ hasRulesets, isPublic })
+const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic, methods }) => {
+  const files = templateFilesFor({ hasRulesets, isPublic, methods })
   const existing = new Set(files.filter((file) => read(gh, `repos/${repo}/contents/${file.path}?ref=${branch}`)).map((file) => file.path))
   return missingFiles(files, existing)
 }
@@ -783,7 +799,7 @@ const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
   const state = repoState(gh, repo)
   const methods = allowedMergeMethods(repo, state.current, keep)
   const rulesets = readRulesets(gh, repo, state.isPublic)
-  const templateFiles = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic })
+  const templateFiles = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic, methods })
   const { violations, risks, titleChecks: titleActions, titleJobs, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
   const { status: titleCheck, candidates, titleChecks, note: titleNote } = titlePlan(titleCheckStatus(gh, repo, state.branch), titleJobs, templateFiles, titleActions)
   const warnings = permissionsWarning(risks)
@@ -824,7 +840,7 @@ const reportComparison = (log, results) => {
 const compareTemplates = (gh, repo, log) => {
   const state = repoState(gh, repo)
   const rulesets = readRulesets(gh, repo, state.isPublic)
-  const files = templateFilesFor({ hasRulesets: rulesets !== null, isPublic: state.isPublic })
+  const files = templateFilesFor({ hasRulesets: rulesets !== null, isPublic: state.isPublic, methods: mergeMethods(state.current, [KEEP_REBASE, KEEP_SQUASH]) })
   const context = { gh, repo, branch: state.branch }
   const installed = installedFiles(context, files)
   const titleJobs = installed.has(TITLE_WORKFLOW) ? [] : titleJobPaths(readWorkflows(context))

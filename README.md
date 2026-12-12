@@ -402,6 +402,8 @@ With a kept merge setting, the command does not send that setting. The merge met
 
 The plan shows the kept merge settings and the merge methods of the ruleset, for example `Merge methods of the baseline ruleset: rebase. They follow the merge settings that --keep keeps.` The command stops when the kept settings leave no merge method. A merge queue uses a merge method that the ruleset allows, as [Merge queue](#merge-queue) explains.
 
+When the ruleset allows only rebase merge, the baseline PR describes rebase merge. The Dependabot auto-merge workflow runs `gh pr merge --auto --rebase`. CONTRIBUTING.md tells contributors to give each commit a title in the Conventional Commits format, because each commit goes on the default branch. A compare run uses the same text when the repo allows rebase merge and not squash merge.
+
 ## What the title check trusts
 
 The title workflow runs the title script from the base revision of the PR. A PR that changes `.github/scripts/check-conventional-title.mjs` cannot change the check of its own title. The new script applies only after the PR merges. The job has read-only access to the repo.
