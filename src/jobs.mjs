@@ -1,5 +1,5 @@
 const JOBS = /^jobs:\s*(#.*)?$/
-const JOB_KEY = /^\s*([\w-]+):\s*(#.*)?$/
+const JOB_KEY = /^\s*(['"]?)([\w-]+)\1:\s*(\{.*|#.*)?$/
 const NAME = /^\s*name:\s*(.+)$/
 const QUOTED = /^(['"])(.*)\1(\s+#.*)?$/
 const COMMENT = /\s+#.*$/
@@ -27,7 +27,7 @@ const splitJobs = (lines) => {
   const jobs = []
   for (const line of lines) {
     const key = indent(line) === keyIndent && JOB_KEY.exec(line)
-    if (key) jobs.push({ key: key[1], lines: [] })
+    if (key) jobs.push({ key: key[2], lines: [] })
     else jobs.at(-1)?.lines.push(line)
   }
   return jobs

@@ -82,3 +82,8 @@ test('finds the triggers in a block after an on key with only a comment', () => 
   const text = triggered('on: # triggers\n  pull_request:\n  merge_group:')
   assert.deepEqual([hasPullRequestTrigger(text), hasMergeGroupTrigger(text)], [true, true])
 })
+
+test('reads a quoted job key and a flow mapping job', () => {
+  const text = workflow(`  "lint":\n    runs-on: x\n  'test':\n    runs-on: x\n  build: {runs-on: x}\n`)
+  assert.deepEqual(jobNames(text), ['lint', 'test', 'build'])
+})
