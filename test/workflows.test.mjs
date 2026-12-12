@@ -14,3 +14,11 @@ test('each workflow job stops at a timeout', () => {
   const jobs = workflowNames().flatMap(jobsOf)
   assert.deepEqual(jobs.filter(({ job }) => !Number(job.get('timeout-minutes'))).map(({ name }) => name), [])
 })
+
+test('a new push to a PR cancels the older test run of that PR', () => {
+  const concurrency = workflow('tests.yml').get('concurrency')
+  assert.deepEqual([...concurrency], [
+    ['group', 'tests-${{ github.event.pull_request.number || github.ref }}'],
+    ['cancel-in-progress', "${{ github.event_name == 'pull_request' }}"],
+  ])
+})
