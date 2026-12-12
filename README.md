@@ -149,6 +149,7 @@ The plan shows the app that must report each required check. An installed check 
 - [A real run](docs/real-run.md): each quickstart step on a real public repo.
 - [RECOVERY.md](RECOVERY.md): save the repo state before a run, and restore it.
 - [COMPATIBILITY.md](COMPATIBILITY.md): the tested repo types and the known gaps.
+- [Engineering decisions](docs/adr/README.md): each design decision, its trade-off, and its evidence.
 
 ## Run the tests
 
