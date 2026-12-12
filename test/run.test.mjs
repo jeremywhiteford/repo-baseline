@@ -239,6 +239,22 @@ test('updates the existing baseline ruleset in place', () => {
 
 const listedRuleset = (id, name, overrides = {}) => ({ id, name, target: 'branch', source_type: 'Repository', enforcement: 'active', ...overrides })
 
+const FULL_PAGE = Array.from({ length: 30 }, (_, index) => listedRuleset(100 + index, `org rule ${index}`, { enforcement: 'disabled' }))
+
+const withSecondPage = (secondPage, extra = {}) => ({ ...baseRoutes(), [`GET ${BASE}/rulesets`]: FULL_PAGE, [`GET ${BASE}/rulesets?page=2`]: secondPage, ...extra })
+
+test('finds the baseline ruleset on the second page of the rulesets list', () => {
+  const { writes } = runWith(withSecondPage([listedRuleset(7, 'baseline')]))
+  assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/7`))
+  assert.equal(writes.some((call) => call.method === 'POST' && call.path === `${BASE}/rulesets`), false)
+})
+
+test('names another active ruleset on the second page of the rulesets list', () => {
+  const routes = withSecondPage([listedRuleset(9, 'main protection')], { [`GET ${BASE}/rulesets/9`]: { target: 'branch', enforcement: 'active', conditions: { ref_name: { include: ['~DEFAULT_BRANCH'], exclude: [] } } } })
+  const lines = runWith(routes, [REPO, '--dry-run']).lines
+  assert.ok(lines.some((line) => line.includes('main protection')))
+})
+
 const rulesetDetail = (include, exclude = []) => ({ target: 'branch', enforcement: 'active', conditions: { ref_name: { include, exclude } } })
 
 const withOtherRuleset = (listed, detail) => ({

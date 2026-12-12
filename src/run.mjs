@@ -313,10 +313,15 @@ const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic, methods }) => {
 
 const isPlanLimit = ({ status, message }) => status === FORBIDDEN && (message ?? '').startsWith(PLAN_LIMIT)
 
+const DEFAULT_PAGE_SIZE = 30
+
+const withLaterPages = (gh, path, rulesets, page = 2) =>
+  rulesets.length < DEFAULT_PAGE_SIZE ? rulesets : [...rulesets, ...withLaterPages(gh, path, read(gh, `${path}?page=${page}`) ?? [], page + 1)]
+
 const readRulesets = (gh, repo, isPublic) => {
   const path = `repos/${repo}/rulesets`
   const result = gh('GET', path)
-  if (result.ok) return result.data ?? []
+  if (result.ok) return withLaterPages(gh, path, result.data ?? [])
   if (isPlanLimit(result) && !isPublic) return null
   if (result.status === NOT_FOUND) return []
   throw requestError('GET', path, result)
