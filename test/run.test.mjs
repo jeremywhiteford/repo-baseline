@@ -582,9 +582,9 @@ test('keeps the workflow scope hint and names the steps that remain when GitHub 
 })
 
 test('a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge', () => {
-  const { gh } = failingRuleset()
+  const { gh, calls } = failingRuleset()
   assert.throws(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
-  const { writes } = runWith(withBaselineBranch([pullRequest()]), [REPO, '--check', 'Tests'])
+  const { writes } = runWith(afterWrites(baseRoutes(), writesOf(calls)), [REPO, '--check', 'Tests'])
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
   assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
 })
