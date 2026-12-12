@@ -122,35 +122,82 @@ const allowedMergeMethods = (repo, current, keep) => {
   return methods
 }
 
-const plan = (gh, { repo, checks, approvals, mergeQueue, reset, keep }) => {
+const readBasics = (gh, { repo, checks, keep }) => {
   const state = repoState(gh, repo)
   const methods = allowedMergeMethods(repo, state.current, keep)
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const templateFiles = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic, methods })
-  const { violations, risks, titleChecks: titleActions, titleJobs, queueJobs: jobs } = scanWorkflows(gh, repo, state.branch)
-  const { status: titleCheck, candidates, titleChecks, note: titleNote } = titlePlan(titleCheckStatus(gh, repo, state.branch), titleJobs, templateFiles, titleActions)
-  const warnings = permissionsWarning(risks)
-  const required = titleCheck === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
+  const scan = scanWorkflows(gh, repo, state.branch)
+  const title = titlePlan(titleCheckStatus(gh, repo, state.branch), scan.titleJobs, templateFiles, scan.titleChecks)
+  const required = title.status === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
-  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !violations.length, keep, securityFixes: renovate === null })
+  const settings = settingsRequests(repo, { isPublic: state.isPublic, lockActions: !scan.violations.length, keep, securityFixes: renovate === null })
   const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
-  if (rulesets === null) return { repo, state, files: candidates, pending: pendingFor(gh, repo, state.branch, candidates), keep, methods, requests: settings, violations, warnings, titleChecks, notes: [...renovateNotes, titleNote, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean) }
-  const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
-  const policy = findBaseline(rulesets) && !reset ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
-  const wantsQueue = mergeQueue || kept.mergeQueue
-  const queued = wantsQueue && canMergeQueue(state, kept.mergeQueue)
-  const rules = { checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict, skipOnCreate: kept.skipOnCreate }
-  const classic = readClassicProtection(gh, repo, state.branch)
+  return { state, methods, rulesets, scan, title, required, settings, renovateNotes }
+}
+
+const planWithoutRulesets = (gh, { repo, keep, mergeQueue }, { state, methods, scan, title, settings, renovateNotes }) => ({
+  repo,
+  state,
+  files: title.candidates,
+  pending: pendingFor(gh, repo, state.branch, title.candidates),
+  keep,
+  methods,
+  requests: settings,
+  violations: scan.violations,
+  warnings: permissionsWarning(scan.risks),
+  titleChecks: title.titleChecks,
+  notes: [...renovateNotes, title.note, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean),
+})
+
+const queuePlan = (state, kept, mergeQueue) => {
+  const wanted = mergeQueue || kept.mergeQueue
+  return { wanted, queued: wanted && canMergeQueue(state, kept.mergeQueue) }
+}
+
+const rulesFor = (kept, { required, approvals, queued, methods }) => ({ checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict, skipOnCreate: kept.skipOnCreate })
+
+const autoMergePlan = (state, { kept, required, classic, candidates }) => {
   const gated = kept.checks.length + required.length + classic.checks.length > 0
   const allowed = state.current.allow_auto_merge === true
-  const files = !gated && allowed ? candidates.filter((file) => !isAutoMergeWorkflow(file)) : candidates
-  const pending = pendingFor(gh, repo, state.branch, files)
-  const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...(gated ? [autoMergeRequest(repo)] : [])]
-  const others = otherRulesets(gh, repo, state.branch, rulesets)
-  const notes = [...renovateNotes, titleNote ?? titleCheckNote(titleCheck, pending), wantsQueue && !queued ? NO_MERGE_QUEUE : null, queued ? queueMethodNote(kept.queue, methods) : null, autoMergeNote({ gated, allowed, candidates, files, pending }), classic.note, namesakeNote(rulesets)].filter(Boolean)
+  return { gated, allowed, files: !gated && allowed ? candidates.filter((file) => !isAutoMergeWorkflow(file)) : candidates }
+}
+
+const planNotes = ({ renovateNotes, title, methods, rulesets }, { kept, queue, merge, pending, classic }) =>
+  [
+    ...renovateNotes,
+    title.note ?? titleCheckNote(title.status, pending),
+    queue.wanted && !queue.queued ? NO_MERGE_QUEUE : null,
+    queue.queued ? queueMethodNote(kept.queue, methods) : null,
+    autoMergeNote({ gated: merge.gated, allowed: merge.allowed, candidates: title.candidates, files: merge.files, pending }),
+    classic.note,
+    namesakeNote(rulesets),
+  ].filter(Boolean)
+
+const planWarnings = ({ risks, queueJobs }, { kept, queued, checks }) => {
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
-  const queueWarnings = queued ? mergeGroupWarning(queueChecks, jobs) : []
-  return { repo, state, files, pending, keep, methods, requests, policy, required: [...kept.checks, ...required], classic: classic.checks, others, violations, warnings: [...warnings, ...pushWarning(risks, kept), ...queueWarnings], titleChecks, notes }
+  return [...permissionsWarning(risks), ...pushWarning(risks, kept), ...(queued ? mergeGroupWarning(queueChecks, queueJobs) : [])]
+}
+
+const planWithRulesets = (gh, { repo, checks, approvals, mergeQueue, reset, keep }, basics) => {
+  const { state, methods, rulesets, scan, title, required, settings } = basics
+  const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
+  const policy = findBaseline(rulesets) && !reset ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
+  const queue = queuePlan(state, kept, mergeQueue)
+  const rules = rulesFor(kept, { required, approvals, queued: queue.queued, methods })
+  const classic = readClassicProtection(gh, repo, state.branch)
+  const merge = autoMergePlan(state, { kept, required, classic, candidates: title.candidates })
+  const pending = pendingFor(gh, repo, state.branch, merge.files)
+  const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...(merge.gated ? [autoMergeRequest(repo)] : [])]
+  const others = otherRulesets(gh, repo, state.branch, rulesets)
+  const notes = planNotes(basics, { kept, queue, merge, pending, classic })
+  const warnings = planWarnings(scan, { kept, queued: queue.queued, checks })
+  return { repo, state, files: merge.files, pending, keep, methods, requests, policy, required: [...kept.checks, ...required], classic: classic.checks, others, violations: scan.violations, warnings, titleChecks: title.titleChecks, notes }
+}
+
+const plan = (gh, options) => {
+  const basics = readBasics(gh, options)
+  return basics.rulesets === null ? planWithoutRulesets(gh, options, basics) : planWithRulesets(gh, options, basics)
 }
 
 const installedFiles = (context, files) =>
