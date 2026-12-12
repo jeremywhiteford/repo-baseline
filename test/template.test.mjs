@@ -196,7 +196,7 @@ test('a path that the manifest does not list has no template source', () => {
 
 const packedFiles = () => {
   const env = { ...process.env, npm_config_cache: mkdtempSync(join(tmpdir(), 'npm-cache-')) }
-  const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { env, encoding: 'utf8' })
+  const output = execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts', '--offline', '--no-update-notifier'], { env, encoding: 'utf8' })
   const [packed] = Object.values(JSON.parse(output))
   return packed.files.map((file) => file.path)
 }
