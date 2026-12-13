@@ -149,6 +149,10 @@ A collaborator who can merge to the default branch controls the workflows and th
 
 - The command does not add this guide to a target repo. Test: [the command does not add the agents guide to a target repo](test/agents.test.mjs)
 
+### Fake `gh`
+
+- The fake `gh` fails each request that has no route. A test gives a `null` route, or a route from `absentRoutes()`, for each path that GitHub answers with HTTP 404. Test: [the fake gh fails a read that has no route](test/run.test.mjs)
+
 No test proves that the fake `gh` routes match the real GitHub API.
 
 ## Review questions
