@@ -54,6 +54,16 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - A retry after a failed ruleset request opens no second PR. Test: [a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge](test/run.test.mjs)
 - A compare run sends no write. Test: [a compare run sends no write](test/compare.test.mjs)
 - A compare run does not call a different file outdated. Test: [a compare run does not call a different file outdated](test/compare.test.mjs)
+- The ruleset write comes before the Actions and security writes. Auto-merge comes after the Actions writes. Test: [sends the baseline ruleset write before the Actions and security writes, and auto-merge after the Actions writes](test/run.test.mjs)
+- A failed CodeQL write leaves the ruleset and auto-merge applied. Test: [a failed CodeQL write leaves the baseline ruleset and auto-merge applied](test/run.test.mjs)
+- An HTTP 409 on an action lock write does not stop the run. Test: [finishes the run when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
+- After that 409, the command skips the other action lock write. Test: [skips the selected actions write when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
+- After that 409, the command sends the other writes. Test: [sends the writes after the Actions lock when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
+- After that 409, the command names the organization or enterprise policy. Test: [names the org or enterprise policy when GitHub answers 409 to an Actions lock write](test/run.test.mjs)
+- A failed request does not name a skipped action lock write as applied. Test: [does not name a skipped Actions lock write as applied when a later write fails](test/run.test.mjs)
+- An HTTP 409 on any other write still stops the run. Test: [still stops when GitHub answers 409 to a write other than an Actions lock write](test/run.test.mjs)
+- On an archived repo, a real run stops before any write. Test: [a real run on an archived repo stops before any write](test/run.test.mjs)
+- On an archived repo, a dry run also stops. Test: [a dry run on an archived repo stops with the same message](test/run.test.mjs)
 
 ### A rerun keeps the installed ruleset
 
@@ -92,6 +102,9 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 ### Baseline PR and branch
 
 - The command uses an open PR from `repo-baseline` only when it has the baseline title and targets the default branch. Test: [does not treat an open PR from the branch to another base as the baseline PR](test/run.test.mjs)
+- When an open PR from `repo-baseline` to the default branch has another title, the command stops before any write and names the PR. Test: [stops before any write when an open PR from the baseline branch to the default branch has another title](test/run.test.mjs)
+- A dry run names that PR. Test: [a dry run names the open PR from the baseline branch that has another title](test/run.test.mjs)
+- A rerun after a failed `POST pulls` stops in the same way when the user changed the PR title. Test: [a rerun after a failed pull request write stops before any write when the user changed the PR title](test/run.test.mjs)
 - The command never tells the user to delete the `repo-baseline` branch. Test: [does not tell the user to delete an unrelated branch with the baseline name](test/run.test.mjs)
 - When a default branch workflow has its own `Conventional Commits` job on pull requests, the PR leaves out the title workflow. Test: [leaves the title workflow out of the baseline PR when a workflow the repo wrote has a Conventional Commits job](test/run.test.mjs)
 - When the repo allows auto-merge and no check is required, the PR leaves out the Dependabot auto-merge workflow. Test: [leaves the auto-merge workflow out of the baseline PR when the repo already allows auto-merge and no check is required](test/run.test.mjs)

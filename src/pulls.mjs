@@ -37,7 +37,14 @@ const pullStep = (gh, repo, { branch }, files, log) => ({
   },
 })
 
-const isBaselinePull = (pull, base) => pull.title === PR_TITLE && pull.base?.ref === base
+const retitledStop = ({ html_url, title }, base) =>
+  new Error(`The open PR ${html_url} from the branch ${BRANCH} to ${base} has the title "${title}", not "${PR_TITLE}". The command made no change. Change the PR title back to "${PR_TITLE}", or close the PR, then run again.`)
+
+const findBaselinePull = (pulls, base) => {
+  const pull = pulls.find((candidate) => candidate.base?.ref === base)
+  if (pull && pull.title !== PR_TITLE) throw retitledStop(pull, base)
+  return pull
+}
 
 const blobSha = (content) => createHash('sha1').update(`blob ${Buffer.byteLength(content)}\0`).update(content).digest('hex')
 
@@ -55,7 +62,7 @@ const existingPullRequest = (gh, repo, base, files) => {
   if (!read(gh, `repos/${repo}/git/ref/heads/${BRANCH}`)) return NO_BRANCH
   const owner = repo.split('/')[0]
   const pulls = read(gh, `repos/${repo}/pulls?head=${owner}%3A${BRANCH}&state=open`) ?? []
-  const url = pulls.find((candidate) => isBaselinePull(candidate, base))?.html_url
+  const url = findBaselinePull(pulls, base)?.html_url
   return { branchExists: true, base, url, resumable: !url && madeByBaseline(gh, repo, base, files) }
 }
 

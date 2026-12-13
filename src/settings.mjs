@@ -146,14 +146,25 @@ export function autoMergeRequest(repo) {
   return { method: 'PATCH', path: `repos/${repo}`, body: { allow_auto_merge: true } }
 }
 
-export function settingsRequests(repo, { isPublic, lockActions, keep = [], securityFixes = true }) {
+export const isActionsLock = ({ method, path }, repo) => method === 'PUT' && actionLockRequests(`repos/${repo}`).some((lock) => lock.path === path)
+
+export function settingsRequests(repo, { keep = [], securityFixes = true }) {
   const base = `repos/${repo}`
   return [
     { method: 'PATCH', path: base, body: withoutKept(keep) },
     { method: 'PUT', path: `${base}/vulnerability-alerts` },
     ...(securityFixes ? [{ method: 'PUT', path: `${base}/automated-security-fixes` }] : []),
+  ]
+}
+
+export function actionsRequests(repo, { lockActions }) {
+  const base = `repos/${repo}`
+  return [
     { method: 'PUT', path: `${base}/actions/permissions/workflow`, body: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false } },
     ...(lockActions ? actionLockRequests(base) : []),
-    ...(isPublic ? publicRequests(base) : []),
   ]
+}
+
+export function securityRequests(repo, { isPublic }) {
+  return isPublic ? publicRequests(`repos/${repo}`) : []
 }

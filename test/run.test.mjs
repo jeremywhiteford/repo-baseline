@@ -426,9 +426,16 @@ test('does not treat an open PR from the branch to another base as the baseline 
   assert.equal(claimsPendingBaseline(lines), false)
 })
 
-test('does not treat an unrelated open PR from the branch as the baseline PR', () => {
-  const { lines } = runWith(withBaselineBranch([pullRequest({ title: 'feat: add the onboarding flow' })]), [REPO, '--dry-run'])
-  assert.equal(claimsPendingBaseline(lines), false)
+const RETITLED_PULL = pullRequest({ title: 'chore: add the baseline files', html_url: 'https://github.com/octo/app/pull/9' })
+
+test('stops before any write when an open PR from the baseline branch to the default branch has another title', () => {
+  const { gh, calls } = fakeGh(withBaselineBranch([RETITLED_PULL]))
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /https:\/\/github\.com\/octo\/app\/pull\/9/)
+  assert.deepEqual(writesOf(calls), [])
+})
+
+test('a dry run names the open PR from the baseline branch that has another title', () => {
+  assert.throws(() => runWith(withBaselineBranch([RETITLED_PULL]), [REPO, '--dry-run']), /pull\/9 .*chore: add the baseline files.*ci: add the repo baseline/)
 })
 
 test('does not tell the user to delete an unrelated branch with the baseline name', () => {
@@ -480,7 +487,7 @@ test('names the steps that succeeded and the steps that remain when a request fa
   const { gh } = failingRuleset()
   const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
   assert.match(error.message, new RegExp(`Applied: [^\\n]*PUT ${BASE}/vulnerability-alerts`))
-  assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
+  assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, [^\\n]*PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
 const PULL_WRITES = [`POST ${BASE}/git/trees`, `POST ${BASE}/git/commits`, `POST ${BASE}/git/refs`, `POST ${BASE}/pulls`]
@@ -493,7 +500,7 @@ for (const [index, failed] of PULL_WRITES.entries()) {
     const error = captureError(() => run([REPO], { gh, log: () => {} }))
     const applied = PULL_WRITES.slice(0, index).join(', ') || 'none'
     assert.match(error.message, new RegExp(`Applied: ${applied.replaceAll('/', '\\/')}\\.\\n`))
-    assert.match(error.message, new RegExp(`Not applied: ${PULL_WRITES.slice(index).join(', ')}, PATCH ${BASE} \\([^\\n]*POST ${BASE}/rulesets\\.\\n`))
+    assert.match(error.message, new RegExp(`Not applied: ${PULL_WRITES.slice(index).join(', ')}, PATCH ${BASE} \\([^\\n]*POST ${BASE}/rulesets, [^\\n]*\\.\\n`))
   })
 }
 
@@ -587,6 +594,96 @@ test('a retry after a failed ruleset request opens no second baseline PR and tur
   const { writes } = runWith(afterWrites(baseRoutes(), writesOf(calls)), [REPO, '--check', 'Tests'])
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
   assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
+})
+
+test('sends the baseline ruleset write before the Actions and security writes, and auto-merge after the Actions writes', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
+  assert.deepEqual(writes.map((call) => `${call.method} ${call.path}`), [
+    ...PULL_WRITES,
+    `PATCH ${BASE}`,
+    `PUT ${BASE}/vulnerability-alerts`,
+    `PUT ${BASE}/automated-security-fixes`,
+    `POST ${BASE}/rulesets`,
+    `PUT ${BASE}/actions/permissions/workflow`,
+    `PUT ${BASE}/actions/permissions`,
+    `PUT ${BASE}/actions/permissions/selected-actions`,
+    `PATCH ${BASE}`,
+    `PATCH ${BASE}`,
+    `PUT ${BASE}/private-vulnerability-reporting`,
+    `PATCH ${BASE}/code-scanning/default-setup`,
+  ])
+})
+
+test('a failed CodeQL write leaves the baseline ruleset and auto-merge applied', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PATCH' && path === `${BASE}/code-scanning/default-setup`, { status: 403, message: 'Forbidden' })
+  const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
+  assert.match(error.message, new RegExp(`Applied: [^\\n]*POST ${BASE}/rulesets, [^\\n]*PATCH ${BASE} \\(allow_auto_merge\\)`))
+})
+
+const ACTIONS_LOCK = `${BASE}/actions/permissions`
+const SELECTED_ACTIONS = `${BASE}/actions/permissions/selected-actions`
+const ACTIONS_POLICY_FAILURE = { status: 409, message: 'Conflict' }
+
+const actionsPolicyOn = (lockPath, routes = baseRoutes()) => failingOn(routes, (method, path) => method === 'PUT' && path === lockPath, ACTIONS_POLICY_FAILURE)
+
+const runUnderActionsPolicy = (lockPath, routes) => {
+  const { gh, calls } = actionsPolicyOn(lockPath, routes)
+  const lines = []
+  run([REPO], { gh, log: (line) => lines.push(line) })
+  return { lines, writes: writesOf(calls) }
+}
+
+const namesActionsPolicy = (lines) => lines.some((line) => /organization or enterprise policy controls the Actions permissions/.test(line))
+
+test('finishes the run when GitHub answers 409 to the Actions permissions write', () => {
+  const { lines } = runUnderActionsPolicy(ACTIONS_LOCK)
+  assert.equal(lines.at(-1), `Applied the baseline to ${REPO}.`)
+})
+
+test('skips the selected actions write when GitHub answers 409 to the Actions permissions write', () => {
+  const { writes } = runUnderActionsPolicy(ACTIONS_LOCK)
+  assert.equal(writes.some((call) => call.path === SELECTED_ACTIONS), false)
+})
+
+test('sends the writes after the Actions lock when GitHub answers 409 to the Actions permissions write', () => {
+  const { writes } = runUnderActionsPolicy(ACTIONS_LOCK)
+  assert.ok(writes.some((call) => call.path === `${BASE}/code-scanning/default-setup`))
+})
+
+test('names the org or enterprise policy when GitHub answers 409 to an Actions lock write', () => {
+  for (const lockPath of [ACTIONS_LOCK, SELECTED_ACTIONS]) {
+    assert.ok(namesActionsPolicy(runUnderActionsPolicy(lockPath).lines), lockPath)
+  }
+})
+
+test('does not name a skipped Actions lock write as applied when a later write fails', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PUT' && (path === ACTIONS_LOCK || path === `${BASE}/private-vulnerability-reporting`), ACTIONS_POLICY_FAILURE)
+  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  assert.doesNotMatch(error.message, new RegExp(`Applied: [^\\n]*PUT ${ACTIONS_LOCK}[,.]`))
+})
+
+test('still stops when GitHub answers 409 to a write other than an Actions lock write', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PUT' && path === `${BASE}/actions/permissions/workflow`, ACTIONS_POLICY_FAILURE)
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 409/)
+})
+
+const archivedRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', archived: true, permissions: { admin: true } } })
+
+test('a real run on an archived repo stops before any write', () => {
+  const { gh, calls } = fakeGh(archivedRoutes())
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /octo\/app is archived/)
+  assert.deepEqual(writesOf(calls), [])
+})
+
+test('a dry run on an archived repo stops with the same message', () => {
+  assert.throws(() => runWith(archivedRoutes(), [REPO, '--dry-run']), /octo\/app is archived/)
+})
+
+test('a rerun after a failed pull request write stops before any write when the user changed the PR title', () => {
+  const routes = { ...stateAfterFailedPull(), [`GET ${openPullsPath('repo-baseline')}`]: [RETITLED_PULL] }
+  const { gh, calls } = fakeGh(routes)
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /pull\/9/)
+  assert.deepEqual(writesOf(calls), [])
 })
 
 test('rejects a second repo argument', () => {

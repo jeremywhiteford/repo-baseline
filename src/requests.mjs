@@ -1,3 +1,5 @@
+import { isActionsLock } from './settings.mjs'
+
 const EMPTY_REPO = 409
 export const FORBIDDEN = 403
 export const NOT_FOUND = 404
@@ -42,7 +44,7 @@ export const repoState = (gh, repo) => {
   const branch = info.default_branch
   const head = branch && readHead(gh, repo, branch)
   if (!head) throw new Error(`${repo} has no commits. Create it with a README first, for example gh repo create --add-readme.`)
-  return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public', current: info }
+  return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public', archived: info.archived === true, current: info }
 }
 
 export const decode = (content) => Buffer.from(content, 'base64').toString('utf8')
@@ -57,27 +59,51 @@ export const readText = (context, path) => {
   return file ? decode(file.content) : null
 }
 
+const ACTIONS_POLICY = 409
+const SKIPPED = Symbol('skipped')
+const ACTIONS_POLICY_NOTE =
+  'GitHub refused a change to the Actions permissions with HTTP 409, because an organization or enterprise policy controls the Actions permissions of this repo. The command skipped the action lock and sent the other writes. Change the policy in the organization or enterprise settings to lock the actions.'
+
 const stepName = ({ method, path, body }, repo) =>
   path === `repos/${repo}` && body ? `${method} ${path} (${Object.keys(body).join(', ')})` : `${method} ${path}`
 
 const stepList = (names) => names.join(', ') || 'none'
 
-const partialError = (error, names, index) => {
-  const steps = `Applied: ${stepList(names.slice(0, index))}.\nNot applied: ${stepList(names.slice(index))}.`
+const partialError = (error, applied, remaining) => {
+  const steps = `Applied: ${stepList(applied)}.\nNot applied: ${stepList(remaining)}.`
   return new Error(`${error.message}\nThe command applied only part of the baseline.\n${steps}\nRun the command again to finish.`)
 }
 
-const applySteps = (steps) =>
-  steps.reduce((previous, step, index) => {
-    try {
-      return step.run(previous)
-    } catch (error) {
-      throw partialError(error, steps.map(({ name }) => name), index)
-    }
-  }, undefined)
+const runStep = ({ previous, applied }, step) => {
+  const result = step.run(previous)
+  return { previous: result, applied: result === SKIPPED ? applied : [...applied, step.name] }
+}
 
-export const applyRequests = (gh, requests, repo, firstSteps = []) =>
-  applySteps([...firstSteps, ...requests.map((request) => ({ name: stepName(request, repo), run: () => write(gh, request) }))])
+const applySteps = (steps) =>
+  steps.reduce((state, step, index) => {
+    try {
+      return runStep(state, step)
+    } catch (error) {
+      throw partialError(error, state.applied, steps.slice(index).map(({ name }) => name))
+    }
+  }, { previous: undefined, applied: [] })
+
+const writeLock = (gh, request, log) => (previous) => {
+  if (previous === SKIPPED) return SKIPPED
+  const result = gh(request.method, request.path, request.body)
+  if (result.ok) return result.data
+  if (result.status !== ACTIONS_POLICY) throw requestError(request.method, request.path, result)
+  log(ACTIONS_POLICY_NOTE)
+  return SKIPPED
+}
+
+const requestStep = (gh, request, { repo, log }) => ({
+  name: stepName(request, repo),
+  run: isActionsLock(request, repo) ? writeLock(gh, request, log) : () => write(gh, request),
+})
+
+export const applyRequests = (gh, requests, { repo, log, firstSteps = [] }) =>
+  applySteps([...firstSteps, ...requests.map((request) => requestStep(gh, request, { repo, log }))])
 
 export const readOptional = (gh, path) => {
   const result = gh('GET', path)
