@@ -9,6 +9,8 @@ const QUOTED_KEY_END = /^\s*:(?:\s+|$)(.*)$/
 const BLOCK_SCALAR = /^[|>][-+0-9]*\s*(#.*)?$/
 const FLOW_START = /^["'{[]/
 const FLOW_INDICATOR = /[,[\]{}]/
+const FLOW_COLLECTION = /^[[{]/
+const FLOW_END = /^\s*[\]}]/
 const FLOW_PLAIN_END = /[\s,[\]{}]/
 const SPACE_OR_COMMENT = /(?:\s+|#[^\n]*)*/y
 const INLINE_COMMENT = /(^|\s)#.*$/
@@ -248,11 +250,18 @@ const readBlockScalar = (state, parent) => {
   return lines.map((line) => line.raw.slice(Math.min(indent, line.indent))).join('\n')
 }
 
+const takeFlowEnd = (state, text, parent) => {
+  const line = current(state)
+  if (!FLOW_COLLECTION.test(text) || !line || line.indent !== parent || !FLOW_END.test(line.raw)) return []
+  state.index += 1
+  return [line]
+}
+
 const parseInlineValue = (state, text, parent) => {
   const { number } = current(state)
   state.index += 1
   if (BLOCK_SCALAR.test(text)) return readBlockScalar(state, parent)
-  const continuation = takeDeeper(state, parent).map((line) => line.raw)
+  const continuation = [...takeDeeper(state, parent), ...takeFlowEnd(state, text, parent)].map((line) => line.raw)
   return parseValueText([text, ...continuation].join('\n'), number, state.anchors)
 }
 

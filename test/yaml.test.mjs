@@ -29,6 +29,14 @@ test('parses a flow mapping that spans lines', () => {
   assert.deepEqual(parseYaml('a: {\n    b: c, # note\n    d: e\n  }\n'), map([['a', map([['b', 'c'], ['d', 'e']])]]))
 })
 
+test('parses a flow sequence that closes at the indent of its key', () => {
+  assert.deepEqual(parseYaml('with:\n  args: [\n    a,\n    b\n  ]\n  next: c\n'), map([['with', map([['args', ['a', 'b']], ['next', 'c']])]]))
+})
+
+test('parses a flow mapping that closes at the indent of its key', () => {
+  assert.deepEqual(parseYaml('a: {\n  b: c\n}\nd: e\n'), map([['a', map([['b', 'c']])], ['d', 'e']]))
+})
+
 test('parses double-quoted and single-quoted scalars', () => {
   assert.deepEqual(parseYaml(`a: "x \\"y\\" #z"\nb: 'it''s'\n`), map([['a', 'x "y" #z'], ['b', "it's"]]))
 })
