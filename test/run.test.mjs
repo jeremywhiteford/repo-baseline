@@ -132,6 +132,22 @@ test('shows the no-commits message when GitHub says the repo is empty', () => {
   assert.throws(() => run([REPO, '--dry-run'], { gh, log: () => {} }), /has no commits/)
 })
 
+const failsWith500 = (path) => failingOn(baseRoutes(), (method, requestPath) => method === 'GET' && requestPath === path, { status: 500, message: 'Server Error' })
+
+const runFailing = ({ gh }) => run([REPO, '--dry-run'], { gh, log: () => {} })
+
+test('stops and names the request when a read fails with a status other than 404', () => {
+  assert.throws(() => runFailing(failsWith500(BASE)), /^Error: GET repos\/octo\/app failed with HTTP 500: Server Error$/)
+})
+
+test('stops and names the request when the default branch read fails with a status other than 404 or 409', () => {
+  assert.throws(() => runFailing(failsWith500(`${BASE}/git/ref/heads/main`)), /^Error: GET repos\/octo\/app\/git\/ref\/heads\/main failed with HTTP 500: Server Error$/)
+})
+
+test('stops and names the request when the classic branch protection read fails with a status other than 403 or 404', () => {
+  assert.throws(() => runFailing(failsWith500(`${BASE}/branches/main/protection`)), /^Error: GET repos\/octo\/app\/branches\/main\/protection failed with HTTP 500: Server Error$/)
+})
+
 const privateRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'private', permissions: { admin: true } } })
 
 const rulesetsForbidden = (routes) =>
