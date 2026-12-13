@@ -74,9 +74,10 @@ const partialError = (error, applied, remaining) => {
   return new Error(`${error.message}\nThe command applied only part of the baseline.\n${steps}\nRun the command again to finish.`)
 }
 
-const runStep = ({ previous, applied }, step) => {
+const runStep = ({ previous, applied, skipped }, step) => {
   const result = step.run(previous)
-  return { previous: result, applied: result === SKIPPED ? applied : [...applied, step.name] }
+  if (result === SKIPPED) return { previous: result, applied, skipped: skipped + 1 }
+  return { previous: result, applied: [...applied, step.name], skipped }
 }
 
 const applySteps = (steps) =>
@@ -86,7 +87,7 @@ const applySteps = (steps) =>
     } catch (error) {
       throw partialError(error, state.applied, steps.slice(index).map(({ name }) => name))
     }
-  }, { previous: undefined, applied: [] })
+  }, { previous: undefined, applied: [], skipped: 0 })
 
 const writeLock = (gh, request, log) => (previous) => {
   if (previous === SKIPPED) return SKIPPED

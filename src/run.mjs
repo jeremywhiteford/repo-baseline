@@ -140,6 +140,13 @@ const confirm = ({ repo, yes }, count, { interactive, ask }) => {
 const noChangeLine = (repo, files) =>
   files.length ? `The command has no other change to send to ${repo}. ${NO_CHANGE_MADE}` : `${repo} already matches the baseline. ${NO_CHANGE_MADE}`
 
+const POLICY_REASON = 'because an organization or enterprise policy controls the Actions permissions'
+
+const lockWrites = (count) => (count === 1 ? '1 action lock write' : `${count} action lock writes`)
+
+const appliedLine = (repo, changes, skipped) =>
+  skipped ? `Applied ${changes - skipped} of ${changes} changes to ${repo}. The command skipped the ${lockWrites(skipped)}, ${POLICY_REASON}.` : `Applied ${changes} changes to ${repo}.`
+
 const archivedStop = (repo) => new Error(`${repo} is archived, and GitHub refuses each change to an archived repo. The command made no change. Unarchive the repo in its settings, then run again.`)
 
 const readBasics = (gh, { repo, checks, keep }) => {
@@ -254,6 +261,6 @@ export function run(argv, { gh, log, interactive = false, ask }) {
   const changes = writes.length + (firstSteps.length ? 1 : 0)
   if (!changes) return log(noChangeLine(options.repo, steps.files))
   confirm(options, changes, { interactive, ask })
-  applyRequests(gh, writes, { repo: options.repo, log, firstSteps })
-  log(`Applied the baseline to ${options.repo}.`)
+  const { skipped } = applyRequests(gh, writes, { repo: options.repo, log, firstSteps })
+  log(appliedLine(options.repo, changes, skipped))
 }

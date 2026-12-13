@@ -71,6 +71,8 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - After that 409, the command skips the other action lock write. Test: [skips the selected actions write when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
 - After that 409, the command sends the other writes. Test: [sends the writes after the Actions lock when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
 - After that 409, the command names the organization or enterprise policy. Test: [names the org or enterprise policy when GitHub answers 409 to an Actions lock write](test/run.test.mjs)
+- The last line of a real run gives the number of changes that it applied. Test: [the last line of a real run gives the number of changes that it applied](test/run.test.mjs)
+- After an HTTP 409 on an action lock write, the last line names the skipped writes. Test: [the last line of a run under an Actions policy names the skipped action lock](test/run.test.mjs)
 - A failed request does not name a skipped action lock write as applied. Test: [does not name a skipped Actions lock write as applied when a later write fails](test/run.test.mjs)
 - An HTTP 409 on any other write still stops the run. Test: [still stops when GitHub answers 409 to a write other than an Actions lock write](test/run.test.mjs)
 - On an archived repo, a real run stops before any write. Test: [a real run on an archived repo stops before any write](test/run.test.mjs)

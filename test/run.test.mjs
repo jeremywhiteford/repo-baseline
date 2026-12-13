@@ -687,7 +687,16 @@ const namesActionsPolicy = (lines) => lines.some((line) => /organization or ente
 
 test('finishes the run when GitHub answers 409 to the Actions permissions write', () => {
   const { lines } = runUnderActionsPolicy(ACTIONS_LOCK)
-  assert.equal(lines.at(-1), `Applied the baseline to ${REPO}.`)
+  assert.match(lines.at(-1), /^Applied \d+ of \d+ changes to octo\/app\./)
+})
+
+test('the last line of a run under an Actions policy names the skipped action lock', () => {
+  const { gh } = actionsPolicyOn(ACTIONS_LOCK)
+  const lines = []
+  run([REPO, '--yes'], { gh, log: (line) => lines.push(line) })
+  const asked = runAsking(baseRoutes(), [REPO], { answer: 'n' }).questions[0]
+  const total = Number(/these (\d+) changes/.exec(asked)[1])
+  assert.equal(lines.at(-1), `Applied ${total - 2} of ${total} changes to ${REPO}. The command skipped the 2 action lock writes, because an organization or enterprise policy controls the Actions permissions.`)
 })
 
 test('skips the selected actions write when GitHub answers 409 to the Actions permissions write', () => {
@@ -2542,4 +2551,10 @@ test('a dry run with --keep actions shows no action lock write', () => {
 
 test('a dry run ends with a line that says that it made no change', () => {
   for (const routes of [baseRoutes(), fullBaselineRoutes()]) assert.equal(runWith(routes, [REPO, '--dry-run']).lines.at(-1), 'Dry run: the command made no change.')
+})
+
+test('the last line of a real run gives the number of changes that it applied', () => {
+  const { questions, lines } = runAsking(baseRoutes(), [REPO])
+  const total = /these (\d+) changes/.exec(questions[0])[1]
+  assert.equal(lines.at(-1), `Applied ${total} changes to ${REPO}.`)
 })

@@ -112,7 +112,7 @@ The CLI reads the classic branch protection, but it does not write it.
 
 ## 2. Find the changes that the run made
 
-1. Read `run.txt`. The line `Opened <url>` gives the baseline PR. The last line `Applied the baseline to <repo>.` shows that each write succeeded. If the run stopped before it opened the PR, `run.txt` has no line `Opened <url>`, but the `repo-baseline` branch can exist.
+1. Read `run.txt`. The line `Opened <url>` gives the baseline PR. The last line `Applied <n> changes to <repo>.` shows that each write succeeded. The last line `Applied <n> of <total> changes to <repo>.` shows that the command skipped the action lock because of an organization or enterprise policy. If the run stopped before it opened the PR, `run.txt` has no line `Opened <url>`, but the `repo-baseline` branch can exist.
 
 2. If the run stopped, the line `Applied:` names the writes that succeeded. You do not restore the writes on the line `Not applied:`. Both lines also name the PR writes: `POST git/trees`, `POST git/commits`, `POST git/refs` and `POST pulls`.
 
