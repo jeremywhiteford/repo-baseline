@@ -87,3 +87,10 @@ test('finds an action reference in a workflow with CRLF or CR line endings', () 
   const lines = ['on: push', 'jobs:', '  a:', '    runs-on: x', '    steps:', '      - uses: x/y@v1', '']
   for (const ending of ['\r\n', '\r']) assert.deepEqual(actionReferences(lines.join(ending)), ['x/y@v1'], JSON.stringify(ending))
 })
+
+test('rejects a workflow with nested aliases before it reads the expanded nodes', () => {
+  const lines = ['a0: &a0 [x, x, x, x, x, x, x, x, x]', ...Array.from({ length: 8 }, (_, index) => `a${index + 1}: &a${index + 1} [${Array(9).fill(`*a${index}`).join(', ')}]`)]
+  const start = performance.now()
+  assert.throws(() => actionReferences(`${lines.join('\n')}\n`), SyntaxError)
+  assert.ok(performance.now() - start < 1000)
+})

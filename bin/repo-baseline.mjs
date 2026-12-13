@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
 import { gh } from '../src/gh.mjs'
+import { printableLine, printableText } from '../src/printable.mjs'
 import { USAGE } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 
@@ -16,9 +17,9 @@ if (argv.some((arg) => HELP_FLAGS.includes(arg))) {
   console.log(JSON.parse(readFileSync(PACKAGE, 'utf8')).version)
 } else {
   try {
-    run(argv, { gh, log: (line) => console.log(line) })
+    run(argv, { gh, log: (line) => console.log(printableLine(line)) })
   } catch (error) {
-    console.error(error.message)
+    console.error(printableText(error.message))
     process.exitCode = 1
   }
 }

@@ -108,3 +108,19 @@ rejects('rejects a line indented deeper than its siblings', 'a:\n    b: 1\n  c: 
 rejects('rejects an unknown escape in a double-quoted scalar', 'a: "\\u0061"\n', /escape/)
 rejects('rejects text after a flow mapping', 'a: {b: c} d\n', /line 1: /)
 rejects('rejects a quoted scalar that is not closed', 'a: "b\n', /not closed/)
+
+const nestedAliases = (levels) =>
+  Array.from({ length: levels }, (_, level) => (level === 0 ? 'a0: &a0 [x, x, x, x, x, x, x, x, x]' : `a${level}: &a${level} [${Array(9).fill(`*a${level - 1}`).join(', ')}]`)).join('\n') + '\n'
+
+rejects('rejects aliases that expand to more nodes than the limit', nestedAliases(9), /line \d+: the aliases expand to more than \d+ nodes/)
+
+test('accepts aliases that expand to fewer nodes than the limit', () => {
+  assert.equal(parseYaml(nestedAliases(4)).get('a3').length, 9)
+})
+
+test('reads a long run of spaces in a quoted scalar in linear time', () => {
+  const spaces = ' '.repeat(80_000)
+  const start = performance.now()
+  assert.equal(parseYaml(`a: "x${spaces}y"\n`).get('a'), `x${spaces}y`)
+  assert.ok(performance.now() - start < 1000)
+})

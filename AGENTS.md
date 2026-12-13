@@ -116,6 +116,17 @@ A rebase-only repo allows rebase merge and not squash merge.
 - When the ruleset allows only rebase merge, the auto-merge workflow and CONTRIBUTING.md describe rebase merge. Test: [a rebase-only repo with both merge settings kept gets an auto-merge workflow that rebases](test/run.test.mjs)
 - A rerun with the same kept merge settings shows no change. Test: [a rerun with both merge settings kept shows no change on each request](test/run.test.mjs)
 
+### Content from the target repo
+
+A collaborator who can merge to the default branch controls the workflows and the ruleset names.
+
+- The report shows each control character from the repo or from GitHub as a visible code. Test: [a dry run prints no control character from a workflow uses value](test/printable.test.mjs)
+- An error shows no control character from a GitHub error message. Test: [an error prints no control character from a GitHub error message](test/printable.test.mjs)
+- The parser stops a workflow with nested aliases before the scan reads the expanded nodes. The scan shows the workflow as `cannot parse`. Test: [rejects a workflow with nested aliases before it reads the expanded nodes](test/actions.test.mjs)
+- The parser reads a long run of spaces in a quoted scalar in linear time. Test: [reads a long run of spaces in a quoted scalar in linear time](test/yaml.test.mjs)
+- The job scan reads a long run of spaces in linear time. Test: [reads a job name with a long run of spaces in linear time](test/jobs.test.mjs)
+- CI checks each template file with a pinned Prettier version. Test: [the tests workflow checks the template files with a pinned Prettier version](test/workflows.test.mjs)
+
 ### This guide
 
 - The command does not add this guide to a target repo. Test: [the command does not add the agents guide to a target repo](test/agents.test.mjs)
