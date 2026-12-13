@@ -125,8 +125,12 @@ export const pushWarning = (risks, { enforcement, bypassActors }) => {
   return [bypassBlocks(bypassActors, pushers)]
 }
 
+const MATRIX_SUFFIX = /^ \(.+\)$/
+
+const reportsCheck = (job, check) => check === job || (check.startsWith(job) && MATRIX_SUFFIX.test(check.slice(job.length)))
+
 export const mergeGroupWarning = (checks, jobs) => {
-  const missing = checks.filter((check) => !jobs.includes(check))
+  const missing = checks.filter((check) => !jobs.some((job) => reportsCheck(job, check)))
   if (!missing.length) return []
   return [`The merge queue waits for each required check, but no workflow with a merge_group trigger has a job with this name: ${missing.join(', ')}. Add the merge_group trigger to the workflow of each check.`]
 }

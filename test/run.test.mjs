@@ -1378,6 +1378,16 @@ test('does not name a check whose job is in a workflow with a merge_group trigge
   assert.ok(line.includes(': Lint.'), line)
 })
 
+test('does not name a matrix check whose job is in a workflow with a merge_group trigger', () => {
+  const lines = queueLines(queueRoutes('on: [pull_request, merge_group]'), [REPO, '--merge-queue', '--check', 'Tests (ubuntu-latest, 22)', '--dry-run'])
+  assert.equal(warningLine(lines, QUEUE_WARNING), undefined)
+})
+
+test('names a check that only starts with the name of a job in a workflow with a merge_group trigger', () => {
+  const lines = queueLines(queueRoutes('on: [pull_request, merge_group]'), [REPO, '--merge-queue', '--check', 'Tests extra', '--dry-run'])
+  assert.ok(warningLine(lines, QUEUE_WARNING)?.includes(': Tests extra.'))
+})
+
 test('gives no merge_group warning without the merge queue flag', () => {
   const lines = queueLines(queueRoutes('on: pull_request'), [REPO, '--check', 'Tests', '--dry-run'])
   assert.equal(warningLine(lines, QUEUE_WARNING), undefined)
