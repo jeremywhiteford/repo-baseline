@@ -87,3 +87,19 @@ test('reads a quoted job key and a flow mapping job', () => {
   const text = workflow(`  "lint":\n    runs-on: x\n  'test':\n    runs-on: x\n  build: {runs-on: x}\n`)
   assert.deepEqual(jobNames(text), ['lint', 'test', 'build'])
 })
+
+const SPACES = ' '.repeat(80_000)
+
+const isFast = (read) => {
+  const start = performance.now()
+  read()
+  return performance.now() - start < 1000
+}
+
+test('reads a job name with a long run of spaces in linear time', () => {
+  assert.ok(isFast(() => jobNames(workflow(`  a:\n    name: x${SPACES}y\n`))))
+})
+
+test('reads an on value with a long run of spaces in linear time', () => {
+  assert.ok(isFast(() => hasPullRequestTrigger(`on: push${SPACES}x\n`)))
+})

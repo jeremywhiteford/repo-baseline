@@ -2,7 +2,7 @@ const JOBS = /^jobs:\s*(#.*)?$/
 const JOB_KEY = /^\s*(['"]?)([\w-]+)\1:\s*(\{.*|#.*)?$/
 const NAME = /^\s*name:\s*(.+)$/
 const QUOTED = /^(['"])(.*)\1(\s+#.*)?$/
-const COMMENT = /\s+#.*$/
+const COMMENT = /(?<!\s)\s+#.*$/
 const LEADING_COMMENT = /^#.*$/
 const CARRIAGE_RETURN = /\r\n?/g
 
