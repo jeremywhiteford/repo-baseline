@@ -29,7 +29,9 @@ The token needs no account permission. [The guards](#the-guards) keep the writes
 - `workflow` to add files under `.github/workflows`.
 - `delete_repo` to delete each target after the scenario passes.
 
-In GitHub Actions, the job reads the secret `REPO_BASELINE_INTEGRATION_TOKEN` from the `integration` environment. The job waits until a required reviewer of the environment approves the run. Without the secret, the job fails at its first step and names the secret.
+### The token in GitHub Actions
+
+These rules apply to both token types. The job reads the secret `REPO_BASELINE_INTEGRATION_TOKEN` from the `integration` environment. The job waits until a required reviewer of the environment approves the run. Without the secret, the job fails at its first step and names the secret.
 
 ## Run the scenarios on your computer
 

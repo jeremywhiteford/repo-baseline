@@ -4,7 +4,7 @@
 
 One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
 
-It is for a solo developer, a small agency, or a team admin who starts new repos often and wants the same setup on each repo.
+It is for a solo developer or the team admin of an organization who starts new repos often and wants the same setup on each repo. Anyone else can use it too.
 
 A run changes three things on GitHub:
 
@@ -34,6 +34,7 @@ The command needs admin access because it changes the repo on GitHub. A dry run 
 - To check the command yourself, read and run [the tests](#run-the-tests). The tests use a fake `gh` and make no calls to GitHub.
 - The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the commit of each release.
 - [COMPATIBILITY.md](COMPATIBILITY.md) lists the repo types that the command ran on, and the known gaps.
+- To undo a run, save the repo state before the run with the steps in [RECOVERY.md](RECOVERY.md).
 - To report a security problem in private, follow the steps in [SECURITY.md](SECURITY.md).
 
 ## Quickstart for a new repo
@@ -110,7 +111,15 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 
    The `baseline` ruleset also applies during the run. Read [Existing repos and monorepos](docs/existing-repos.md) for the risks to CI and release workflows.
 
-2. Fix each problem that the plan names. Then run the command without `--dry-run`. It applies the settings and the ruleset, and opens the baseline PR.
+2. Fix each problem that these plan lines name, because the real run breaks the workflow or the PR:
+
+   - `These workflows have no permissions: block`
+   - `These workflows look like they push to the default branch`
+   - `The merge queue waits for each required check`
+
+   A `not changed because of` line does not block the run. The command skips that change until you fix the cause and run it again.
+
+   Then run the command without `--dry-run`. It applies the settings and the ruleset, and opens the baseline PR.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v0.3.13 owner/repo

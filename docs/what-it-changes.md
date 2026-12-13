@@ -23,8 +23,8 @@ If the repo already has a `Conventional Commits` job that runs on pull requests,
 The command adds a ruleset named `baseline` on the default branch. A new ruleset has no bypass, so it applies to admins too.
 
 - Changes need a PR. By default the PR needs no approvals.
-- A PR merges only after a person resolves each review conversation.
-- Squash merge is the only merge method, and history stays linear.
+- Review thread resolution is on, so a PR merges only after a person resolves each review thread.
+- Squash merge is the only merge method, and history stays linear. A repo that allows only rebase merge can keep it. See [Keep rebase merge](#keep-rebase-merge).
 - Force pushes and branch deletion are blocked.
 - The PR branch must be up to date with the default branch. A merge queue replaces this rule.
 - Each `--check` and `--app-check` adds one required check.
@@ -32,7 +32,7 @@ The command adds a ruleset named `baseline` on the default branch. A new ruleset
 
 ## Repo settings
 
-- Squash merge only, with the PR title and body as the commit message.
+- Squash merge only, with the PR title and body as the commit message. To keep rebase merge, see [Keep rebase merge](#keep-rebase-merge).
 - GitHub deletes the PR branch after the merge.
 - Wiki and Projects are off.
 - Dependabot alerts and Dependabot security updates are on.

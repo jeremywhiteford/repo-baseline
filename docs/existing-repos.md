@@ -11,7 +11,7 @@ A run can change how the CI, release bots, and contributors of a repo work. Do a
 | Merge commits and rebase merges are turned off. | medium |
 | The wiki and Projects are turned off. | medium |
 | Dependabot security updates open one PR for each known vulnerability. A test monorepo got 7 PRs in 3 minutes. | medium |
-| The up-to-date rule makes each PR rebase after every merge. | low |
+| The up-to-date rule makes each PR update its branch after every merge. | low |
 | Classic branch protection and other rulesets stay, and apply together with the ruleset. The plan names each other ruleset on the default branch. It names the classic branch protection only when that protection requires a check. | low |
 
 ## Workflows that push
@@ -41,9 +41,13 @@ A rerun keeps these values of the `baseline` ruleset:
 - The up-to-date setting of the required checks, also when it is off.
 - The include and exclude branch patterns, such as `refs/heads/release/*`.
 - The bypass actors and the enforcement, such as `evaluate`.
-- The conversation resolution setting (`required_review_thread_resolution`) and the enforcement on create setting (`do_not_enforce_on_create`), also when the owner changed them.
+- The review thread resolution setting (`required_review_thread_resolution`) and the enforcement on create setting (`do_not_enforce_on_create`), also when the owner changed them.
 
-An option changes only its own setting. The plan shows the kept values, for example `Kept from the baseline ruleset: enforcement active, bypass actors Team 5 (always)`. If the baseline PR is still open, the command opens no second PR. A run can stop after it makes the `repo-baseline` branch and before it opens the PR. The next run then opens the PR from that branch. The branch must hold only the baseline commit, and that commit must add only the planned files. If the branch patterns do not cover the default branch, the command stops.
+An option changes only its own setting. The plan shows the kept values, for example `Kept from the baseline ruleset: enforcement active, bypass actors Team 5 (always)`.
+
+The command stops before any write when the branch patterns of the installed ruleset do not cover the default branch. To fix it, change the branch patterns of the ruleset on GitHub, or run again with `--reset`.
+
+If the baseline PR is still open, the command opens no second PR. A run can stop after it makes the `repo-baseline` branch and before it opens the PR. The next run then opens the PR from that branch. The branch must hold only the baseline commit, and that commit must add only the planned files.
 
 ## Remove protections
 

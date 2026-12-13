@@ -14,7 +14,7 @@ A rerun reads the installed `baseline` ruleset in [`keptRules`](https://github.c
 
 ## Consequences
 
-To remove a check or a rule, the owner must give `--reset`.
+To remove a check or a rule, the owner must give `--reset`. `--reset` also drops the approvals, the branch patterns, the bypass actors, and each other kept rule that the run options leave out. It sets the enforcement to `active`.
 
 ## Evidence
 

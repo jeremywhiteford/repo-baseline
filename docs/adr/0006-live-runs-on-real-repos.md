@@ -10,7 +10,7 @@ The unit tests make no calls to GitHub, so they cannot show how the command acts
 
 ## Decision
 
-The [Integration workflow](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/integration.yml) runs the command on a new public repo for each scenario. COMPATIBILITY.md records each live run by scenario, and names no private repo.
+The [Integration workflow](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/integration.yml) runs the command on a new public repo for each scenario. COMPATIBILITY.md keeps only the latest result for each scenario, and names no private repo. A link in COMPATIBILITY.md gives the full table at an earlier tag.
 
 ## Consequences
 

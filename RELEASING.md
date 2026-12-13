@@ -4,7 +4,7 @@ Each release has a version in `package.json`, a tag `vX.Y.Z` on one commit of `m
 
 ## Tag protection
 
-The `release-tags` ruleset applies to `refs/tags/v*`. It blocks the update and the deletion of a tag, and it has no bypass. A person can make a new tag. While the ruleset is active, nobody can move or delete a tag, so a tag always starts the same commit.
+The `release-tags` ruleset applies to `refs/tags/v*`. It blocks the update and the deletion of a tag, and it has no bypass. A person can make a new tag. While the ruleset is active, nobody can move or delete a tag, so a tag always points to the same commit.
 
 ## Immutable releases and attestations
 
@@ -25,6 +25,8 @@ Replace `X.Y.Z` with the new version.
    - The `Release vX.Y.Z verified!` output in `docs/security.md`.
 
    Do not change the commands in `docs/real-run.md`. They show the release that made the recorded output.
+
+   Do not change the `blob/vX.Y.Z/...#L` links in `docs/adr/`. Each link points to a source line at the tag that the ADR names.
 
 3. Merge the PR.
 4. Get the commit SHA of the merge:
@@ -71,7 +73,7 @@ Replace `X.Y.Z` with the new version.
 
    If step 8 or step 9 fails, do not announce the release. The release is immutable, so you cannot fix the tag. Make a new patch release instead.
 
-10. Make sure that the install command starts the release. The command must show `X.Y.Z`:
+10. Make sure that the install command runs the release. The command must show `X.Y.Z`:
 
     ```sh
     npx github:jeremywhiteford/repo-baseline#vX.Y.Z --version
@@ -83,11 +85,29 @@ Replace `X.Y.Z` with the new version.
     git fetch --tags && node --test test/cli-options.test.mjs
     ```
 
-12. Do the steps in [Check a new release](COMPATIBILITY.md#check-a-new-release). Update the table in [COMPATIBILITY.md](COMPATIBILITY.md) with the tag, the date, and the result.
+    Before the release, `test/cli-options.test.mjs` checks the `vX.Y.Z` commands on the packed candidate. It does not check the tag, because the tag does not exist yet. The test fails when another tag in the README is missing, or when it checks no tag.
+
+12. Do the steps in [Check a new release](#check-a-new-release). Update the table in [COMPATIBILITY.md](COMPATIBILITY.md) with the tag, the date, and the result.
 
 Do steps 4 to 11 immediately after the merge. Until the tag exists, the README command on `main` fails.
 
-Before the release, the test checks the `vX.Y.Z` commands on the packed candidate. The test does not check the tag, because the tag does not exist yet. The test fails when another tag in the README is missing, or when it checks no tag.
+## Steps for an existing repo
+
+Use a repo that you own. Steps 1 to 3 change nothing.
+
+1. Save the state with [step 1 of RECOVERY.md](RECOVERY.md#1-save-the-state-before-the-run). Do not do step 1.13, the real run.
+2. Run the command with `--dry-run`, and read the plan.
+3. Run the command with `--compare`. Make sure that the state did not change.
+4. Run the command two times without `--dry-run`. Compare the state with the state from step 1.
+5. On a repo with a ruleset, run the command with `--reset --dry-run`, and read each removal.
+
+## Check a new release
+
+After each release, add the tag, the date, and the result to the table in [COMPATIBILITY.md](COMPATIBILITY.md). Remove the row that the new result replaces.
+
+1. Run the **Integration** workflow from the Actions tab. The [scenarios](test/integration/README.md) need the secret `REPO_BASELINE_INTEGRATION_TOKEN` in the `integration` environment. Approve the run as a required reviewer of the environment.
+2. Make a new private repo, and a new org repo with a second ruleset. Do the [steps for an existing repo](#steps-for-an-existing-repo) on each repo. Delete both repos after the check.
+3. Do the steps in [Verify the release before you run it](docs/security.md#verify-the-release-before-you-run-it).
 
 ## Release notes
 
