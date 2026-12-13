@@ -1,9 +1,9 @@
 import { actionsCheck, parseArgs } from './args.mjs'
 import { isStale, pendingFor, pullRequestSteps } from './pulls.mjs'
-import { KEEP_REBASE, KEEP_SQUASH, isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
+import { isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
 import { applyRequests, readFile, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
-import { RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
+import { KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
 import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 import { TITLE_WORKFLOW, actionsCheckNames, mergeGroupWarning, ownTitleNote, permissionsWarning, pushWarning, readWorkflows, scanWorkflows, titleCheckNote, titleCheckStatus, titleJobPaths, titlePlan } from './workflows.mjs'
 

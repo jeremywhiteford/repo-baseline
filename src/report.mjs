@@ -1,7 +1,7 @@
 import { BRANCH } from './pulls.mjs'
 import { readEnabled, readOptional } from './requests.mjs'
 import { actorList, bypassActor, checkSource, classicChecksLine, describeActor, otherRulesetsLine, ruleChecks, ruleParameters } from './rulesets.mjs'
-import { RULESET_NAME, uniqueChecks } from './settings.mjs'
+import { KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, uniqueChecks } from './settings.mjs'
 import { TITLE_WORKFLOW } from './workflows.mjs'
 
 const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
@@ -9,8 +9,6 @@ const NO_SECRET_SCANNING = 'The command skips secret scanning and push protectio
 const NO_PRIVATE_REPORTING = 'The command skips private vulnerability reporting, because GitHub offers it only on a public repo.'
 const PRIVATE_SKIP_NOTES = [NO_SECRET_SCANNING, NO_PRIVATE_REPORTING, NO_CODEQL]
 const SECURITY_PR_NOTE = 'After the run, Dependabot can open one security PR for each known vulnerability, many of them in a few minutes.'
-export const KEEP_REBASE = 'allow_rebase_merge'
-export const KEEP_SQUASH = 'allow_squash_merge'
 const COMPARE_GROUPS = [
   ['same', 'Same as the template'],
   ['missing', 'Missing'],
@@ -84,7 +82,7 @@ const PROTECTION_SETTINGS = ['dismiss_stale_reviews_on_push', 'require_code_owne
 
 const GITHUB_DEFAULTS = { require_extra_approval_for_unattributed_changes: true }
 
-const isPlainObject = (value) => typeof value === 'object' && value !== null && !Array.isArray(value)
+const isPlainObject = (value) => isObject(value) && !Array.isArray(value)
 
 const isEmptySetting = (value) =>
   value === false || value === null || value === 0 || (Array.isArray(value) && value.length === 0) || (isPlainObject(value) && Object.values(value).every(isEmptySetting))
