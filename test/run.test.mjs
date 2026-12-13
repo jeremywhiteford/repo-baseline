@@ -933,6 +933,17 @@ test('keeps action permissions and names a local action that does not exist', ()
   assert.ok(lines.some((line) => line.includes('./.github/actions/gone')))
 })
 
+test('reads the action at the repo root for uses ./', () => {
+  const routes = withWorkflow('- uses: ./\n', { [`GET ${BASE}/contents/action.yml?ref=main`]: { content: encode(`- uses: actions/checkout@${SHA}\n`) } })
+  const { writes, lines } = runWith(routes)
+  assert.deepEqual({ locks: locksActions(writes), named: lines.some((line) => line.includes('./ (no action.yml)')) }, { locks: true, named: false })
+})
+
+test('reads the action at the repo root from action.yaml when it has no action.yml', () => {
+  const routes = withWorkflow('- uses: ./\n', { [`GET ${BASE}/contents/action.yaml?ref=main`]: { content: encode('- uses: third/party@v1\n') } })
+  assert.ok(runWith(routes).lines.some((line) => line.includes('third/party@v1')))
+})
+
 test('does not look for an action file behind a local reusable workflow', () => {
   const { writes } = runWith(withWorkflow('    uses: ./.github/workflows/shared.yml\n'))
   assert.equal(locksActions(writes), true)

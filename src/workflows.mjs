@@ -29,11 +29,13 @@ const scanText = (context, path, text) => {
 const scanFile = (context, file) =>
   file.encoding === 'none' ? [`${file.path} (over 1 MB, not scanned)`] : scanText(context, file.path, decode(file.content))
 
+const actionFile = (folder, name) => (folder ? `${folder}/${name}` : name)
+
 const scanLocalAction = (context, reference) => {
   const folder = reference.slice(2).replace(/\/$/, '')
   if (context.visited.has(folder)) return []
   context.visited.add(folder)
-  const file = readFile(context, `${folder}/action.yml`) ?? readFile(context, `${folder}/action.yaml`)
+  const file = readFile(context, actionFile(folder, 'action.yml')) ?? readFile(context, actionFile(folder, 'action.yaml'))
   return file ? scanFile(context, file) : [`${reference} (no action.yml)`]
 }
 
