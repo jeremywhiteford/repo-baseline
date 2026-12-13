@@ -4,7 +4,7 @@ The command adds files and changes the repo settings on GitHub. A diagram in the
 
 ## Files
 
-The command adds each file below that the repo does not have, in one PR. It never changes a file that is already there.
+The command adds each file below that the repo does not have, in one PR. It never changes a file that is already there. A file at another path that GitHub reads also counts. For example, `.github/CONTRIBUTING.md`, `docs/SECURITY.md`, `PULL_REQUEST_TEMPLATE.md` and `.github/dependabot.yaml` count.
 
 | File | Purpose |
 |---|---|

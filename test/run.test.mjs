@@ -287,6 +287,24 @@ test('opens no PR when the repo already has every template file', () => {
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
 })
 
+const OTHER_ACCEPTED_PATHS = [
+  ['CONTRIBUTING.md', '.github/CONTRIBUTING.md'],
+  ['CONTRIBUTING.md', 'docs/CONTRIBUTING.md'],
+  ['SECURITY.md', '.github/SECURITY.md'],
+  ['SECURITY.md', 'docs/SECURITY.md'],
+  ['.github/pull_request_template.md', '.github/PULL_REQUEST_TEMPLATE.md'],
+  ['.github/pull_request_template.md', 'pull_request_template.md'],
+  ['.github/pull_request_template.md', 'PULL_REQUEST_TEMPLATE.md'],
+  ['.github/pull_request_template.md', 'docs/pull_request_template.md'],
+  ['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE.md'],
+  ['.github/dependabot.yml', '.github/dependabot.yaml'],
+]
+
+test('does not add a template file that the repo has at another path that GitHub accepts', () => {
+  const added = OTHER_ACCEPTED_PATHS.filter(([template, path]) => treePaths(runWith({ ...baseRoutes(), [`GET ${BASE}/contents/${path}?ref=main`]: { content: encode('') } }).writes).includes(template))
+  assert.deepEqual(added, [])
+})
+
 test('creates the baseline ruleset when the repo has none', () => {
   const { writes } = runWith(baseRoutes())
   assert.ok(writes.some((call) => call.method === 'POST' && call.path === `${BASE}/rulesets`))

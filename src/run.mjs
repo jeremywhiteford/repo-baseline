@@ -4,7 +4,7 @@ import { isObject, needsWrite, readStates, reportComparison, reportPlan } from '
 import { applyRequests, readFile, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
 import { KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
-import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
+import { acceptedPaths, compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 import { TITLE_WORKFLOW, actionsCheckNames, mergeGroupWarning, ownTitleNote, permissionsWarning, pushWarning, readWorkflows, scanWorkflows, titleCheckNote, titleCheckStatus, titleJobPaths, titlePlan } from './workflows.mjs'
 
 const AUTO_MERGE_WORKFLOW = '.github/workflows/dependabot-auto-merge.yml'
@@ -47,7 +47,7 @@ const templateFilesFor = ({ hasRulesets, isPublic, methods }) =>
 
 const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic, methods }) => {
   const files = templateFilesFor({ hasRulesets, isPublic, methods })
-  const existing = new Set(files.filter((file) => readFile({ gh, repo, branch }, file.path)).map((file) => file.path))
+  const existing = new Set(files.filter((file) => acceptedPaths(file.path).some((path) => readFile({ gh, repo, branch }, path))).map((file) => file.path))
   return missingFiles(files, existing)
 }
 

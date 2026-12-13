@@ -12,6 +12,19 @@ export const TEMPLATE_SOURCES = {
 
 export const TEMPLATE_PATHS = Object.keys(TEMPLATE_SOURCES)
 
+const HEALTH_FOLDERS = ['', '.github/', 'docs/']
+
+const inHealthFolders = (names) => HEALTH_FOLDERS.flatMap((folder) => names.map((name) => `${folder}${name}`))
+
+const ACCEPTED_PATHS = {
+  '.github/dependabot.yml': ['.github/dependabot.yml', '.github/dependabot.yaml'],
+  '.github/pull_request_template.md': ['.github/pull_request_template.md', ...inHealthFolders(['pull_request_template.md', 'PULL_REQUEST_TEMPLATE.md'])],
+  'CONTRIBUTING.md': inHealthFolders(['CONTRIBUTING.md']),
+  'SECURITY.md': inHealthFolders(['SECURITY.md']),
+}
+
+export const acceptedPaths = (path) => [...new Set(ACCEPTED_PATHS[path] ?? [path])]
+
 const ROOT = new URL('../', import.meta.url)
 
 export function templateSource(path) {
