@@ -65,6 +65,6 @@ Use a repo that you own. Steps 1 to 3 change nothing.
 
 After each release, add the tag, the date, and the result to the table. Remove the row that the new result replaces.
 
-1. Run the **Integration** workflow from the Actions tab. The [scenarios](test/integration/README.md) need the repo secret `REPO_BASELINE_INTEGRATION_TOKEN`.
+1. Run the **Integration** workflow from the Actions tab. The [scenarios](test/integration/README.md) need the secret `REPO_BASELINE_INTEGRATION_TOKEN` in the `integration` environment. Approve the run as a required reviewer of the environment.
 2. Do the [steps for an existing repo](#steps-for-an-existing-repo) on a private repo and on an org repo with a second ruleset.
 3. Do the steps in [Verify the release before you run it](docs/security.md#verify-the-release-before-you-run-it).
