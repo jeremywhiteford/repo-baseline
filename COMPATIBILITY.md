@@ -6,7 +6,7 @@ This file lists the repo types that a person ran the CLI on, the release, and th
 
 The table keeps the latest result for each scenario. The [full table at v0.3.12](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.12/COMPATIBILITY.md#results) has each earlier run.
 
-Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free plan" means a personal account on the GitHub Free plan. "Org plan" means an organization plan that allows a ruleset on a private repo. Unless a row names an established repo, each test repo held synthetic content only.
+Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. The two Integration workflow rows ran on Node 24, with the `gh` of the GitHub Actions runner. "Free plan" means a personal account on the GitHub Free plan. "Pro plan" means a personal account on a plan that allows a ruleset on a private repo. "Org plan" means an organization plan that allows a ruleset on a private repo. Unless a row names an established repo, each test repo held synthetic content only.
 
 | Scenario | Tag | Date | Plan limits | Result |
 |---|---|---|---|---|
@@ -33,12 +33,12 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free pl
 | Established public repo with no workflows | v0.3.8 | 2026-12-11 | Free plan | Pass. [PR #18](https://github.com/jeremywhiteford/DecapCMS-Webstudio/pull/18) |
 | Established private repo with a scheduled job that commits to the default branch | v0.3.8 | 2026-12-11 | Free plan: no ruleset | Pass. The job still commits. |
 | Established private pnpm monorepo with its own Prettier config | v0.3.9 | 2026-12-11 | Org plan | Pass. The repo formatter fixed the title script. |
-| Established private repo with a title check job under another name | v0.3.9 | 2026-12-11 | Personal plan with private rulesets | Pass, after the repo renamed its job to `Conventional Commits`. |
-| Established private repo with a CMS app that commits to the default branch | v0.3.9 | 2026-12-11 | Personal plan with private rulesets | Pass, with the app as a bypass actor. Nobody tested a CMS save. |
+| Established private repo with a title check job under another name | v0.3.9 | 2026-12-11 | Pro plan | Pass after a change to the repo. The repo renamed its job to `Conventional Commits`. |
+| Established private repo with a CMS app that commits to the default branch | v0.3.9 | 2026-12-11 | Pro plan | Pass, with the app as a bypass actor. Nobody tested a CMS save. |
 | Established private org repo that allows only rebase merge | v0.3.10 | 2026-12-12 | Org plan | Pass. A rerun keeps the up-to-date setting. [Keep rebase merge](docs/what-it-changes.md#keep-rebase-merge) |
 | Rerun on public and private repos already at the baseline | v0.3.10 | 2026-12-11 | Free plan and org plan | Pass. Each request shows `no change`. |
 | Existing org repos with a second ruleset, public and private | v0.3.10 | 2026-12-11 | Org plan | Pass. Both rulesets stay the same. |
-| Rerun on a private repo and a private org repo with a second ruleset, both at the baseline | v0.3.13 | 2026-12-12 | Free plan: no ruleset. Org plan | Pass. Each request shows `no change`, and the state stays the same. Both rulesets stay. |
+| Rerun on two repos at the baseline: a private repo on the Free plan, and a private org repo with a second ruleset | v0.3.13 | 2026-12-12 | Free plan repo: no ruleset. Org plan repo | Pass. On each repo, each request shows `no change`, and the state stays the same. On the org repo, both rulesets stay. |
 | Integration workflow, all scenarios | v0.3.13 | 2026-12-12 | Free plan | Pass. [Integration run 49034727092](https://github.com/jeremywhiteford/repo-baseline/actions/runs/49034727092) |
 | Release verification | v0.3.13 | 2026-12-12 | None | Pass. The attestation and the tag name `5df5e11`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
 
@@ -51,20 +51,6 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. "Free pl
 - A required check that never reports blocks each PR. Remove the check from the ruleset, or make the workflow report it.
 - `gh api orgs/<org>/rulesets` gives 404 without the `admin:org` scope. Read `gh api repos/<owner>/<repo>/rules/branches/<branch>` instead.
 
-## Steps for an existing repo
+## Add a result
 
-Use a repo that you own. Steps 1 to 3 change nothing.
-
-1. Save the state with [step 1 of RECOVERY.md](RECOVERY.md#1-save-the-state-before-the-run). Do not do step 1.13, the real run.
-2. Run the command with `--dry-run`, and read the plan.
-3. Run the command with `--compare`. Make sure that the state did not change.
-4. Run the command two times without `--dry-run`. Compare the state with the state from step 1.
-5. On a repo with a ruleset, run the command with `--reset --dry-run`, and read each removal.
-
-## Check a new release
-
-After each release, add the tag, the date, and the result to the table. Remove the row that the new result replaces.
-
-1. Run the **Integration** workflow from the Actions tab. The [scenarios](test/integration/README.md) need the secret `REPO_BASELINE_INTEGRATION_TOKEN` in the `integration` environment. Approve the run as a required reviewer of the environment.
-2. Make a new private repo, and a new org repo with a second ruleset. Do the [steps for an existing repo](#steps-for-an-existing-repo) on each repo. Delete both repos after the check.
-3. Do the steps in [Verify the release before you run it](docs/security.md#verify-the-release-before-you-run-it).
+The maintainer steps to check a new release and to add its result are in [Check a new release](RELEASING.md#check-a-new-release).
