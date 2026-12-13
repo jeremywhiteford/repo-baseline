@@ -36,8 +36,9 @@ export const ghWith = (spawn) => (method, path, body) => {
   const result = spawn('gh', args, { input: body ? JSON.stringify(body) : undefined, encoding: 'utf8', maxBuffer: MAX_OUTPUT_BYTES })
   if (result.error) throw spawnError(method, path, result.error)
   if (result.status === 0) return { ok: true, status: 200, data: parse(result.stdout) }
-  const status = Number(HTTP_STATUS.exec(result.stderr)?.[1] ?? 0)
-  return { ok: false, status, data: null, message: errorMessage(result.stdout, result.stderr) }
+  const status = HTTP_STATUS.exec(result.stderr)?.[1]
+  if (!status) throw new Error(`gh failed on ${method} ${path}: ${result.stderr.trim() || `exit status ${result.status}`}`)
+  return { ok: false, status: Number(status), data: null, message: errorMessage(result.stdout, result.stderr) }
 }
 
 export const gh = ghWith(spawnSync)
