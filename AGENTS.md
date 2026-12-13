@@ -90,6 +90,8 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - It keeps the review thread resolution and the enforcement on create. Test: [a rerun keeps the review thread resolution that the owner turned off](test/rulesets.test.mjs)
 - With `--approvals`, it keeps the installed stale approval and last push settings. Test: [a rerun with approvals keeps the stale approval and last push settings of the installed ruleset](test/run.test.mjs)
 - With bypass actors and no other change, it shows `no change` for the ruleset. Test: [a dry run shows no change on the ruleset when the installed ruleset has bypass actors and evaluate enforcement](test/run.test.mjs)
+- A dry run shows the ruleset write as a list of the enforcement, the bypass actors, the branches and each rule. Test: [the ruleset list gives each rule, the approvals, the merge methods and the required checks](test/run.test.mjs)
+- The ruleset list of a dry run matches the body of the real write. Test: [the ruleset request of a real run equals the request that the preview shows](test/run.test.mjs)
 - A dry run shows the bypass actors and the enforcement that it keeps. Test: [a dry run shows the bypass actors and the enforcement that a rerun keeps](test/run.test.mjs)
 - With bypass actors, a dry run and a real run send the same ruleset request. Test: [a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors](test/run.test.mjs)
 

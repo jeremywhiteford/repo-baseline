@@ -7,6 +7,7 @@ import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { USAGE, parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { errorMessage } from '../src/gh.mjs'
+import { rulesetLines } from '../src/report.mjs'
 import { absentRoutes, approving, fakeGh, writesOf } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
@@ -1494,6 +1495,12 @@ const fullBaselineRoutes = () => {
 
 const REQUEST_LINE = /^(PUT|POST|PATCH) /
 
+const rulesetBlock = (lines, path) => {
+  const start = lines.findIndex((line) => line.startsWith(`PUT ${path}`) || line.startsWith(`POST ${path}`))
+  const end = lines.findIndex((line, index) => index > start && !line.startsWith('  '))
+  return lines.slice(start, end)
+}
+
 const requestLines = (routes) => runWith(routes, [REPO, '--dry-run']).lines.filter((line) => REQUEST_LINE.test(line))
 
 const requestLine = (routes, path) => requestLines(routes).find((line) => line.startsWith(`PUT ${path}`) || line.startsWith(`PATCH ${path}`))
@@ -1581,7 +1588,8 @@ test('a dry run shows the allowed actions request when the repo allows all actio
 test('a dry run shows the ruleset body when a rule differs', () => {
   const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [], approvals: 0, mergeQueue: false }).rules }
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: ruleset }
-  assert.ok(requestLine(routes, `${BASE}/rulesets/${BASELINE_RULESET_ID}`).includes(`"context":"${TITLE_CHECK}"`))
+  const block = rulesetBlock(runWith(routes, [REPO, '--dry-run']).lines, `${BASE}/rulesets/${BASELINE_RULESET_ID}`)
+  assert.ok(block.some((line) => line.includes(`checks ${TITLE_CHECK} from GitHub Actions`)), block.join('\n'))
 })
 
 test('a dry run shows no change on the ruleset when GitHub lists the rules in another order', () => {
@@ -2336,9 +2344,9 @@ test('two bare reruns in a row send the same branch patterns and then no ruleset
 
 test('the ruleset request of a real run equals the request that the preview shows', () => {
   const routes = withoutTitleCheck(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*']))
-  const preview = requestLine(routes, RULESET_PATH)
-  const { body } = rulesetWrite(runWith(routes).writes)
-  assert.equal(preview, `PUT ${RULESET_PATH} ${JSON.stringify(body)}`)
+  const preview = rulesetBlock(runWith(routes, [REPO, '--dry-run']).lines, RULESET_PATH)
+  const { method, path, body } = rulesetWrite(runWith(routes).writes)
+  assert.deepEqual(preview, rulesetLines({ method, path, body }))
 })
 
 test('a rerun preserves custom merge queue parameters', () => {
@@ -2425,8 +2433,8 @@ test('a first run shows no kept bypass actors and enforcement', () => {
 test('a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors', () => {
   const routes = policyRoutes({ enforcement: 'evaluate' })
   for (const flags of [['--approvals', '1'], ['--reset']]) {
-    const preview = runWith(routes, [REPO, ...flags, '--dry-run']).lines.find((line) => line.startsWith(`PUT ${RULESET_PATH}`))
-    assert.equal(preview, `PUT ${RULESET_PATH} ${JSON.stringify(sentRuleset(routes, flags))}`, flags[0])
+    const preview = rulesetBlock(runWith(routes, [REPO, ...flags, '--dry-run']).lines, RULESET_PATH)
+    assert.deepEqual(preview, rulesetLines({ method: 'PUT', path: RULESET_PATH, body: sentRuleset(routes, flags) }), flags[0])
   }
 })
 
@@ -2557,4 +2565,33 @@ test('the last line of a real run gives the number of changes that it applied', 
   const { questions, lines } = runAsking(baseRoutes(), [REPO])
   const total = /these (\d+) changes/.exec(questions[0])[1]
   assert.equal(lines.at(-1), `Applied ${total} changes to ${REPO}.`)
+})
+
+const firstRunRuleset = () => runWith(baseRoutes(), [REPO, '--check', 'Tests', '--approvals', '1', '--dry-run']).lines
+
+test('a dry run shows the ruleset write as a list and not as JSON', () => {
+  const lines = firstRunRuleset()
+  assert.equal(lines.some((line) => line.startsWith(`POST ${BASE}/rulesets {`)), false)
+  assert.ok(lines.includes(`POST ${BASE}/rulesets: create the baseline ruleset`), lines.join('\n'))
+})
+
+test('the ruleset list gives the enforcement, the bypass actors and the branches', () => {
+  const lines = firstRunRuleset()
+  for (const line of ['  enforcement: active', '  bypass actors: none', '  branches: include ~DEFAULT_BRANCH, exclude none']) assert.ok(lines.includes(line), line)
+})
+
+test('the ruleset list gives each rule, the approvals, the merge methods and the required checks', () => {
+  const lines = firstRunRuleset()
+  for (const line of [
+    '  rule deletion',
+    '  rule non_fast_forward',
+    '  rule required_linear_history',
+    '  rule pull_request: approvals 1, merge methods squash, dismiss_stale_reviews_on_push true, require_last_push_approval true, require_code_owner_review false, required_review_thread_resolution true',
+    '  rule required_status_checks: checks Tests from GitHub Actions (app 15368), strict_required_status_checks_policy true, do_not_enforce_on_create false',
+  ])
+    assert.ok(lines.includes(line), `${line}\n---\n${lines.join('\n')}`)
+})
+
+test('the ruleset list names each bypass actor', () => {
+  assert.deepEqual(rulesetLines({ method: 'PUT', path: RULESET_PATH, body: { ...rulesetBody({ checks: [], approvals: 0 }), bypass_actors: [TEAM_BYPASS] } })[2], `  bypass actors: ${TEAM_BYPASS.actor_type} ${TEAM_BYPASS.actor_id} (${TEAM_BYPASS.bypass_mode})`)
 })

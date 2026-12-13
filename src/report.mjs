@@ -61,13 +61,49 @@ export const readStates = (gh, { repo, state, requests }) =>
 
 export const needsWrite = ({ request, current }) => !contains(current, request.body ?? ENABLED)
 
+const listText = (items) => items.join(', ') || 'none'
+
+const valueText = (value) => {
+  if (Array.isArray(value) && value.every((item) => typeof item !== 'object')) return listText(value)
+  return isObject(value) ? JSON.stringify(value) : String(value)
+}
+
+const statusCheckText = (checks) => listText(checks.map(({ context, integration_id }) => checkSource({ context, appId: integration_id })))
+
+const NAMED_PARAMETERS = {
+  required_approving_review_count: ['approvals', String],
+  allowed_merge_methods: ['merge methods', listText],
+  required_status_checks: ['checks', statusCheckText],
+}
+
+const parameterText = (parameters) => {
+  const named = Object.entries(NAMED_PARAMETERS).filter(([field]) => field in parameters).map(([field, [label, text]]) => `${label} ${text(parameters[field])}`)
+  const others = Object.entries(parameters).filter(([field]) => !(field in NAMED_PARAMETERS)).map(([field, value]) => `${field} ${valueText(value)}`)
+  return [...named, ...others].join(', ')
+}
+
+const ruleLine = ({ type, parameters }) => (parameters ? `  rule ${type}: ${parameterText(parameters)}` : `  rule ${type}`)
+
+const RULESET_ACTIONS = { POST: 'create', PUT: 'update' }
+
+export const rulesetLines = ({ method, path, body }) => [
+  `${method} ${path}: ${RULESET_ACTIONS[method]} the ${body.name} ruleset`,
+  `  enforcement: ${body.enforcement}`,
+  `  bypass actors: ${actorList(body.bypass_actors)}`,
+  `  branches: include ${listText(body.conditions.ref_name.include)}, exclude ${listText(body.conditions.ref_name.exclude)}`,
+  ...body.rules.map(ruleLine),
+]
+
+const isRulesetWrite = ({ path }, repo) => path === `repos/${repo}/rulesets` || path.startsWith(`repos/${repo}/rulesets/`)
+
 const describe = (request, { repo, current }) => {
   const { method, path, body } = request
-  if (contains(current, body ?? ENABLED)) return `${method} ${path}: no change`
-  if (path.endsWith(SECURITY_FIXES)) return `${method} ${path}: enabled: ${current?.enabled ?? UNKNOWN} -> true`
-  if (!body) return `${method} ${path}`
-  if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return describeSettings(request, current)
-  return `${method} ${path} ${JSON.stringify(body)}`
+  if (contains(current, body ?? ENABLED)) return [`${method} ${path}: no change`]
+  if (path.endsWith(SECURITY_FIXES)) return [`${method} ${path}: enabled: ${current?.enabled ?? UNKNOWN} -> true`]
+  if (!body) return [`${method} ${path}`]
+  if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return [describeSettings(request, current)]
+  if (isRulesetWrite(request, repo)) return rulesetLines(request)
+  return [`${method} ${path} ${JSON.stringify(body)}`]
 }
 
 const turnsOnSecurityFixes = (described) =>
@@ -192,7 +228,7 @@ const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => keptS
 
 export const reportPlan = (log, described, { repo, state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))
-  for (const { request, current } of described) log(describe(request, { repo, current }))
+  for (const { request, current } of described) for (const line of describe(request, { repo, current })) log(line)
   for (const line of removalLines(described, repo)) log(line)
   for (const line of queueChangeLines(described, repo)) log(line)
   for (const line of enforcementLines(described, repo)) log(line)
