@@ -117,3 +117,10 @@ rejects('rejects aliases that expand to more nodes than the limit', nestedAliase
 test('accepts aliases that expand to fewer nodes than the limit', () => {
   assert.equal(parseYaml(nestedAliases(4)).get('a3').length, 9)
 })
+
+test('reads a long run of spaces in a quoted scalar in linear time', () => {
+  const spaces = ' '.repeat(80_000)
+  const start = performance.now()
+  assert.equal(parseYaml(`a: "x${spaces}y"\n`).get('a'), `x${spaces}y`)
+  assert.ok(performance.now() - start < 1000)
+})
