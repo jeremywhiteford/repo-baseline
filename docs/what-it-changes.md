@@ -23,6 +23,7 @@ If the repo already has a `Conventional Commits` job that runs on pull requests,
 The command adds a ruleset named `baseline` on the default branch. A new ruleset has no bypass, so it applies to admins too.
 
 - Changes need a PR. By default the PR needs no approvals.
+- With `--approvals` of 1 or more, a new push dismisses the old approvals. A person other than the author of the last push must approve the PR. A rerun keeps the installed values of these two settings. Give `--reset` to set them again.
 - Review thread resolution is on, so a PR merges only after a person resolves each review thread.
 - Squash merge is the only merge method, and history stays linear. A repo that allows only rebase merge can keep it. See [Keep rebase merge](#keep-rebase-merge).
 - Force pushes and branch deletion are blocked.

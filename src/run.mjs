@@ -160,7 +160,11 @@ const queuePlan = (state, kept, mergeQueue) => {
   return { wanted, queued: wanted && canMergeQueue(state, kept.mergeQueue) }
 }
 
-const rulesFor = (kept, { required, approvals, queued, methods }) => ({ checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict, skipOnCreate: kept.skipOnCreate })
+const PUSH_REVIEWS = { dismiss_stale_reviews_on_push: true, require_last_push_approval: true }
+
+const reviewsFor = (kept, { approvals, installed }) => (!installed && approvals > 0 ? PUSH_REVIEWS : kept.reviews)
+
+const rulesFor = (kept, { required, approvals, queued, methods, installed }) => ({ checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: reviewsFor(kept, { approvals, installed }), otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict, skipOnCreate: kept.skipOnCreate })
 
 const autoMergePlan = (state, { kept, required, classic, candidates }) => {
   const gated = kept.checks.length + required.length + classic.checks.length > 0
@@ -187,9 +191,10 @@ const planWarnings = ({ risks, queueJobs }, { kept, queued, checks }) => {
 const planWithRulesets = (gh, { repo, checks, approvals, mergeQueue, reset, keep }, basics) => {
   const { state, methods, rulesets, scan, title, required, settings, actions, security } = basics
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
-  const policy = findBaseline(rulesets) && !reset ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
+  const installed = Boolean(findBaseline(rulesets)) && !reset
+  const policy = installed ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
   const queue = queuePlan(state, kept, mergeQueue)
-  const rules = rulesFor(kept, { required, approvals, queued: queue.queued, methods })
+  const rules = rulesFor(kept, { required, approvals, queued: queue.queued, methods, installed })
   const classic = readClassicProtection(gh, repo, state.branch)
   const merge = autoMergePlan(state, { kept, required, classic, candidates: title.candidates })
   const pending = pendingFor(gh, repo, state.branch, merge.files)

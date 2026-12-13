@@ -159,6 +159,8 @@ const queueChangeLines = (described, repo) =>
 const TIGHTENED_SETTINGS = [
   ['required_status_checks', 'strict_required_status_checks_policy', false, true],
   ['pull_request', 'required_review_thread_resolution', false, true],
+  ['pull_request', 'dismiss_stale_reviews_on_push', false, true],
+  ['pull_request', 'require_last_push_approval', false, true],
   ['required_status_checks', 'do_not_enforce_on_create', true, false],
 ]
 

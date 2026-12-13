@@ -1695,6 +1695,34 @@ test('a rerun with an approval count replaces the installed approvals', () => {
   assert.equal(ruleOf(rerunRules(['--approvals', '0']), 'pull_request').parameters.required_approving_review_count, 0)
 })
 
+const PUSH_REVIEW_FIELDS = ['dismiss_stale_reviews_on_push', 'require_last_push_approval']
+
+const pushReviews = (rules) => PUSH_REVIEW_FIELDS.map((field) => ruleOf(rules, 'pull_request').parameters[field])
+
+const firstRunRules = (flags) => runWith(baseRoutes(), [REPO, ...flags]).writes.find((call) => call.path === `${BASE}/rulesets`).body.rules
+
+test('a first run with approvals dismisses stale approvals and needs an approval of the last push', () => {
+  assert.deepEqual(pushReviews(firstRunRules(['--approvals', '1'])), [true, true])
+})
+
+test('a first run with no approvals leaves the stale approval and last push settings off', () => {
+  assert.deepEqual(pushReviews(firstRunRules(['--approvals', '0'])), [false, false])
+})
+
+test('a rerun with the reset flag and approvals turns on the stale approval and last push settings', () => {
+  assert.deepEqual(pushReviews(rerunRules(['--reset', '--approvals', '2'])), [true, true])
+})
+
+test('a rerun with approvals keeps the stale approval and last push settings of the installed ruleset', () => {
+  assert.deepEqual(pushReviews(rerunRules(['--approvals', '3'])), [false, false])
+})
+
+test('a dry run with the reset flag and approvals names the stale approval and last push settings that it turns on', () => {
+  const { lines } = runWith(rerunRoutes([CUSTOM_CHECK]), [REPO, '--reset', '--approvals', '2', '--dry-run'])
+  const line = lines.find((entry) => entry.startsWith('Changes the baseline ruleset: ')) ?? ''
+  assert.deepEqual(PUSH_REVIEW_FIELDS.filter((field) => !line.includes(`pull_request.${field} (false -> true)`)), [], line)
+})
+
 test('a rerun with a check adds it to the installed checks', () => {
   assert.deepEqual(rerunChecks(rerunRules(['--check', 'Lint'])).sort(), [TITLE_CHECK, CUSTOM_CHECK, 'Lint'].sort())
 })
