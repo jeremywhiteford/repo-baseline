@@ -426,9 +426,16 @@ test('does not treat an open PR from the branch to another base as the baseline 
   assert.equal(claimsPendingBaseline(lines), false)
 })
 
-test('does not treat an unrelated open PR from the branch as the baseline PR', () => {
-  const { lines } = runWith(withBaselineBranch([pullRequest({ title: 'feat: add the onboarding flow' })]), [REPO, '--dry-run'])
-  assert.equal(claimsPendingBaseline(lines), false)
+const RETITLED_PULL = pullRequest({ title: 'chore: add the baseline files', html_url: 'https://github.com/octo/app/pull/9' })
+
+test('stops before any write when an open PR from the baseline branch to the default branch has another title', () => {
+  const { gh, calls } = fakeGh(withBaselineBranch([RETITLED_PULL]))
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /https:\/\/github\.com\/octo\/app\/pull\/9/)
+  assert.deepEqual(writesOf(calls), [])
+})
+
+test('a dry run names the open PR from the baseline branch that has another title', () => {
+  assert.throws(() => runWith(withBaselineBranch([RETITLED_PULL]), [REPO, '--dry-run']), /pull\/9 .*chore: add the baseline files.*ci: add the repo baseline/)
 })
 
 test('does not tell the user to delete an unrelated branch with the baseline name', () => {
@@ -670,6 +677,13 @@ test('a real run on an archived repo stops before any write', () => {
 
 test('a dry run on an archived repo stops with the same message', () => {
   assert.throws(() => runWith(archivedRoutes(), [REPO, '--dry-run']), /octo\/app is archived/)
+})
+
+test('a rerun after a failed pull request write stops before any write when the user changed the PR title', () => {
+  const routes = { ...stateAfterFailedPull(), [`GET ${openPullsPath('repo-baseline')}`]: [RETITLED_PULL] }
+  const { gh, calls } = fakeGh(routes)
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /pull\/9/)
+  assert.deepEqual(writesOf(calls), [])
 })
 
 test('rejects a second repo argument', () => {
