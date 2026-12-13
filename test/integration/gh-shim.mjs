@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { requestEntry, unexpectedWrites } from './guard.mjs'
 
 const INJECTED_FAILURE = 'gh: Injected failure (HTTP 500)\n'
+const INJECTED_RESPONSE = 'HTTP/2.0 500 Internal Server Error\r\nContent-Type: application/json; charset=utf-8\r\n\r\n{"message":"Injected failure"}'
 const EXECUTABLE = 0o755
 
 export function shimMain(args, env) {
@@ -16,6 +17,7 @@ export function shimMain(args, env) {
     return 1
   }
   if (env.INJECT_FAILURE && env.INJECT_FAILURE === `${entry.method} ${entry.path}`) {
+    if (args.includes('--include')) process.stdout.write(INJECTED_RESPONSE)
     process.stderr.write(INJECTED_FAILURE)
     return 1
   }
