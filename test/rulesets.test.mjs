@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { run } from '../src/run.mjs'
+import { approving } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -34,7 +35,7 @@ const fakeGh = (routes) => {
 const runWith = (routes, argv = [REPO]) => {
   const { gh, calls } = fakeGh(routes)
   const lines = []
-  run(argv, { gh, log: (line) => lines.push(line) })
+  run(argv, { gh, ...approving, log: (line) => lines.push(line) })
   return { lines, writes: calls.filter((call) => call.method !== 'GET') }
 }
 

@@ -20,7 +20,7 @@ node bin/repo-baseline.mjs owner/repo --dry-run
 
 A run without `--dry-run` changes the repo settings and the `baseline` ruleset, and it opens a PR. Run it only on a repo that you own, with the permission of the owner.
 
-In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` is the boundary. The code before it only reads.
+In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` is the boundary. The code before it only reads. After the boundary, `confirm()` asks the user before the first write. The `--yes` option skips the question.
 
 ## Code map
 
@@ -50,6 +50,12 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - The command adds only the missing template files. Test: [keeps only the template files that the target repo does not have](test/template.test.mjs)
 - A template file at another path that GitHub accepts counts as present. Test: [does not add a template file that the repo has at another path that GitHub accepts](test/run.test.mjs)
 - No PR when the repo has each template file. Test: [opens no PR when the repo already has every template file](test/run.test.mjs)
+- A real run asks before the first write. Test: [a real run asks to apply the number of changes to the repo](test/run.test.mjs)
+- A real run sends the writes only after the answer `y` or `yes`, in any case. Test: [a real run sends the writes only when the answer is y or yes in any case](test/run.test.mjs)
+- With `--yes`, a real run does not ask. Test: [a real run with --yes sends the writes and does not ask](test/run.test.mjs)
+- With no terminal and no `--yes`, a real run stops before any write. Test: [a real run with no terminal and no --yes stops before any write and names --yes](test/run.test.mjs)
+- A dry run and a compare run do not ask. Test: [a dry run does not ask](test/run.test.mjs)
+- A real run with no change does not ask. Test: [a real run with no change does not ask and says that the repo matches the baseline](test/run.test.mjs)
 - A real run sends only the writes that the plan shows as a change. Test: [sends only the writes that the plan shows as a change on a real run](test/run.test.mjs)
 - A failed request names the steps that succeeded and the steps that remain. Test: [names the steps that succeeded and the steps that remain when a request fails](test/run.test.mjs)
 - A retry after a failed ruleset request opens no second PR. Test: [a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge](test/run.test.mjs)

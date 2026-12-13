@@ -68,3 +68,5 @@ export const absentRoutes = (branch = 'main', repo = 'octo/app') =>
     ...Object.values(ABSENT_REPO_PATHS).flat().map((path) => [`GET repos/${repo}/${path}`, null]),
     [`GET repos/${repo}/branches/${encodePath(branch)}/protection`, null],
   ])
+
+export const approving = { interactive: true, ask: () => 'y' }

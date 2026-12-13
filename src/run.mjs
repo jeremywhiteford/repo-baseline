@@ -122,6 +122,23 @@ const allowedMergeMethods = (repo, current, keep) => {
   return methods
 }
 
+const CONFIRM_ANSWERS = ['y', 'yes']
+const NO_CHANGE_MADE = 'The command made no change.'
+
+const noTerminalStop = (repo) =>
+  new Error(`The plan changes ${repo}, but stdin is not a terminal, so the command cannot ask before it writes. ${NO_CHANGE_MADE} To apply the plan, run again with --yes.`)
+
+const isConfirmed = (answer) => CONFIRM_ANSWERS.includes(String(answer ?? '').trim().toLowerCase())
+
+const confirm = ({ repo, yes }, count, { interactive, ask }) => {
+  if (yes) return
+  if (!interactive) throw noTerminalStop(repo)
+  if (!isConfirmed(ask(`Apply these ${count} changes to ${repo}? [y/N]`))) throw new Error(NO_CHANGE_MADE)
+}
+
+const noChangeLine = (repo, files) =>
+  files.length ? `The command has no other change to send to ${repo}. ${NO_CHANGE_MADE}` : `${repo} already matches the baseline. ${NO_CHANGE_MADE}`
+
 const archivedStop = (repo) => new Error(`${repo} is archived, and GitHub refuses each change to an archived repo. The command made no change. Unarchive the repo in its settings, then run again.`)
 
 const readBasics = (gh, { repo, checks, keep }) => {
@@ -224,7 +241,7 @@ const compareTemplates = (gh, repo, log) => {
   if (titleJobs.length) log(ownTitleNote(titleJobs))
 }
 
-export function run(argv, { gh, log }) {
+export function run(argv, { gh, log, interactive = false, ask }) {
   const options = parseArgs(argv)
   if (options.compare) return compareTemplates(gh, options.repo, log)
   const steps = plan(gh, options)
@@ -232,6 +249,10 @@ export function run(argv, { gh, log }) {
   reportPlan(log, described, steps)
   if (options.dryRun) return
   const firstSteps = pullRequestSteps(gh, options.repo, steps, log)
-  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), { repo: options.repo, log, firstSteps })
+  const writes = described.filter(needsWrite).map(({ request }) => request)
+  const changes = writes.length + (firstSteps.length ? 1 : 0)
+  if (!changes) return log(noChangeLine(options.repo, steps.files))
+  confirm(options, changes, { interactive, ask })
+  applyRequests(gh, writes, { repo: options.repo, log, firstSteps })
   log(`Applied the baseline to ${options.repo}.`)
 }

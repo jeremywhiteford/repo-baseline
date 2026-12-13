@@ -1,6 +1,6 @@
 import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS } from './settings.mjs'
 
-export const USAGE = `Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep ${KEEPABLE_SETTINGS.join('|')}]... [--reset] [--dry-run] [--compare]\n       repo-baseline --help | -h | --version`
+export const USAGE = `Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep ${KEEPABLE_SETTINGS.join('|')}]... [--reset] [--dry-run] [--yes] [--compare]\n       repo-baseline --help | -h | --version`
 
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
 const APPROVALS = /^(\d|10)$/
@@ -30,13 +30,14 @@ const changesRepo = ({ checks, approvals, mergeQueue, reset, keep }) =>
   checks.length > 0 || approvals !== undefined || mergeQueue || reset || keep.length > 0
 
 export function parseArgs(argv) {
-  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false, keep: [], compare: false }
+  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false, keep: [], compare: false, yes: false }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--dry-run') options.dryRun = true
     else if (arg === '--compare') options.compare = true
     else if (arg === '--merge-queue') options.mergeQueue = true
     else if (arg === '--reset') options.reset = true
+    else if (arg === '--yes') options.yes = true
     else if (arg === '--check') {
       const name = argv[index + 1]
       if (!name || name.startsWith('--')) throw usageError('--check needs a check name.')

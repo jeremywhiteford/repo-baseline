@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { compareFiles, readTemplateFiles, withoutSection } from '../src/template.mjs'
-import { absentRoutes, fakeGh } from './fake-gh.mjs'
+import { absentRoutes, approving, fakeGh } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -32,7 +32,7 @@ const withFiles = (routes, files) => ({
 const compareWith = (routes, argv = [REPO, '--compare']) => {
   const { gh, calls } = fakeGh(routes)
   const lines = []
-  run(argv, { gh, log: (line) => lines.push(line) })
+  run(argv, { gh, ...approving, log: (line) => lines.push(line) })
   return { lines, writes: calls.filter((call) => call.method !== 'GET') }
 }
 
@@ -123,7 +123,7 @@ const noRulesets = (routes) => {
 const compareWithoutRulesets = (files) => {
   const { gh } = noRulesets(withFiles(repoRoutes('private'), files))
   const lines = []
-  run([REPO, '--compare'], { gh, log: (line) => lines.push(line) })
+  run([REPO, '--compare'], { gh, ...approving, log: (line) => lines.push(line) })
   return lines
 }
 
