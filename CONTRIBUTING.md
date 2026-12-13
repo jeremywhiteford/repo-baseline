@@ -67,7 +67,7 @@ flowchart TD
 Each template file must pass the Prettier defaults:
 
 ```sh
-npx prettier --no-config --check .github/workflows/conventional-commits.yml .github/workflows/dependabot-auto-merge.yml .github/scripts/check-conventional-title.mjs .github/dependabot.yml .github/pull_request_template.md templates/CONTRIBUTING.md SECURITY.md
+npx prettier@3.10.2 --no-config --check .github/workflows/conventional-commits.yml .github/workflows/dependabot-auto-merge.yml .github/scripts/check-conventional-title.mjs .github/dependabot.yml .github/pull_request_template.md templates/CONTRIBUTING.md SECURITY.md
 ```
 
 ## Open a pull request
