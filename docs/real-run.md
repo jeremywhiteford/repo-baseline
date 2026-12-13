@@ -1,6 +1,6 @@
 # A real run
 
-On 2026-12-10, release [v0.3.6](https://github.com/jeremywhiteford/repo-baseline/releases/tag/v0.3.6) (commit `11bf8c6`) ran on the public repo [jeremywhiteford/repo-baseline-demo](https://github.com/jeremywhiteford/repo-baseline-demo). The repo had only a README before the run. The steps follow the [Quickstart for a new repo](../README.md#quickstart-for-a-new-repo). To run the current release, use the commands in the quickstart.
+On 2026-12-10, release [v0.3.6](https://github.com/jeremywhiteford/repo-baseline/releases/tag/v0.3.6) (commit `11bf8c6`) ran on the public repo `jeremywhiteford/repo-baseline-demo`. The repo had only a README before the run. The owner deleted the repo on 2026-12-13, so this page keeps the output as text. The steps follow the [Quickstart for a new repo](../README.md#quickstart-for-a-new-repo). To run the current release, use the commands in the quickstart.
 
 1. Create the repo.
 
@@ -28,7 +28,7 @@ On 2026-12-10, release [v0.3.6](https://github.com/jeremywhiteford/repo-baseline
 
    </details>
 
-3. Run the command without `--dry-run`. The run applies the settings, the actions permissions, the security features, and the `baseline` ruleset. It puts the 7 files in [PR #1](https://github.com/jeremywhiteford/repo-baseline-demo/pull/1).
+3. Run the command without `--dry-run`. The run applies the settings, the actions permissions, the security features, and the `baseline` ruleset. It puts the 7 files in PR #1.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v0.3.6 jeremywhiteford/repo-baseline-demo
@@ -46,7 +46,7 @@ On 2026-12-10, release [v0.3.6](https://github.com/jeremywhiteford/repo-baseline
    npx github:jeremywhiteford/repo-baseline#v0.3.6 jeremywhiteford/repo-baseline-demo
    ```
 
-6. Read the ruleset. The [ruleset page](https://github.com/jeremywhiteford/repo-baseline-demo/rules/29258486) shows the same rules.
+6. Read the ruleset. The ruleset page showed the same rules.
 
    ```sh
    gh api repos/jeremywhiteford/repo-baseline-demo/rulesets/29258486
@@ -73,4 +73,4 @@ On 2026-12-10, release [v0.3.6](https://github.com/jeremywhiteford/repo-baseline
 
    </details>
 
-After the run, the repo README came in through [PR #2](https://github.com/jeremywhiteford/repo-baseline-demo/pull/2). That PR merged only after the required `Conventional Commits` check passed.
+After the run, the repo README came in through PR #2. That PR merged only after the required `Conventional Commits` check passed.
