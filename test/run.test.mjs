@@ -480,7 +480,7 @@ test('names the steps that succeeded and the steps that remain when a request fa
   const { gh } = failingRuleset()
   const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
   assert.match(error.message, new RegExp(`Applied: [^\\n]*PUT ${BASE}/vulnerability-alerts`))
-  assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
+  assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, [^\\n]*PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
 const PULL_WRITES = [`POST ${BASE}/git/trees`, `POST ${BASE}/git/commits`, `POST ${BASE}/git/refs`, `POST ${BASE}/pulls`]
@@ -589,7 +589,7 @@ test('a retry after a failed ruleset request opens no second baseline PR and tur
   assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
 })
 
-test('sends the baseline ruleset write before the Actions and security writes', () => {
+test('sends the baseline ruleset write before the Actions and security writes, and auto-merge after the Actions writes', () => {
   const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
   assert.deepEqual(writes.map((call) => `${call.method} ${call.path}`), [
     ...PULL_WRITES,
@@ -597,10 +597,10 @@ test('sends the baseline ruleset write before the Actions and security writes', 
     `PUT ${BASE}/vulnerability-alerts`,
     `PUT ${BASE}/automated-security-fixes`,
     `POST ${BASE}/rulesets`,
-    `PATCH ${BASE}`,
     `PUT ${BASE}/actions/permissions/workflow`,
     `PUT ${BASE}/actions/permissions`,
     `PUT ${BASE}/actions/permissions/selected-actions`,
+    `PATCH ${BASE}`,
     `PATCH ${BASE}`,
     `PUT ${BASE}/private-vulnerability-reporting`,
     `PATCH ${BASE}/code-scanning/default-setup`,
@@ -610,7 +610,7 @@ test('sends the baseline ruleset write before the Actions and security writes', 
 test('a failed CodeQL write leaves the baseline ruleset and auto-merge applied', () => {
   const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PATCH' && path === `${BASE}/code-scanning/default-setup`, { status: 403, message: 'Forbidden' })
   const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
-  assert.match(error.message, new RegExp(`Applied: [^\\n]*POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
+  assert.match(error.message, new RegExp(`Applied: [^\\n]*POST ${BASE}/rulesets, [^\\n]*PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
 const ACTIONS_LOCK = `${BASE}/actions/permissions`

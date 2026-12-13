@@ -17,12 +17,12 @@ The CLI sends only the writes that the plan does not show as `no change`.
 | `PUT .../vulnerability-alerts` | The alerts are off | [Step 5](#5-restore-the-security-settings) |
 | `PUT .../automated-security-fixes` | The fixes are off, and the repo has no Renovate config | [Step 5](#5-restore-the-security-settings) |
 | `POST .../rulesets` or `PUT .../rulesets/<id>` | The repo allows rulesets, and the ruleset differs | [Step 7](#7-restore-the-ruleset) |
-| `PATCH repos/<repo>` with `allow_auto_merge` | Auto-merge is off, and a ruleset or classic branch protection requires a check | [Step 4](#4-restore-the-repo-settings) |
 | `PUT .../actions/permissions/workflow` | A value differs | [Step 6](#6-restore-the-actions-permissions) |
 | `PUT .../actions/permissions` and `.../selected-actions` | A value differs, and no workflow breaks the action rules. On HTTP 409 from an organization or enterprise policy, the CLI skips both writes and continues | [Step 6](#6-restore-the-actions-permissions) |
+| `PATCH repos/<repo>` with `allow_auto_merge` | Auto-merge is off, and a ruleset or classic branch protection requires a check | [Step 4](#4-restore-the-repo-settings) |
 | `PATCH repos/<repo>` with `security_and_analysis`, `PUT .../private-vulnerability-reporting`, and `PATCH .../code-scanning/default-setup` | Public repo, and a value differs | [Step 5](#5-restore-the-security-settings) |
 
-Releases after v0.3.13 send the writes in the order of the table. The writes after the ruleset are optional. If one of them fails, the ruleset is already in place. Earlier releases send the ruleset and `allow_auto_merge` after the other settings.
+Releases after v0.3.13 send the writes in the order of the table. The Actions and security writes are optional. If one of them fails, the ruleset is already in place. Auto-merge goes on only after the Actions writes. Earlier releases send the ruleset and `allow_auto_merge` after the other settings.
 
 The CLI reads the classic branch protection, but it does not write it.
 

@@ -157,11 +157,14 @@ export function settingsRequests(repo, { keep = [], securityFixes = true }) {
   ]
 }
 
-export function optionalRequests(repo, { isPublic, lockActions }) {
+export function actionsRequests(repo, { lockActions }) {
   const base = `repos/${repo}`
   return [
     { method: 'PUT', path: `${base}/actions/permissions/workflow`, body: { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false } },
     ...(lockActions ? actionLockRequests(base) : []),
-    ...(isPublic ? publicRequests(base) : []),
   ]
+}
+
+export function securityRequests(repo, { isPublic }) {
+  return isPublic ? publicRequests(`repos/${repo}`) : []
 }
