@@ -7,7 +7,8 @@ import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { USAGE, parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { errorMessage } from '../src/gh.mjs'
-import { absentRoutes, fakeGh, writesOf } from './fake-gh.mjs'
+import { rulesetLines } from '../src/report.mjs'
+import { absentRoutes, approving, fakeGh, writesOf } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -61,7 +62,7 @@ test('the fake gh answers a null route with HTTP 404', () => {
 const runWith = (routes, argv = [REPO]) => {
   const { gh, calls } = fakeGh(routes)
   const lines = []
-  run(argv, { gh, log: (line) => lines.push(line) })
+  run(argv, { gh, ...approving, log: (line) => lines.push(line) })
   return { calls, lines, writes: calls.filter((call) => call.method !== 'GET') }
 }
 
@@ -78,6 +79,7 @@ test('parses the repo, repeated checks and the dry-run flag', () => {
     reset: false,
     keep: [],
     compare: false,
+    yes: false,
   })
 })
 
@@ -115,7 +117,7 @@ const withoutAdmin = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch
 
 test('stops before any change when the gh account has no admin access', () => {
   const { gh, calls } = fakeGh(withoutAdmin())
-  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }))
   assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
 })
 
@@ -135,12 +137,12 @@ const failingOn = (routes, match, failure) => {
 
 test('shows the no-commits message when GitHub says the repo is empty', () => {
   const { gh } = failingOn(baseRoutes(), (method, path) => path === `${BASE}/git/ref/heads/main`, { status: 409, message: 'Git Repository is empty.' })
-  assert.throws(() => run([REPO, '--dry-run'], { gh, log: () => {} }), /has no commits/)
+  assert.throws(() => run([REPO, '--dry-run'], { gh, ...approving, log: () => {} }), /has no commits/)
 })
 
 const failsWith500 = (path) => failingOn(baseRoutes(), (method, requestPath) => method === 'GET' && requestPath === path, { status: 500, message: 'Server Error' })
 
-const runFailing = ({ gh }) => run([REPO, '--dry-run'], { gh, log: () => {} })
+const runFailing = ({ gh }) => run([REPO, '--dry-run'], { gh, ...approving, log: () => {} })
 
 test('stops and names the request when a read fails with a status other than 404', () => {
   assert.throws(() => runFailing(failsWith500(BASE)), /^Error: GET repos\/octo\/app failed with HTTP 500: Server Error$/)
@@ -162,7 +164,7 @@ const rulesetsForbidden = (routes) =>
 const runWithoutRulesets = (argv = [REPO]) => {
   const { gh, calls } = rulesetsForbidden(privateRoutes())
   const lines = []
-  run(argv, { gh, log: (line) => lines.push(line) })
+  run(argv, { gh, ...approving, log: (line) => lines.push(line) })
   return { lines, writes: calls.filter((call) => call.method !== 'GET') }
 }
 
@@ -223,7 +225,7 @@ test('lists the added files in the body of the baseline PR', () => {
 
 test('keeps the GitHub error for a forbidden ruleset read on a public repo', () => {
   const { gh } = rulesetsForbidden(baseRoutes())
-  assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 403: Upgrade to GitHub Pro/)
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }), /HTTP 403: Upgrade to GitHub Pro/)
 })
 
 const rulesetsForbiddenOther = () =>
@@ -231,18 +233,18 @@ const rulesetsForbiddenOther = () =>
 
 test('keeps the GitHub error for a forbidden ruleset read on a private repo when the error is not about the plan', () => {
   const { gh } = rulesetsForbiddenOther()
-  assert.throws(() => run([REPO, '--dry-run'], { gh, log: () => {} }), /GET repos\/octo\/app\/rulesets failed with HTTP 403: Resource not accessible by personal access token/)
+  assert.throws(() => run([REPO, '--dry-run'], { gh, ...approving, log: () => {} }), /GET repos\/octo\/app\/rulesets failed with HTTP 403: Resource not accessible by personal access token/)
 })
 
 test('stops before any change when a forbidden ruleset read on a private repo is not about the plan', () => {
   const { gh, calls } = rulesetsForbiddenOther()
-  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }))
   assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
 })
 
 test('tells the user to add the workflow scope when GitHub refuses the workflow files', () => {
   const { gh, calls } = failingOn(baseRoutes(), (method, path) => method === 'POST' && path === `${BASE}/git/trees`, { status: 404, message: 'Not Found' })
-  assert.throws(() => run([REPO], { gh, log: () => {} }), /gh auth refresh -s workflow/)
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }), /gh auth refresh -s workflow/)
   assert.equal(calls.some((call) => call.path === `${BASE}/rulesets` && call.method === 'POST'), false)
 })
 
@@ -427,7 +429,7 @@ test('stops and names the request when GitHub rejects a change', () => {
   const { gh } = fakeGh(baseRoutes())
   const failing = (method, path, body) =>
     path.endsWith('automated-security-fixes') ? { ok: false, status: 403, data: null } : gh(method, path, body)
-  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /automated-security-fixes.*403/)
+  assert.throws(() => run([REPO], { gh: failing, ...approving, log: () => {} }), /automated-security-fixes.*403/)
 })
 
 const pullRequest = (overrides = {}) => ({
@@ -478,7 +480,7 @@ const RETITLED_PULL = pullRequest({ title: 'chore: add the baseline files', html
 
 test('stops before any write when an open PR from the baseline branch to the default branch has another title', () => {
   const { gh, calls } = fakeGh(withBaselineBranch([RETITLED_PULL]))
-  assert.throws(() => run([REPO], { gh, log: () => {} }), /https:\/\/github\.com\/octo\/app\/pull\/9/)
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }), /https:\/\/github\.com\/octo\/app\/pull\/9/)
   assert.deepEqual(writesOf(calls), [])
 })
 
@@ -495,14 +497,14 @@ test('shows the GitHub message when a request fails', () => {
   const { gh } = fakeGh(baseRoutes())
   const failing = (method, path, body) =>
     path.endsWith('vulnerability-alerts') ? { ok: false, status: 403, data: null, message: 'Resource not accessible' } : gh(method, path, body)
-  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /403: Resource not accessible/)
+  assert.throws(() => run([REPO], { gh: failing, ...approving, log: () => {} }), /403: Resource not accessible/)
 })
 
 test('tells the user to run the command again when a setting fails part way', () => {
   const { gh } = fakeGh(baseRoutes())
   const failing = (method, path, body) =>
     path.endsWith('automated-security-fixes') ? { ok: false, status: 500, data: null } : gh(method, path, body)
-  assert.throws(() => run([REPO], { gh: failing, log: () => {} }), /Run the command again to finish/)
+  assert.throws(() => run([REPO], { gh: failing, ...approving, log: () => {} }), /Run the command again to finish/)
 })
 
 const isAutoMerge = (call) => call.method === 'PATCH' && call.path === BASE && call.body.allow_auto_merge === true
@@ -527,13 +529,13 @@ test('turns on auto-merge after the ruleset on a fresh install with a required c
 
 test('leaves auto-merge off when the ruleset request fails', () => {
   const { gh, calls } = failingRuleset()
-  assert.throws(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }), /HTTP 500/)
+  assert.throws(() => run([REPO, '--check', 'Tests'], { gh, ...approving, log: () => {} }), /HTTP 500/)
   assert.equal(calls.some(isAutoMerge), false)
 })
 
 test('names the steps that succeeded and the steps that remain when a request fails', () => {
   const { gh } = failingRuleset()
-  const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
+  const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, ...approving, log: () => {} }))
   assert.match(error.message, new RegExp(`Applied: [^\\n]*PUT ${BASE}/vulnerability-alerts`))
   assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/rulesets, [^\\n]*PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
@@ -545,7 +547,7 @@ const failingPullWrite = (failed) => failingOn(baseRoutes(), (method, path) => `
 for (const [index, failed] of PULL_WRITES.entries()) {
   test(`names the steps that remain when the baseline PR write ${failed} fails`, () => {
     const { gh } = failingPullWrite(failed)
-    const error = captureError(() => run([REPO], { gh, log: () => {} }))
+    const error = captureError(() => run([REPO], { gh, ...approving, log: () => {} }))
     const applied = PULL_WRITES.slice(0, index).join(', ') || 'none'
     assert.match(error.message, new RegExp(`Applied: ${applied.replaceAll('/', '\\/')}\\.\\n`))
     assert.match(error.message, new RegExp(`Not applied: ${PULL_WRITES.slice(index).join(', ')}, PATCH ${BASE} \\([^\\n]*POST ${BASE}/rulesets, [^\\n]*\\.\\n`))
@@ -584,7 +586,7 @@ const isPullWrite = (call) => call.path.startsWith(`${BASE}/git/`) || call.path 
 
 const stateAfterFailedPull = () => {
   const { gh, calls } = failingPullWrite(`POST ${BASE}/pulls`)
-  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }))
   return afterWrites(baseRoutes(), writesOf(calls))
 }
 
@@ -632,14 +634,14 @@ test('still tells the user to rename a baseline branch whose head commit the com
 
 test('keeps the workflow scope hint and names the steps that remain when GitHub refuses the baseline files', () => {
   const { gh } = failingOn(baseRoutes(), (method, path) => method === 'POST' && path === `${BASE}/git/trees`, { status: 404, message: 'Not Found' })
-  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  const error = captureError(() => run([REPO], { gh, ...approving, log: () => {} }))
   assert.match(error.message, /gh auth refresh -s workflow/)
   assert.match(error.message, new RegExp(`Not applied: POST ${BASE}/git/trees, `))
 })
 
 test('a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge', () => {
   const { gh, calls } = failingRuleset()
-  assert.throws(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
+  assert.throws(() => run([REPO, '--check', 'Tests'], { gh, ...approving, log: () => {} }))
   const { writes } = runWith(afterWrites(baseRoutes(), writesOf(calls)), [REPO, '--check', 'Tests'])
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
   assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
@@ -665,7 +667,7 @@ test('sends the baseline ruleset write before the Actions and security writes, a
 
 test('a failed CodeQL write leaves the baseline ruleset and auto-merge applied', () => {
   const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PATCH' && path === `${BASE}/code-scanning/default-setup`, { status: 403, message: 'Forbidden' })
-  const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
+  const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, ...approving, log: () => {} }))
   assert.match(error.message, new RegExp(`Applied: [^\\n]*POST ${BASE}/rulesets, [^\\n]*PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
@@ -678,7 +680,7 @@ const actionsPolicyOn = (lockPath, routes = baseRoutes()) => failingOn(routes, (
 const runUnderActionsPolicy = (lockPath, routes) => {
   const { gh, calls } = actionsPolicyOn(lockPath, routes)
   const lines = []
-  run([REPO], { gh, log: (line) => lines.push(line) })
+  run([REPO], { gh, ...approving, log: (line) => lines.push(line) })
   return { lines, writes: writesOf(calls) }
 }
 
@@ -686,7 +688,16 @@ const namesActionsPolicy = (lines) => lines.some((line) => /organization or ente
 
 test('finishes the run when GitHub answers 409 to the Actions permissions write', () => {
   const { lines } = runUnderActionsPolicy(ACTIONS_LOCK)
-  assert.equal(lines.at(-1), `Applied the baseline to ${REPO}.`)
+  assert.match(lines.at(-1), /^Applied \d+ of \d+ changes to octo\/app\./)
+})
+
+test('the last line of a run under an Actions policy names the skipped action lock', () => {
+  const { gh } = actionsPolicyOn(ACTIONS_LOCK)
+  const lines = []
+  run([REPO, '--yes'], { gh, log: (line) => lines.push(line) })
+  const asked = runAsking(baseRoutes(), [REPO], { answer: 'n' }).questions[0]
+  const total = Number(/these (\d+) changes/.exec(asked)[1])
+  assert.equal(lines.at(-1), `Applied ${total - 2} of ${total} changes to ${REPO}. The command skipped the 2 action lock writes, because an organization or enterprise policy controls the Actions permissions.`)
 })
 
 test('skips the selected actions write when GitHub answers 409 to the Actions permissions write', () => {
@@ -707,20 +718,20 @@ test('names the org or enterprise policy when GitHub answers 409 to an Actions l
 
 test('does not name a skipped Actions lock write as applied when a later write fails', () => {
   const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PUT' && (path === ACTIONS_LOCK || path === `${BASE}/private-vulnerability-reporting`), ACTIONS_POLICY_FAILURE)
-  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  const error = captureError(() => run([REPO], { gh, ...approving, log: () => {} }))
   assert.doesNotMatch(error.message, new RegExp(`Applied: [^\\n]*PUT ${ACTIONS_LOCK}[,.]`))
 })
 
 test('still stops when GitHub answers 409 to a write other than an Actions lock write', () => {
   const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PUT' && path === `${BASE}/actions/permissions/workflow`, ACTIONS_POLICY_FAILURE)
-  assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 409/)
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }), /HTTP 409/)
 })
 
 const archivedRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', archived: true, permissions: { admin: true } } })
 
 test('a real run on an archived repo stops before any write', () => {
   const { gh, calls } = fakeGh(archivedRoutes())
-  assert.throws(() => run([REPO], { gh, log: () => {} }), /octo\/app is archived/)
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }), /octo\/app is archived/)
   assert.deepEqual(writesOf(calls), [])
 })
 
@@ -731,7 +742,7 @@ test('a dry run on an archived repo stops with the same message', () => {
 test('a rerun after a failed pull request write stops before any write when the user changed the PR title', () => {
   const routes = { ...stateAfterFailedPull(), [`GET ${openPullsPath('repo-baseline')}`]: [RETITLED_PULL] }
   const { gh, calls } = fakeGh(routes)
-  assert.throws(() => run([REPO], { gh, log: () => {} }), /pull\/9/)
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }), /pull\/9/)
   assert.deepEqual(writesOf(calls), [])
 })
 
@@ -822,14 +833,14 @@ test('turns on auto-merge after the ruleset on the follow-up run that requires t
 
 test('names auto-merge as not applied when it fails on the follow-up run', () => {
   const { gh } = failingAutoMerge(withTitleWorkflow(TITLE_JOB))
-  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  const error = captureError(() => run([REPO], { gh, ...approving, log: () => {} }))
   assert.match(error.message, new RegExp(`Applied: [^\\n]*POST ${BASE}/rulesets`))
   assert.match(error.message, new RegExp(`Not applied: PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
 test('a retry after a failed auto-merge request turns on auto-merge', () => {
   const { gh } = failingAutoMerge(withTitleWorkflow(TITLE_JOB))
-  assert.throws(() => run([REPO], { gh, log: () => {} }))
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }))
   assert.ok(runWith(withTitleWorkflow(TITLE_JOB)).writes.some(isAutoMerge))
 })
 
@@ -927,7 +938,7 @@ test('reads classic branch protection and defers auto-merge when the default bra
 test('continues and shows a note when GitHub refuses to show classic branch protection', () => {
   const { gh, calls } = classicForbidden(baseRoutes())
   const lines = []
-  run([REPO], { gh, log: (line) => lines.push(line) })
+  run([REPO], { gh, ...approving, log: (line) => lines.push(line) })
   assert.ok(lines.includes(CLASSIC_FORBIDDEN_NOTE), lines.join('\n'))
   assert.ok(calls.some(isRulesetWrite))
 })
@@ -1124,7 +1135,7 @@ test('gives no security PR note when the repo has a Renovate config', () => {
 
 test('does not turn on Dependabot security updates on a repo with no rulesets and a Renovate config', () => {
   const { gh, calls } = rulesetsForbidden(withFile(privateRoutes(), 'renovate.json', '{}'))
-  run([REPO], { gh, log: () => {} })
+  run([REPO], { gh, ...approving, log: () => {} })
   assert.equal(sendsSecurityFixes(calls.filter((call) => call.method !== 'GET')), false)
 })
 
@@ -1265,7 +1276,7 @@ test('does not warn about a push when the repo cannot have a ruleset', () => {
   const routes = withWorkflow('permissions:\n  contents: write\nsteps:\n  - run: git push\n', privateRoutes())
   const { gh } = rulesetsForbidden(routes)
   const lines = []
-  run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
+  run([REPO, '--dry-run'], { gh, ...approving, log: (line) => lines.push(line) })
   assert.equal(warningLine(lines, PUSH_WARNING), undefined)
 })
 
@@ -1303,7 +1314,7 @@ test('warns about a second title check when the repo cannot have a ruleset', () 
   const routes = { ...withTitleAction(), [`GET ${BASE}`]: privateRoutes()[`GET ${BASE}`] }
   const { gh } = rulesetsForbidden(routes)
   const lines = []
-  run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
+  run([REPO, '--dry-run'], { gh, ...approving, log: (line) => lines.push(line) })
   assert.ok(titleWarning(lines))
 })
 
@@ -1484,6 +1495,12 @@ const fullBaselineRoutes = () => {
 
 const REQUEST_LINE = /^(PUT|POST|PATCH) /
 
+const rulesetBlock = (lines, path) => {
+  const start = lines.findIndex((line) => line.startsWith(`PUT ${path}`) || line.startsWith(`POST ${path}`))
+  const end = lines.findIndex((line, index) => index > start && !line.startsWith('  '))
+  return lines.slice(start, end)
+}
+
 const requestLines = (routes) => runWith(routes, [REPO, '--dry-run']).lines.filter((line) => REQUEST_LINE.test(line))
 
 const requestLine = (routes, path) => requestLines(routes).find((line) => line.startsWith(`PUT ${path}`) || line.startsWith(`PATCH ${path}`))
@@ -1564,14 +1581,15 @@ test('a dry run shows the allowed actions request when the repo allows all actio
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/actions/permissions`]: { enabled: true, allowed_actions: 'all', sha_pinning_required: false } }
   const { gh } = failingOn(routes, (method, call) => method === 'GET' && call === path, { status: 409, message: errorMessage(body, 'gh: Conflict (HTTP 409)') })
   const lines = []
-  run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
+  run([REPO, '--dry-run'], { gh, ...approving, log: (line) => lines.push(line) })
   assert.ok(lines.includes(`PUT ${path} {"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":[]}`))
 })
 
 test('a dry run shows the ruleset body when a rule differs', () => {
   const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [], approvals: 0, mergeQueue: false }).rules }
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: ruleset }
-  assert.ok(requestLine(routes, `${BASE}/rulesets/${BASELINE_RULESET_ID}`).includes(`"context":"${TITLE_CHECK}"`))
+  const block = rulesetBlock(runWith(routes, [REPO, '--dry-run']).lines, `${BASE}/rulesets/${BASELINE_RULESET_ID}`)
+  assert.ok(block.some((line) => line.includes(`checks ${TITLE_CHECK} from GitHub Actions`)), block.join('\n'))
 })
 
 test('a dry run shows no change on the ruleset when GitHub lists the rules in another order', () => {
@@ -1584,7 +1602,7 @@ test('a dry run shows the request when GitHub refuses to read the current value'
   const path = `${BASE}/code-scanning/default-setup`
   const { gh } = failingOn(fullBaselineRoutes(), (method, call) => method === 'GET' && call === path, { status: 403, message: 'Forbidden' })
   const lines = []
-  run([REPO, '--dry-run'], { gh, log: (line) => lines.push(line) })
+  run([REPO, '--dry-run'], { gh, ...approving, log: (line) => lines.push(line) })
   assert.ok(lines.includes(`PATCH ${path} {"state":"configured"}`))
 })
 
@@ -1612,7 +1630,7 @@ test('sends only the writes that the plan shows as a change on a real run', () =
 test('sends the write on a real run when GitHub refuses to read the current value', () => {
   const path = `${BASE}/code-scanning/default-setup`
   const { gh, calls } = failingOn(fullBaselineRoutes(), (method, call) => method === 'GET' && call === path, { status: 403, message: 'Forbidden' })
-  run([REPO], { gh, log: () => {} })
+  run([REPO], { gh, ...approving, log: () => {} })
   assert.deepEqual(writePaths(calls.filter((call) => call.method !== 'GET')), [`PATCH ${path}`])
 })
 
@@ -1858,7 +1876,7 @@ test('keeps each colon after the first in the name of an app check', () => {
 test('rejects an app check with an unsupported provider before any request', () => {
   for (const value of ['circleci:Tests', 'actions:Tests', '0:Tests', '-1:Tests', '9876', '9876:', ':Tests']) {
     const { gh, calls } = fakeGh(baseRoutes())
-    assert.throws(() => run([REPO, '--app-check', value], { gh, log: () => {} }), /--app-check needs a GitHub App ID and a check name/, value)
+    assert.throws(() => run([REPO, '--app-check', value], { gh, ...approving, log: () => {} }), /--app-check needs a GitHub App ID and a check name/, value)
     assert.deepEqual(calls, [], value)
   }
 })
@@ -1979,7 +1997,7 @@ const rebaseOnlyRoutes = () => ({ ...fullBaselineRoutes(), [`GET ${BASE}`]: reba
 
 const stoppedWrites = (routes, argv, pattern) => {
   const { gh, calls } = fakeGh(routes)
-  assert.throws(() => run(argv, { gh, log: () => {} }), pattern)
+  assert.throws(() => run(argv, { gh, ...approving, log: () => {} }), pattern)
   return calls.filter((call) => call.method !== 'GET')
 }
 
@@ -2277,7 +2295,7 @@ const scopeConflicts = [
 for (const [reason, include, exclude, pattern] of scopeConflicts) {
   test(`stops before any write and names the patterns when the installed ruleset ${reason}`, () => {
     const { gh, calls } = fakeGh(scopedRoutes(include, exclude))
-    assert.throws(() => run([REPO], { gh, log: () => {} }), (error) => pattern.test(error.message) && /does not cover the default branch main/.test(error.message))
+    assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }), (error) => pattern.test(error.message) && /does not cover the default branch main/.test(error.message))
     assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
   })
 }
@@ -2326,9 +2344,9 @@ test('two bare reruns in a row send the same branch patterns and then no ruleset
 
 test('the ruleset request of a real run equals the request that the preview shows', () => {
   const routes = withoutTitleCheck(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*']))
-  const preview = requestLine(routes, RULESET_PATH)
-  const { body } = rulesetWrite(runWith(routes).writes)
-  assert.equal(preview, `PUT ${RULESET_PATH} ${JSON.stringify(body)}`)
+  const preview = rulesetBlock(runWith(routes, [REPO, '--dry-run']).lines, RULESET_PATH)
+  const { method, path, body } = rulesetWrite(runWith(routes).writes)
+  assert.deepEqual(preview, rulesetLines({ method, path, body }))
 })
 
 test('a rerun preserves custom merge queue parameters', () => {
@@ -2415,8 +2433,8 @@ test('a first run shows no kept bypass actors and enforcement', () => {
 test('a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors', () => {
   const routes = policyRoutes({ enforcement: 'evaluate' })
   for (const flags of [['--approvals', '1'], ['--reset']]) {
-    const preview = runWith(routes, [REPO, ...flags, '--dry-run']).lines.find((line) => line.startsWith(`PUT ${RULESET_PATH}`))
-    assert.equal(preview, `PUT ${RULESET_PATH} ${JSON.stringify(sentRuleset(routes, flags))}`, flags[0])
+    const preview = rulesetBlock(runWith(routes, [REPO, ...flags, '--dry-run']).lines, RULESET_PATH)
+    assert.deepEqual(preview, rulesetLines({ method: 'PUT', path: RULESET_PATH, body: sentRuleset(routes, flags) }), flags[0])
   }
 })
 
@@ -2444,4 +2462,201 @@ test('gives no push warning when the installed ruleset does not enforce its rule
 test('the push warning says the ruleset has no bypass when the reset flag removes the bypass actors', () => {
   const routes = withWorkflow(PUSHING_WORKFLOW, policyRoutes())
   assert.match(warningLine(runWith(routes, [REPO, '--reset', '--dry-run']).lines, PUSH_WARNING), /has no bypass/)
+})
+
+const runAsking = (routes, argv, { interactive = true, answer = 'y' } = {}) => {
+  const { gh, calls } = fakeGh(routes)
+  const lines = []
+  const questions = []
+  const ask = (question) => {
+    questions.push(question)
+    return answer
+  }
+  const outcome = { lines, questions, writes: () => writesOf(calls) }
+  try {
+    run(argv, { gh, log: (line) => lines.push(line), interactive, ask })
+    return outcome
+  } catch (error) {
+    return { ...outcome, error }
+  }
+}
+
+test('a real run asks to apply the number of changes to the repo', () => {
+  const { questions, writes } = runAsking(baseRoutes(), [REPO])
+  const changes = writes().length
+  assert.ok(changes > 0)
+  assert.match(questions[0], /^Apply these \d+ changes to octo\/app\? \[y\/N\]$/)
+})
+
+test('a real run counts the baseline PR as one change in the question', () => {
+  const routes = fullBaselineRoutes()
+  delete routes[`GET ${BASE}/contents/SECURITY.md?ref=main`]
+  routes[`GET ${BASE}/contents/SECURITY.md?ref=main`] = null
+  const { questions } = runAsking(routes, [REPO])
+  assert.deepEqual(questions, ['Apply these 1 changes to octo/app? [y/N]'])
+})
+
+test('a real run sends the writes only when the answer is y or yes in any case', () => {
+  for (const answer of ['y', 'Y', 'yes', 'YES', 'Yes', ' yes ']) assert.ok(runAsking(baseRoutes(), [REPO], { answer }).writes().length > 0, answer)
+  for (const answer of ['', 'n', 'no', 'yep', 'q', null]) {
+    const { writes, error } = runAsking(baseRoutes(), [REPO], { answer })
+    assert.deepEqual([writes(), error?.message], [[], 'The command made no change.'], String(answer))
+  }
+})
+
+test('a real run with --yes sends the writes and does not ask', () => {
+  const { questions, writes } = runAsking(baseRoutes(), [REPO, '--yes'], { interactive: false })
+  assert.deepEqual([questions, writes().length > 0], [[], true])
+})
+
+test('a real run with no terminal and no --yes stops before any write and names --yes', () => {
+  const { questions, writes, error } = runAsking(baseRoutes(), [REPO], { interactive: false })
+  assert.deepEqual([questions, writes()], [[], []])
+  assert.match(error.message, /--yes/)
+})
+
+test('a dry run does not ask', () => {
+  assert.deepEqual(runAsking(baseRoutes(), [REPO, '--dry-run']).questions, [])
+})
+
+test('a compare run does not ask', () => {
+  assert.deepEqual(runAsking(baseRoutes(), [REPO, '--compare']).questions, [])
+})
+
+test('a real run with no change does not ask and says that the repo matches the baseline', () => {
+  const { questions, lines, error } = runAsking(fullBaselineRoutes(), [REPO], { interactive: false })
+  assert.deepEqual([questions, error], [[], undefined])
+  assert.equal(lines.at(-1), 'octo/app already matches the baseline. The command made no change.')
+})
+
+test('parses the yes flag', () => {
+  assert.equal(parseArgs([REPO, '--yes']).yes, true)
+})
+
+test('parses actions as a kept setting', () => {
+  assert.deepEqual(parseArgs([REPO, '--keep', 'actions']).keep, ['actions'])
+})
+
+test('a run with --keep actions sends neither action lock write', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--keep', 'actions'])
+  assert.deepEqual(writes.filter((call) => [ACTIONS_LOCK, SELECTED_ACTIONS].includes(call.path)), [])
+})
+
+test('a run with --keep actions still sends the workflow token permissions write', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--keep', 'actions'])
+  assert.ok(writes.some((call) => call.path === `${BASE}/actions/permissions/workflow`))
+})
+
+test('a dry run with --keep actions names the kept Actions permissions', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--keep', 'actions', '--dry-run'])
+  assert.ok(lines.includes('Kept by --keep: actions (the Actions permissions, with no action lock)'), lines.join('\n'))
+})
+
+test('a dry run with --keep actions shows no action lock write', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--keep', 'actions', '--dry-run'])
+  assert.equal(lines.some((line) => line.startsWith(`PUT ${ACTIONS_LOCK} `) || line.startsWith(`PUT ${SELECTED_ACTIONS}`)), false)
+})
+
+test('a dry run ends with a line that says that it made no change', () => {
+  for (const routes of [baseRoutes(), fullBaselineRoutes()]) assert.equal(runWith(routes, [REPO, '--dry-run']).lines.at(-1), 'Dry run: the command made no change.')
+})
+
+test('the last line of a real run gives the number of changes that it applied', () => {
+  const { questions, lines } = runAsking(baseRoutes(), [REPO])
+  const total = /these (\d+) changes/.exec(questions[0])[1]
+  assert.equal(lines.at(-1), `Applied ${total} changes to ${REPO}.`)
+})
+
+const firstRunRuleset = () => runWith(baseRoutes(), [REPO, '--check', 'Tests', '--approvals', '1', '--dry-run']).lines
+
+test('a dry run shows the ruleset write as a list and not as JSON', () => {
+  const lines = firstRunRuleset()
+  assert.equal(lines.some((line) => line.startsWith(`POST ${BASE}/rulesets {`)), false)
+  assert.ok(lines.includes(`POST ${BASE}/rulesets: create the baseline ruleset`), lines.join('\n'))
+})
+
+test('the ruleset list gives the enforcement, the bypass actors and the branches', () => {
+  const lines = firstRunRuleset()
+  for (const line of ['  enforcement: active', '  bypass actors: none', '  branches: include ~DEFAULT_BRANCH, exclude none']) assert.ok(lines.includes(line), line)
+})
+
+test('the ruleset list gives each rule, the approvals, the merge methods and the required checks', () => {
+  const lines = firstRunRuleset()
+  for (const line of [
+    '  rule deletion',
+    '  rule non_fast_forward',
+    '  rule required_linear_history',
+    '  rule pull_request: approvals 1, merge methods squash, dismiss_stale_reviews_on_push true, require_last_push_approval true, require_code_owner_review false, required_review_thread_resolution true',
+    '  rule required_status_checks: checks Tests from GitHub Actions (app 15368), strict_required_status_checks_policy true, do_not_enforce_on_create false',
+  ])
+    assert.ok(lines.includes(line), `${line}\n---\n${lines.join('\n')}`)
+})
+
+test('the ruleset list names each bypass actor', () => {
+  assert.deepEqual(rulesetLines({ method: 'PUT', path: RULESET_PATH, body: { ...rulesetBody({ checks: [], approvals: 0 }), bypass_actors: [TEAM_BYPASS] } })[2], `  bypass actors: ${TEAM_BYPASS.actor_type} ${TEAM_BYPASS.actor_id} (${TEAM_BYPASS.bypass_mode})`)
+})
+
+const PLAN_HEADINGS = ['Changes:', 'No change:', 'Warnings:', 'Notes:']
+
+const headingOf = (lines, wanted) => {
+  const index = lines.findIndex((line) => wanted.test(line))
+  assert.ok(index >= 0, `${wanted}\n---\n${lines.join('\n')}`)
+  return lines.slice(0, index).findLast((line) => PLAN_HEADINGS.includes(line))
+}
+
+test('a dry run puts each change under the Changes heading', () => {
+  const lines = runWith(baseRoutes(), [REPO, '--dry-run']).lines
+  for (const pattern of [/^Add in a PR: /, /^PATCH repos\/octo\/app: allow_squash_merge/, /^POST repos\/octo\/app\/rulesets: /]) assert.equal(headingOf(lines, pattern), 'Changes:', String(pattern))
+})
+
+test('a dry run puts each request with no change under the No change heading', () => {
+  const lines = runWith(fullBaselineRoutes(), [REPO, '--dry-run']).lines
+  assert.equal(headingOf(lines, /: no change$/), 'No change:')
+  assert.equal(headingOf(lines, /^The repo has every template file\.$/), 'No change:')
+})
+
+test('a dry run puts a workflow warning under the Warnings heading', () => {
+  const lines = runWith(withWorkflow('on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n'), [REPO, '--dry-run']).lines
+  assert.equal(headingOf(lines, /no permissions: block/), 'Warnings:')
+})
+
+test('a dry run puts a note under the Notes heading', () => {
+  const lines = runWith(baseRoutes(), [REPO, '--dry-run']).lines
+  assert.equal(headingOf(lines, /^After the run, Dependabot can open one security PR/), 'Notes:')
+})
+
+test('a dry run gives each heading in the order changes, no change, warnings, notes', () => {
+  const lines = runWith(withWorkflow('on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n'), [REPO, '--dry-run']).lines
+  const found = lines.filter((line) => PLAN_HEADINGS.includes(line))
+  assert.deepEqual(found, ['Changes:', 'Warnings:', 'Notes:'])
+})
+
+const SCOPES_HEADER = 'x-oauth-scopes'
+const withScopes = (scopes, routes = baseRoutes()) => ({ ...routes, 'HEADERS GET user': scopes === undefined ? {} : { [SCOPES_HEADER]: scopes } })
+const scopeReads = (calls) => calls.filter((call) => call.method === 'GET' && call.path === 'user' && call.include)
+
+test('a real run stops before any write when the PR adds a workflow and the gh token has no workflow scope', () => {
+  const { writes, error } = runAsking(withScopes('repo, read:org'), [REPO, '--yes'])
+  assert.deepEqual(writes(), [])
+  assert.match(error.message, /workflow scope.*gh auth refresh -s workflow/s)
+})
+
+test('a dry run warns when the PR adds a workflow and the gh token has no workflow scope', () => {
+  const lines = runWith(withScopes('repo'), [REPO, '--dry-run']).lines
+  assert.equal(headingOf(lines, /workflow scope/), 'Warnings:')
+})
+
+test('a real run goes on when the gh token has the workflow scope', () => {
+  assert.ok(runAsking(withScopes('repo, workflow'), [REPO, '--yes']).writes().length > 0)
+})
+
+test('a real run goes on when the gh token gives no scopes header, as a fine-grained token does', () => {
+  assert.ok(runAsking(withScopes(undefined), [REPO, '--yes']).writes().length > 0)
+})
+
+test('a run does not read the token scopes when the PR adds no workflow', () => {
+  const routes = fullBaselineRoutes()
+  routes[`GET ${BASE}/contents/SECURITY.md?ref=main`] = null
+  const { calls } = runWith(routes, [REPO, '--dry-run'])
+  assert.deepEqual(scopeReads(calls), [])
 })

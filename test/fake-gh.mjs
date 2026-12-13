@@ -4,9 +4,10 @@ const answer = (data) => (data === null ? NOT_FOUND : { ok: true, status: 200, d
 
 export const fakeGh = (routes) => {
   const calls = []
-  const gh = (method, path, body) => {
-    calls.push({ method, path, body })
+  const gh = (method, path, body, options) => {
+    calls.push({ method, path, body, ...options })
     const key = `${method} ${path}`
+    if (Object.hasOwn(routes, key) && options?.include) return { ...answer(routes[key]), headers: routes[`HEADERS ${key}`] ?? {} }
     if (Object.hasOwn(routes, key)) return answer(routes[key])
     throw new Error(`The fake gh has no route for ${key}`)
   }
@@ -68,3 +69,5 @@ export const absentRoutes = (branch = 'main', repo = 'octo/app') =>
     ...Object.values(ABSENT_REPO_PATHS).flat().map((path) => [`GET repos/${repo}/${path}`, null]),
     [`GET repos/${repo}/branches/${encodePath(branch)}/protection`, null],
   ])
+
+export const approving = { interactive: true, ask: () => 'y' }

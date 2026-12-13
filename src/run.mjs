@@ -1,9 +1,9 @@
 import { actionsCheck, parseArgs } from './args.mjs'
-import { isStale, pendingFor, pullRequestSteps } from './pulls.mjs'
+import { SCOPE_STOP, isStale, lacksWorkflowScope, pendingFor, pullRequestSteps } from './pulls.mjs'
 import { isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
 import { applyRequests, readFile, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
-import { KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
+import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
 import { acceptedPaths, compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 import { TITLE_WORKFLOW, actionsCheckNames, mergeGroupWarning, ownTitleNote, permissionsWarning, pushWarning, readWorkflows, scanWorkflows, titleCheckNote, titleCheckStatus, titleJobPaths, titlePlan } from './workflows.mjs'
 
@@ -122,6 +122,31 @@ const allowedMergeMethods = (repo, current, keep) => {
   return methods
 }
 
+const CONFIRM_ANSWERS = ['y', 'yes']
+const NO_CHANGE_MADE = 'The command made no change.'
+const DRY_RUN_END = 'Dry run: the command made no change.'
+
+const noTerminalStop = (repo) =>
+  new Error(`The plan changes ${repo}, but stdin is not a terminal, so the command cannot ask before it writes. ${NO_CHANGE_MADE} To apply the plan, run again with --yes.`)
+
+const isConfirmed = (answer) => CONFIRM_ANSWERS.includes(String(answer ?? '').trim().toLowerCase())
+
+const confirm = ({ repo, yes }, count, { interactive, ask }) => {
+  if (yes) return
+  if (!interactive) throw noTerminalStop(repo)
+  if (!isConfirmed(ask(`Apply these ${count} changes to ${repo}? [y/N]`))) throw new Error(NO_CHANGE_MADE)
+}
+
+const noChangeLine = (repo, files) =>
+  files.length ? `The command has no other change to send to ${repo}. ${NO_CHANGE_MADE}` : `${repo} already matches the baseline. ${NO_CHANGE_MADE}`
+
+const POLICY_REASON = 'because an organization or enterprise policy controls the Actions permissions'
+
+const lockWrites = (count) => (count === 1 ? '1 action lock write' : `${count} action lock writes`)
+
+const appliedLine = (repo, changes, skipped) =>
+  skipped ? `Applied ${changes - skipped} of ${changes} changes to ${repo}. The command skipped the ${lockWrites(skipped)}, ${POLICY_REASON}.` : `Applied ${changes} changes to ${repo}.`
+
 const archivedStop = (repo) => new Error(`${repo} is archived, and GitHub refuses each change to an archived repo. The command made no change. Unarchive the repo in its settings, then run again.`)
 
 const readBasics = (gh, { repo, checks, keep }) => {
@@ -135,7 +160,7 @@ const readBasics = (gh, { repo, checks, keep }) => {
   const required = title.status === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
   const settings = settingsRequests(repo, { keep, securityFixes: renovate === null })
-  const actions = actionsRequests(repo, { lockActions: !scan.violations.length })
+  const actions = actionsRequests(repo, { lockActions: !scan.violations.length && !keep.includes(KEEP_ACTIONS) })
   const security = securityRequests(repo, { isPublic: state.isPublic })
   const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
   return { state, methods, rulesets, scan, title, required, settings, actions, security, renovateNotes }
@@ -207,7 +232,8 @@ const planWithRulesets = (gh, { repo, checks, approvals, mergeQueue, reset, keep
 
 const plan = (gh, options) => {
   const basics = readBasics(gh, options)
-  return basics.rulesets === null ? planWithoutRulesets(gh, options, basics) : planWithRulesets(gh, options, basics)
+  const steps = basics.rulesets === null ? planWithoutRulesets(gh, options, basics) : planWithRulesets(gh, options, basics)
+  return { ...steps, missingScope: lacksWorkflowScope(gh, steps) }
 }
 
 const installedFiles = (context, files) =>
@@ -224,14 +250,19 @@ const compareTemplates = (gh, repo, log) => {
   if (titleJobs.length) log(ownTitleNote(titleJobs))
 }
 
-export function run(argv, { gh, log }) {
+export function run(argv, { gh, log, interactive = false, ask }) {
   const options = parseArgs(argv)
   if (options.compare) return compareTemplates(gh, options.repo, log)
   const steps = plan(gh, options)
   const described = readStates(gh, steps)
   reportPlan(log, described, steps)
-  if (options.dryRun) return
+  if (options.dryRun) return log(DRY_RUN_END)
+  if (steps.missingScope) throw new Error(SCOPE_STOP)
   const firstSteps = pullRequestSteps(gh, options.repo, steps, log)
-  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), { repo: options.repo, log, firstSteps })
-  log(`Applied the baseline to ${options.repo}.`)
+  const writes = described.filter(needsWrite).map(({ request }) => request)
+  const changes = writes.length + (firstSteps.length ? 1 : 0)
+  if (!changes) return log(noChangeLine(options.repo, steps.files))
+  confirm(options, changes, { interactive, ask })
+  const { skipped } = applyRequests(gh, writes, { repo: options.repo, log, firstSteps })
+  log(appliedLine(options.repo, changes, skipped))
 }

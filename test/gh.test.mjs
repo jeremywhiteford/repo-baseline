@@ -91,3 +91,15 @@ test('keeps a 404 as a failed result with the status 404', () => {
 test('falls back to stderr when stdout is text that is not JSON', () => {
   assert.equal(errorMessage('not json {', 'gh: Bad Gateway (HTTP 502)\n'), 'gh: Bad Gateway (HTTP 502)')
 })
+
+test('adds --include when a read asks for the response headers', () => {
+  const { spawn, calls } = recordingSpawn()
+  ghWith(spawn)('GET', 'user', undefined, { include: true })
+  assert.deepEqual(calls[0].args, ['api', '--method', 'GET', 'user', '--include'])
+})
+
+test('gives the response headers with lowercase names and the JSON body when a read asks for the headers', () => {
+  const stdout = 'HTTP/2.0 200 OK\r\nX-Oauth-Scopes: repo, workflow\r\nContent-Type: application/json\r\n\r\n{"login":"octocat"}'
+  const result = ghWith(recordingSpawn(spawnResult({ stdout })).spawn)('GET', 'user', undefined, { include: true })
+  assert.deepEqual([result.headers['x-oauth-scopes'], result.data], ['repo, workflow', { login: 'octocat' }])
+})

@@ -15,6 +15,7 @@ import { SCENARIOS, runScenario } from './scenarios.mjs'
 const USAGE = `Usage: node test/integration/run.mjs --owner <owner> --scenario <${Object.keys(SCENARIOS).join('|')}|all>... [--keep-repos]`
 const ALL = 'all'
 const CLI = new URL('../../bin/repo-baseline.mjs', import.meta.url).pathname
+const YES = '--yes'
 const ROOT = new URL('../../', import.meta.url).pathname
 const ORGANIZATION = 'Organization'
 const BRANCH_ATTEMPTS = 10
@@ -99,7 +100,7 @@ const cliRunner = (repo, realGh) => {
     const invocation = `CLI run ${count} (${[repo, ...args].join(' ')})`
     const log = join(dir, `requests-${randomBytes(4).toString('hex')}.jsonl`)
     const env = { ...process.env, PATH: `${dir}:${process.env.PATH}`, REAL_PATH: process.env.PATH, REAL_GH: realGh, REQUEST_LOG: log, INJECT_FAILURE: inject ?? '', TARGET_REPO: repo }
-    const result = spawnSync(process.execPath, [CLI, repo, ...args], { encoding: 'utf8', env })
+    const result = spawnSync(process.execPath, [CLI, repo, ...args, YES], { encoding: 'utf8', env })
     const requests = readRequestLog({ log, invocation, repo, status: result.status, stderr: result.stderr ?? '' })
     const unexpected = unexpectedWrites(requests, repo)
     if (unexpected.length) throw new Error(`The CLI sent unexpected writes: ${unexpected.join(', ')}`)

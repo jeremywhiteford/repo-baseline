@@ -1,7 +1,7 @@
-import { BRANCH } from './pulls.mjs'
+import { BRANCH, SCOPE_WARNING, isStale } from './pulls.mjs'
 import { readEnabled, readOptional } from './requests.mjs'
 import { actorList, bypassActor, checkSource, classicChecksLine, describeActor, otherRulesetsLine, ruleChecks, ruleParameters } from './rulesets.mjs'
-import { KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, uniqueChecks } from './settings.mjs'
+import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, uniqueChecks } from './settings.mjs'
 import { TITLE_WORKFLOW } from './workflows.mjs'
 
 const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
@@ -61,13 +61,49 @@ export const readStates = (gh, { repo, state, requests }) =>
 
 export const needsWrite = ({ request, current }) => !contains(current, request.body ?? ENABLED)
 
+const listText = (items) => items.join(', ') || 'none'
+
+const valueText = (value) => {
+  if (Array.isArray(value) && value.every((item) => typeof item !== 'object')) return listText(value)
+  return isObject(value) ? JSON.stringify(value) : String(value)
+}
+
+const statusCheckText = (checks) => listText(checks.map(({ context, integration_id }) => checkSource({ context, appId: integration_id })))
+
+const NAMED_PARAMETERS = {
+  required_approving_review_count: ['approvals', String],
+  allowed_merge_methods: ['merge methods', listText],
+  required_status_checks: ['checks', statusCheckText],
+}
+
+const parameterText = (parameters) => {
+  const named = Object.entries(NAMED_PARAMETERS).filter(([field]) => field in parameters).map(([field, [label, text]]) => `${label} ${text(parameters[field])}`)
+  const others = Object.entries(parameters).filter(([field]) => !(field in NAMED_PARAMETERS)).map(([field, value]) => `${field} ${valueText(value)}`)
+  return [...named, ...others].join(', ')
+}
+
+const ruleLine = ({ type, parameters }) => (parameters ? `  rule ${type}: ${parameterText(parameters)}` : `  rule ${type}`)
+
+const RULESET_ACTIONS = { POST: 'create', PUT: 'update' }
+
+export const rulesetLines = ({ method, path, body }) => [
+  `${method} ${path}: ${RULESET_ACTIONS[method]} the ${body.name} ruleset`,
+  `  enforcement: ${body.enforcement}`,
+  `  bypass actors: ${actorList(body.bypass_actors)}`,
+  `  branches: include ${listText(body.conditions.ref_name.include)}, exclude ${listText(body.conditions.ref_name.exclude)}`,
+  ...body.rules.map(ruleLine),
+]
+
+const isRulesetWrite = ({ path }, repo) => path === `repos/${repo}/rulesets` || path.startsWith(`repos/${repo}/rulesets/`)
+
 const describe = (request, { repo, current }) => {
   const { method, path, body } = request
-  if (contains(current, body ?? ENABLED)) return `${method} ${path}: no change`
-  if (path.endsWith(SECURITY_FIXES)) return `${method} ${path}: enabled: ${current?.enabled ?? UNKNOWN} -> true`
-  if (!body) return `${method} ${path}`
-  if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return describeSettings(request, current)
-  return `${method} ${path} ${JSON.stringify(body)}`
+  if (contains(current, body ?? ENABLED)) return [`${method} ${path}: no change`]
+  if (path.endsWith(SECURITY_FIXES)) return [`${method} ${path}: enabled: ${current?.enabled ?? UNKNOWN} -> true`]
+  if (!body) return [`${method} ${path}`]
+  if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return [describeSettings(request, current)]
+  if (isRulesetWrite(request, repo)) return rulesetLines(request)
+  return [`${method} ${path} ${JSON.stringify(body)}`]
 }
 
 const turnsOnSecurityFixes = (described) =>
@@ -184,26 +220,62 @@ const keptPolicyLine = ({ enforcement, bypassActors }) => `Kept from the ${RULES
 
 const mergeMethodsLine = (methods) => `Merge methods of the ${RULESET_NAME} ruleset: ${methods.join(', ')}. They follow the merge settings that --keep keeps.`
 
-const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
+const KEPT_ACTIONS = `${KEEP_ACTIONS} (the Actions permissions, with no action lock)`
 
-export const reportPlan = (log, described, { repo, state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
-  log(filesLine(files, pending))
-  for (const { request, current } of described) log(describe(request, { repo, current }))
-  for (const line of removalLines(described, repo)) log(line)
-  for (const line of queueChangeLines(described, repo)) log(line)
-  for (const line of enforcementLines(described, repo)) log(line)
-  if (policy) log(keptPolicyLine(policy))
-  if (required.length) log(requiredChecksLine(required))
-  if (classic.length) log(classicChecksLine(classic))
-  if (keep.length) log(keptLine(keep, state.current))
-  if (keepsMergeSetting(keep)) log(mergeMethodsLine(methods))
-  if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
-  if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
-  if (others.length) log(otherRulesetsLine(others))
-  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}.`)
-  for (const warning of warnings) log(warning)
-  if (titleChecks.length) log(titleChecksLine(titleChecks))
-  for (const note of notes) log(note)
+const keptSetting = (field, current) => (field === KEEP_ACTIONS ? KEPT_ACTIONS : `${field} (${current[field]})`)
+
+const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => keptSetting(field, current)).join(', ')}`
+
+const PLAN_GROUPS = [
+  ['changes', 'Changes:'],
+  ['unchanged', 'No change:'],
+  ['warnings', 'Warnings:'],
+  ['notes', 'Notes:'],
+]
+
+const filesGroup = (files, pending) => {
+  if (!files.length) return 'unchanged'
+  return pending.url || isStale(pending) ? 'notes' : 'changes'
+}
+
+const requestLines = (described, repo, wanted) =>
+  described.filter((entry) => needsWrite(entry) === wanted).flatMap(({ request, current }) => describe(request, { repo, current }))
+
+const changeLines = (described, { repo, files, pending }) => [
+  ...(filesGroup(files, pending) === 'changes' ? [filesLine(files, pending)] : []),
+  ...requestLines(described, repo, true),
+  ...removalLines(described, repo),
+  ...queueChangeLines(described, repo),
+  ...enforcementLines(described, repo),
+]
+
+const unchangedLines = (described, { repo, files, pending }) => [...(filesGroup(files, pending) === 'unchanged' ? [filesLine(files, pending)] : []), ...requestLines(described, repo, false)]
+
+const warningLines = ({ warnings, titleChecks, missingScope }) => [...(missingScope ? [SCOPE_WARNING] : []), ...warnings, ...(titleChecks.length ? [titleChecksLine(titleChecks)] : [])]
+
+const noteLines = (described, { state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, notes }) =>
+  [
+    filesGroup(files, pending) === 'notes' ? filesLine(files, pending) : null,
+    policy ? keptPolicyLine(policy) : null,
+    required.length ? requiredChecksLine(required) : null,
+    classic.length ? classicChecksLine(classic) : null,
+    keep.length ? keptLine(keep, state.current) : null,
+    keepsMergeSetting(keep) ? mergeMethodsLine(methods) : null,
+    turnsOnSecurityFixes(described) ? SECURITY_PR_NOTE : null,
+    ...(state.isPublic ? [] : PRIVATE_SKIP_NOTES),
+    others.length ? otherRulesetsLine(others) : null,
+    violations.length ? `Action permissions not changed because of: ${violations.join(', ')}.` : null,
+    ...notes,
+  ].filter(Boolean)
+
+export const reportPlan = (log, described, plan) => {
+  const groups = { changes: changeLines(described, plan), unchanged: unchangedLines(described, plan), warnings: warningLines(plan), notes: noteLines(described, plan) }
+  const shown = PLAN_GROUPS.filter(([key]) => groups[key].length)
+  shown.forEach(([key, heading], index) => {
+    if (index > 0) log('')
+    log(heading)
+    for (const line of groups[key]) log(line)
+  })
 }
 
 const keepsMergeSetting = (keep) => keep.includes(KEEP_REBASE) || keep.includes(KEEP_SQUASH)

@@ -20,7 +20,7 @@ node bin/repo-baseline.mjs owner/repo --dry-run
 
 A run without `--dry-run` changes the repo settings and the `baseline` ruleset, and it opens a PR. Run it only on a repo that you own, with the permission of the owner.
 
-In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` is the boundary. The code before it only reads.
+In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` is the boundary. The code before it only reads. After the boundary, `confirm()` asks the user before the first write. The `--yes` option skips the question.
 
 ## Code map
 
@@ -29,7 +29,7 @@ In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` 
 | Entry point | [bin/repo-baseline.mjs](bin/repo-baseline.mjs) calls `run()` in [src/run.mjs](src/run.mjs) |
 | Arguments | `parseArgs()` in [src/args.mjs](src/args.mjs) |
 | Planner | `plan()` in [src/run.mjs](src/run.mjs) reads the repo and makes the list of requests |
-| GitHub reads | `read()` and `repoState()` in [src/requests.mjs](src/requests.mjs) |
+| GitHub reads | `read()` and `repoState()` in [src/requests.mjs](src/requests.mjs). `lacksWorkflowScope()` in [src/pulls.mjs](src/pulls.mjs) reads the scopes of the `gh` token |
 | Workflow scan | `scanWorkflows()` in [src/workflows.mjs](src/workflows.mjs) reads the workflows and each local action that they call |
 | Installed rulesets | `readRulesets()`, `keptRules()` and `readClassicProtection()` in [src/rulesets.mjs](src/rulesets.mjs) |
 | Baseline PR | `existingPullRequest()` in [src/pulls.mjs](src/pulls.mjs) finds an open baseline PR |
@@ -47,9 +47,16 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 ### Writes
 
 - A dry run sends no write. Test: [a dry run reads the repo but changes nothing](test/run.test.mjs)
+- A dry run ends with a line that says that it made no change. Test: [a dry run ends with a line that says that it made no change](test/run.test.mjs)
 - The command adds only the missing template files. Test: [keeps only the template files that the target repo does not have](test/template.test.mjs)
 - A template file at another path that GitHub accepts counts as present. Test: [does not add a template file that the repo has at another path that GitHub accepts](test/run.test.mjs)
 - No PR when the repo has each template file. Test: [opens no PR when the repo already has every template file](test/run.test.mjs)
+- A real run asks before the first write. Test: [a real run asks to apply the number of changes to the repo](test/run.test.mjs)
+- A real run sends the writes only after the answer `y` or `yes`, in any case. Test: [a real run sends the writes only when the answer is y or yes in any case](test/run.test.mjs)
+- With `--yes`, a real run does not ask. Test: [a real run with --yes sends the writes and does not ask](test/run.test.mjs)
+- With no terminal and no `--yes`, a real run stops before any write. Test: [a real run with no terminal and no --yes stops before any write and names --yes](test/run.test.mjs)
+- A dry run and a compare run do not ask. Test: [a dry run does not ask](test/run.test.mjs)
+- A real run with no change does not ask. Test: [a real run with no change does not ask and says that the repo matches the baseline](test/run.test.mjs)
 - A real run sends only the writes that the plan shows as a change. Test: [sends only the writes that the plan shows as a change on a real run](test/run.test.mjs)
 - A failed request names the steps that succeeded and the steps that remain. Test: [names the steps that succeeded and the steps that remain when a request fails](test/run.test.mjs)
 - A retry after a failed ruleset request opens no second PR. Test: [a retry after a failed ruleset request opens no second baseline PR and turns on auto-merge](test/run.test.mjs)
@@ -57,14 +64,23 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - A compare run does not call a different file outdated. Test: [a compare run does not call a different file outdated](test/compare.test.mjs)
 - The ruleset write comes before the Actions and security writes. Auto-merge comes after the Actions writes. Test: [sends the baseline ruleset write before the Actions and security writes, and auto-merge after the Actions writes](test/run.test.mjs)
 - A failed CodeQL write leaves the ruleset and auto-merge applied. Test: [a failed CodeQL write leaves the baseline ruleset and auto-merge applied](test/run.test.mjs)
+- A run with `--keep actions` sends neither action lock write. Test: [a run with --keep actions sends neither action lock write](test/run.test.mjs)
+- A run with `--keep actions` still sends the workflow token permissions write. Test: [a run with --keep actions still sends the workflow token permissions write](test/run.test.mjs)
+- A dry run with `--keep actions` names the kept setting. Test: [a dry run with --keep actions names the kept Actions permissions](test/run.test.mjs)
 - An HTTP 409 on an action lock write does not stop the run. Test: [finishes the run when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
 - After that 409, the command skips the other action lock write. Test: [skips the selected actions write when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
 - After that 409, the command sends the other writes. Test: [sends the writes after the Actions lock when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
 - After that 409, the command names the organization or enterprise policy. Test: [names the org or enterprise policy when GitHub answers 409 to an Actions lock write](test/run.test.mjs)
+- The last line of a real run gives the number of changes that it applied. Test: [the last line of a real run gives the number of changes that it applied](test/run.test.mjs)
+- After an HTTP 409 on an action lock write, the last line names the skipped writes. Test: [the last line of a run under an Actions policy names the skipped action lock](test/run.test.mjs)
 - A failed request does not name a skipped action lock write as applied. Test: [does not name a skipped Actions lock write as applied when a later write fails](test/run.test.mjs)
 - An HTTP 409 on any other write still stops the run. Test: [still stops when GitHub answers 409 to a write other than an Actions lock write](test/run.test.mjs)
 - On an archived repo, a real run stops before any write. Test: [a real run on an archived repo stops before any write](test/run.test.mjs)
 - On an archived repo, a dry run also stops. Test: [a dry run on an archived repo stops with the same message](test/run.test.mjs)
+
+### Plan report
+
+- The plan gives each change under `Changes:`, each request with no change under `No change:`, each warning under `Warnings:` and each note under `Notes:`. Test: [a dry run puts a workflow warning under the Warnings heading](test/run.test.mjs)
 
 ### A rerun keeps the installed ruleset
 
@@ -78,6 +94,8 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - It keeps the review thread resolution and the enforcement on create. Test: [a rerun keeps the review thread resolution that the owner turned off](test/rulesets.test.mjs)
 - With `--approvals`, it keeps the installed stale approval and last push settings. Test: [a rerun with approvals keeps the stale approval and last push settings of the installed ruleset](test/run.test.mjs)
 - With bypass actors and no other change, it shows `no change` for the ruleset. Test: [a dry run shows no change on the ruleset when the installed ruleset has bypass actors and evaluate enforcement](test/run.test.mjs)
+- A dry run shows the ruleset write as a list of the enforcement, the bypass actors, the branches and each rule. Test: [the ruleset list gives each rule, the approvals, the merge methods and the required checks](test/run.test.mjs)
+- The ruleset list of a dry run matches the body of the real write. Test: [the ruleset request of a real run equals the request that the preview shows](test/run.test.mjs)
 - A dry run shows the bypass actors and the enforcement that it keeps. Test: [a dry run shows the bypass actors and the enforcement that a rerun keeps](test/run.test.mjs)
 - With bypass actors, a dry run and a real run send the same ruleset request. Test: [a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors](test/run.test.mjs)
 
@@ -110,6 +128,9 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - When an open PR from `repo-baseline` to the default branch has another title, the command stops before any write and names the PR. Test: [stops before any write when an open PR from the baseline branch to the default branch has another title](test/run.test.mjs)
 - A dry run names that PR. Test: [a dry run names the open PR from the baseline branch that has another title](test/run.test.mjs)
 - A rerun after a failed `POST pulls` stops in the same way when the user changed the PR title. Test: [a rerun after a failed pull request write stops before any write when the user changed the PR title](test/run.test.mjs)
+- When the PR adds a workflow and the `gh` token has no `workflow` scope, a real run stops before any write. Test: [a real run stops before any write when the PR adds a workflow and the gh token has no workflow scope](test/run.test.mjs)
+- A dry run shows the same problem as a warning. Test: [a dry run warns when the PR adds a workflow and the gh token has no workflow scope](test/run.test.mjs)
+- A token with no scopes header, such as a fine-grained token, does not stop the run. Test: [a real run goes on when the gh token gives no scopes header, as a fine-grained token does](test/run.test.mjs)
 - The command never tells the user to delete the `repo-baseline` branch. Test: [does not tell the user to delete an unrelated branch with the baseline name](test/run.test.mjs)
 - When a default branch workflow has its own `Conventional Commits` job on pull requests, the PR leaves out the title workflow. Test: [leaves the title workflow out of the baseline PR when a workflow the repo wrote has a Conventional Commits job](test/run.test.mjs)
 - When the repo allows auto-merge and no check is required, the PR leaves out the Dependabot auto-merge workflow. Test: [leaves the auto-merge workflow out of the baseline PR when the repo already allows auto-merge and no check is required](test/run.test.mjs)
@@ -144,6 +165,11 @@ A collaborator who can merge to the default branch controls the workflows and th
 - The parser reads a long run of spaces in a quoted scalar in linear time. Test: [reads a long run of spaces in a quoted scalar in linear time](test/yaml.test.mjs)
 - The job scan reads a long run of spaces in linear time. Test: [reads a job name with a long run of spaces in linear time](test/jobs.test.mjs)
 - CI checks each template file with a pinned Prettier version. Test: [the tests workflow checks the template files with a pinned Prettier version](test/workflows.test.mjs)
+
+### Help
+
+- `--help` describes each option of the usage. Test: [the help gives a line that describes each option of the usage](test/help.test.mjs)
+- `--help` says that a run without `--dry-run` writes to the repo after the question. Test: [the help says that a run without --dry-run writes to the repo after the prompt](test/help.test.mjs)
 
 ### This guide
 

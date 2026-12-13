@@ -1,6 +1,6 @@
 # Existing repos and monorepos
 
-A run can change how the CI, release bots, and contributors of a repo work. Do a dry run first, and save the repo state with the steps in [RECOVERY.md](../RECOVERY.md).
+A run can change how the CI, release bots, and contributors of a repo work. Do a dry run first, and save the repo state with the steps in [RECOVERY.md](../RECOVERY.md). A real run shows the plan again and asks before the first write. In a script or a CI job, give `--yes`, because the run cannot ask with no terminal.
 
 ## Risks
 
@@ -12,6 +12,7 @@ A run can change how the CI, release bots, and contributors of a repo work. Do a
 | The wiki and Projects are turned off. | medium |
 | Dependabot security updates open one PR for each known vulnerability. A test monorepo got 7 PRs in 3 minutes. | medium |
 | The up-to-date rule makes each PR update its branch after every merge. | low |
+| The repo allows only actions that GitHub owns, each pinned to a full commit SHA. A workflow that you add later with another action does not start. Give `--keep actions` to skip the lock. See [Allow another action](what-it-changes.md#allow-another-action). | medium |
 | Classic branch protection and other rulesets stay, and apply together with the ruleset. The plan names each other ruleset on the default branch. It names the classic branch protection only when that protection requires a check. | low |
 
 ## Workflows that push
@@ -31,7 +32,7 @@ The plan names each workflow with no `permissions:` block, and each workflow tha
 
 ## Run it again
 
-The command is safe to run again. It updates the `baseline` ruleset in place, adds only the missing files, and skips each request that shows `no change`.
+The command is safe to run again. It updates the `baseline` ruleset in place, adds only the missing files, and skips each request that shows `no change`. When no request changes, the run does not ask, and says that the repo already matches the baseline.
 
 A rerun keeps these values of the `baseline` ruleset:
 
