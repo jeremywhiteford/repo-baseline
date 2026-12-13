@@ -154,6 +154,11 @@ A collaborator who can merge to the default branch controls the workflows and th
 - The job scan reads a long run of spaces in linear time. Test: [reads a job name with a long run of spaces in linear time](test/jobs.test.mjs)
 - CI checks each template file with a pinned Prettier version. Test: [the tests workflow checks the template files with a pinned Prettier version](test/workflows.test.mjs)
 
+### Help
+
+- `--help` describes each option of the usage. Test: [the help gives a line that describes each option of the usage](test/help.test.mjs)
+- `--help` says that a run without `--dry-run` writes to the repo after the question. Test: [the help says that a run without --dry-run writes to the repo after the prompt](test/help.test.mjs)
+
 ### This guide
 
 - The command does not add this guide to a target repo. Test: [the command does not add the agents guide to a target repo](test/agents.test.mjs)

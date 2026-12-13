@@ -3,7 +3,7 @@ import { readFileSync, readSync } from 'node:fs'
 import { isatty } from 'node:tty'
 import { gh } from '../src/gh.mjs'
 import { printableLine, printableText } from '../src/printable.mjs'
-import { USAGE } from '../src/args.mjs'
+import { HELP } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 
 const VERSION_FLAG = '--version'
@@ -27,7 +27,7 @@ const ask = (question) => {
 const argv = process.argv.slice(2)
 
 if (argv.some((arg) => HELP_FLAGS.includes(arg))) {
-  console.log(USAGE)
+  console.log(HELP)
 } else if (argv.includes(VERSION_FLAG)) {
   console.log(JSON.parse(readFileSync(PACKAGE, 'utf8')).version)
 } else {
