@@ -47,6 +47,7 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 ### Writes
 
 - A dry run sends no write. Test: [a dry run reads the repo but changes nothing](test/run.test.mjs)
+- A dry run ends with a line that says that it made no change. Test: [a dry run ends with a line that says that it made no change](test/run.test.mjs)
 - The command adds only the missing template files. Test: [keeps only the template files that the target repo does not have](test/template.test.mjs)
 - A template file at another path that GitHub accepts counts as present. Test: [does not add a template file that the repo has at another path that GitHub accepts](test/run.test.mjs)
 - No PR when the repo has each template file. Test: [opens no PR when the repo already has every template file](test/run.test.mjs)

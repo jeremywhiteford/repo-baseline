@@ -2539,3 +2539,7 @@ test('a dry run with --keep actions shows no action lock write', () => {
   const { lines } = runWith(baseRoutes(), [REPO, '--keep', 'actions', '--dry-run'])
   assert.equal(lines.some((line) => line.startsWith(`PUT ${ACTIONS_LOCK} `) || line.startsWith(`PUT ${SELECTED_ACTIONS}`)), false)
 })
+
+test('a dry run ends with a line that says that it made no change', () => {
+  for (const routes of [baseRoutes(), fullBaselineRoutes()]) assert.equal(runWith(routes, [REPO, '--dry-run']).lines.at(-1), 'Dry run: the command made no change.')
+})

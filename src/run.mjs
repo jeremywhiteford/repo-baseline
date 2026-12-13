@@ -124,6 +124,7 @@ const allowedMergeMethods = (repo, current, keep) => {
 
 const CONFIRM_ANSWERS = ['y', 'yes']
 const NO_CHANGE_MADE = 'The command made no change.'
+const DRY_RUN_END = 'Dry run: the command made no change.'
 
 const noTerminalStop = (repo) =>
   new Error(`The plan changes ${repo}, but stdin is not a terminal, so the command cannot ask before it writes. ${NO_CHANGE_MADE} To apply the plan, run again with --yes.`)
@@ -247,7 +248,7 @@ export function run(argv, { gh, log, interactive = false, ask }) {
   const steps = plan(gh, options)
   const described = readStates(gh, steps)
   reportPlan(log, described, steps)
-  if (options.dryRun) return
+  if (options.dryRun) return log(DRY_RUN_END)
   const firstSteps = pullRequestSteps(gh, options.repo, steps, log)
   const writes = described.filter(needsWrite).map(({ request }) => request)
   const changes = writes.length + (firstSteps.length ? 1 : 0)
