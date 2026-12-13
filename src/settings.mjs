@@ -16,7 +16,8 @@ const REPO_SETTINGS = {
 
 export const KEEP_REBASE = 'allow_rebase_merge'
 export const KEEP_SQUASH = 'allow_squash_merge'
-export const KEEPABLE_SETTINGS = [KEEP_REBASE, KEEP_SQUASH, 'has_projects', 'has_wiki']
+export const KEEP_ACTIONS = 'actions'
+export const KEEPABLE_SETTINGS = [KEEP_REBASE, KEEP_SQUASH, 'has_projects', 'has_wiki', KEEP_ACTIONS]
 
 const MERGE_SETTINGS = [
   ['squash', 'allow_squash_merge'],

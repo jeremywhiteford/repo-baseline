@@ -1,7 +1,7 @@
 import { BRANCH } from './pulls.mjs'
 import { readEnabled, readOptional } from './requests.mjs'
 import { actorList, bypassActor, checkSource, classicChecksLine, describeActor, otherRulesetsLine, ruleChecks, ruleParameters } from './rulesets.mjs'
-import { KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, uniqueChecks } from './settings.mjs'
+import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, uniqueChecks } from './settings.mjs'
 import { TITLE_WORKFLOW } from './workflows.mjs'
 
 const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
@@ -184,7 +184,11 @@ const keptPolicyLine = ({ enforcement, bypassActors }) => `Kept from the ${RULES
 
 const mergeMethodsLine = (methods) => `Merge methods of the ${RULESET_NAME} ruleset: ${methods.join(', ')}. They follow the merge settings that --keep keeps.`
 
-const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => `${field} (${current[field]})`).join(', ')}`
+const KEPT_ACTIONS = `${KEEP_ACTIONS} (the Actions permissions, with no action lock)`
+
+const keptSetting = (field, current) => (field === KEEP_ACTIONS ? KEPT_ACTIONS : `${field} (${current[field]})`)
+
+const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => keptSetting(field, current)).join(', ')}`
 
 export const reportPlan = (log, described, { repo, state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
   log(filesLine(files, pending))

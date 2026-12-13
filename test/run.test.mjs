@@ -2515,3 +2515,27 @@ test('a real run with no change does not ask and says that the repo matches the 
 test('parses the yes flag', () => {
   assert.equal(parseArgs([REPO, '--yes']).yes, true)
 })
+
+test('parses actions as a kept setting', () => {
+  assert.deepEqual(parseArgs([REPO, '--keep', 'actions']).keep, ['actions'])
+})
+
+test('a run with --keep actions sends neither action lock write', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--keep', 'actions'])
+  assert.deepEqual(writes.filter((call) => [ACTIONS_LOCK, SELECTED_ACTIONS].includes(call.path)), [])
+})
+
+test('a run with --keep actions still sends the workflow token permissions write', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--keep', 'actions'])
+  assert.ok(writes.some((call) => call.path === `${BASE}/actions/permissions/workflow`))
+})
+
+test('a dry run with --keep actions names the kept Actions permissions', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--keep', 'actions', '--dry-run'])
+  assert.ok(lines.includes('Kept by --keep: actions (the Actions permissions, with no action lock)'), lines.join('\n'))
+})
+
+test('a dry run with --keep actions shows no action lock write', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--keep', 'actions', '--dry-run'])
+  assert.equal(lines.some((line) => line.startsWith(`PUT ${ACTIONS_LOCK} `) || line.startsWith(`PUT ${SELECTED_ACTIONS}`)), false)
+})

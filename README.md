@@ -41,6 +41,9 @@ The command needs admin access because it changes the repo on GitHub. A dry run 
 
 These steps start from a new public repo with a README and no workflows. For a private repo, read [Public and private repos](docs/what-it-changes.md#public-and-private-repos) first. [A real run](docs/real-run.md) shows each step on a public repo.
 
+> [!WARNING]
+> The first run allows only actions that GitHub owns, each pinned to a full commit SHA. A CI workflow that you add later with `actions/checkout@v4` or with a third-party action then does not start. [Allow another action](docs/what-it-changes.md#allow-another-action) gives the steps, and the `--keep actions` option skips the lock.
+
 1. Create the repo with a README. The command needs one commit on the default branch.
 
    ```sh
@@ -141,7 +144,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 | `--app-check <app-id>:<name>` | Adds a required status check that the GitHub App with this ID must report, such as a check from an external CI service. Repeat the option for each check. To require one check name from two apps, give the name with each app. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. With no bypass actor, any value above 0 blocks a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](docs/what-it-changes.md#merge-queue). |
-| `--keep <setting>` | Leaves the repo setting as it is. Use `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, or `has_wiki`. Give the option on each run. See [Keep a repo setting](docs/what-it-changes.md#keep-a-repo-setting). |
+| `--keep <setting>` | Leaves the repo setting as it is. Use `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, or `has_wiki`. Use `actions` to skip the action lock, so that the repo keeps its Actions permissions. Give the option on each run. See [Keep a repo setting](docs/what-it-changes.md#keep-a-repo-setting). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. See [Remove protections](docs/existing-repos.md#remove-protections). |
 | `--dry-run` | Stops after the plan, and sends no write. The plan shows each change and the body of each API request, and `no change` for each request that matches the repo. A real run shows the same plan before it sends the writes. |
 | `--compare` | Shows which template files in the repo are different from the current templates, and sends no write. See [Compare the template files](docs/existing-repos.md#compare-the-template-files). |

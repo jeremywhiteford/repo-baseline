@@ -3,7 +3,7 @@ import { isStale, pendingFor, pullRequestSteps } from './pulls.mjs'
 import { isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
 import { applyRequests, readFile, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
-import { KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
+import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
 import { acceptedPaths, compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 import { TITLE_WORKFLOW, actionsCheckNames, mergeGroupWarning, ownTitleNote, permissionsWarning, pushWarning, readWorkflows, scanWorkflows, titleCheckNote, titleCheckStatus, titleJobPaths, titlePlan } from './workflows.mjs'
 
@@ -152,7 +152,7 @@ const readBasics = (gh, { repo, checks, keep }) => {
   const required = title.status === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
   const settings = settingsRequests(repo, { keep, securityFixes: renovate === null })
-  const actions = actionsRequests(repo, { lockActions: !scan.violations.length })
+  const actions = actionsRequests(repo, { lockActions: !scan.violations.length && !keep.includes(KEEP_ACTIONS) })
   const security = securityRequests(repo, { isPublic: state.isPublic })
   const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
   return { state, methods, rulesets, scan, title, required, settings, actions, security, renovateNotes }
