@@ -2630,3 +2630,33 @@ test('a dry run gives each heading in the order changes, no change, warnings, no
   const found = lines.filter((line) => PLAN_HEADINGS.includes(line))
   assert.deepEqual(found, ['Changes:', 'Warnings:', 'Notes:'])
 })
+
+const SCOPES_HEADER = 'x-oauth-scopes'
+const withScopes = (scopes, routes = baseRoutes()) => ({ ...routes, 'HEADERS GET user': scopes === undefined ? {} : { [SCOPES_HEADER]: scopes } })
+const scopeReads = (calls) => calls.filter((call) => call.method === 'GET' && call.path === 'user' && call.include)
+
+test('a real run stops before any write when the PR adds a workflow and the gh token has no workflow scope', () => {
+  const { writes, error } = runAsking(withScopes('repo, read:org'), [REPO, '--yes'])
+  assert.deepEqual(writes(), [])
+  assert.match(error.message, /workflow scope.*gh auth refresh -s workflow/s)
+})
+
+test('a dry run warns when the PR adds a workflow and the gh token has no workflow scope', () => {
+  const lines = runWith(withScopes('repo'), [REPO, '--dry-run']).lines
+  assert.equal(headingOf(lines, /workflow scope/), 'Warnings:')
+})
+
+test('a real run goes on when the gh token has the workflow scope', () => {
+  assert.ok(runAsking(withScopes('repo, workflow'), [REPO, '--yes']).writes().length > 0)
+})
+
+test('a real run goes on when the gh token gives no scopes header, as a fine-grained token does', () => {
+  assert.ok(runAsking(withScopes(undefined), [REPO, '--yes']).writes().length > 0)
+})
+
+test('a run does not read the token scopes when the PR adds no workflow', () => {
+  const routes = fullBaselineRoutes()
+  routes[`GET ${BASE}/contents/SECURITY.md?ref=main`] = null
+  const { calls } = runWith(routes, [REPO, '--dry-run'])
+  assert.deepEqual(scopeReads(calls), [])
+})

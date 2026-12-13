@@ -29,7 +29,7 @@ In `run()` in [src/run.mjs](src/run.mjs), the line `if (options.dryRun) return` 
 | Entry point | [bin/repo-baseline.mjs](bin/repo-baseline.mjs) calls `run()` in [src/run.mjs](src/run.mjs) |
 | Arguments | `parseArgs()` in [src/args.mjs](src/args.mjs) |
 | Planner | `plan()` in [src/run.mjs](src/run.mjs) reads the repo and makes the list of requests |
-| GitHub reads | `read()` and `repoState()` in [src/requests.mjs](src/requests.mjs) |
+| GitHub reads | `read()` and `repoState()` in [src/requests.mjs](src/requests.mjs). `lacksWorkflowScope()` in [src/pulls.mjs](src/pulls.mjs) reads the scopes of the `gh` token |
 | Workflow scan | `scanWorkflows()` in [src/workflows.mjs](src/workflows.mjs) reads the workflows and each local action that they call |
 | Installed rulesets | `readRulesets()`, `keptRules()` and `readClassicProtection()` in [src/rulesets.mjs](src/rulesets.mjs) |
 | Baseline PR | `existingPullRequest()` in [src/pulls.mjs](src/pulls.mjs) finds an open baseline PR |
@@ -128,6 +128,9 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - When an open PR from `repo-baseline` to the default branch has another title, the command stops before any write and names the PR. Test: [stops before any write when an open PR from the baseline branch to the default branch has another title](test/run.test.mjs)
 - A dry run names that PR. Test: [a dry run names the open PR from the baseline branch that has another title](test/run.test.mjs)
 - A rerun after a failed `POST pulls` stops in the same way when the user changed the PR title. Test: [a rerun after a failed pull request write stops before any write when the user changed the PR title](test/run.test.mjs)
+- When the PR adds a workflow and the `gh` token has no `workflow` scope, a real run stops before any write. Test: [a real run stops before any write when the PR adds a workflow and the gh token has no workflow scope](test/run.test.mjs)
+- A dry run shows the same problem as a warning. Test: [a dry run warns when the PR adds a workflow and the gh token has no workflow scope](test/run.test.mjs)
+- A token with no scopes header, such as a fine-grained token, does not stop the run. Test: [a real run goes on when the gh token gives no scopes header, as a fine-grained token does](test/run.test.mjs)
 - The command never tells the user to delete the `repo-baseline` branch. Test: [does not tell the user to delete an unrelated branch with the baseline name](test/run.test.mjs)
 - When a default branch workflow has its own `Conventional Commits` job on pull requests, the PR leaves out the title workflow. Test: [leaves the title workflow out of the baseline PR when a workflow the repo wrote has a Conventional Commits job](test/run.test.mjs)
 - When the repo allows auto-merge and no check is required, the PR leaves out the Dependabot auto-merge workflow. Test: [leaves the auto-merge workflow out of the baseline PR when the repo already allows auto-merge and no check is required](test/run.test.mjs)

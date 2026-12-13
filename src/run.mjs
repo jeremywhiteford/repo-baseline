@@ -1,5 +1,5 @@
 import { actionsCheck, parseArgs } from './args.mjs'
-import { isStale, pendingFor, pullRequestSteps } from './pulls.mjs'
+import { SCOPE_STOP, isStale, lacksWorkflowScope, pendingFor, pullRequestSteps } from './pulls.mjs'
 import { isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
 import { applyRequests, readFile, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
@@ -232,7 +232,8 @@ const planWithRulesets = (gh, { repo, checks, approvals, mergeQueue, reset, keep
 
 const plan = (gh, options) => {
   const basics = readBasics(gh, options)
-  return basics.rulesets === null ? planWithoutRulesets(gh, options, basics) : planWithRulesets(gh, options, basics)
+  const steps = basics.rulesets === null ? planWithoutRulesets(gh, options, basics) : planWithRulesets(gh, options, basics)
+  return { ...steps, missingScope: lacksWorkflowScope(gh, steps) }
 }
 
 const installedFiles = (context, files) =>
@@ -256,6 +257,7 @@ export function run(argv, { gh, log, interactive = false, ask }) {
   const described = readStates(gh, steps)
   reportPlan(log, described, steps)
   if (options.dryRun) return log(DRY_RUN_END)
+  if (steps.missingScope) throw new Error(SCOPE_STOP)
   const firstSteps = pullRequestSteps(gh, options.repo, steps, log)
   const writes = described.filter(needsWrite).map(({ request }) => request)
   const changes = writes.length + (firstSteps.length ? 1 : 0)

@@ -1,4 +1,4 @@
-import { BRANCH, isStale } from './pulls.mjs'
+import { BRANCH, SCOPE_WARNING, isStale } from './pulls.mjs'
 import { readEnabled, readOptional } from './requests.mjs'
 import { actorList, bypassActor, checkSource, classicChecksLine, describeActor, otherRulesetsLine, ruleChecks, ruleParameters } from './rulesets.mjs'
 import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, uniqueChecks } from './settings.mjs'
@@ -251,7 +251,7 @@ const changeLines = (described, { repo, files, pending }) => [
 
 const unchangedLines = (described, { repo, files, pending }) => [...(filesGroup(files, pending) === 'unchanged' ? [filesLine(files, pending)] : []), ...requestLines(described, repo, false)]
 
-const warningLines = ({ warnings, titleChecks }) => [...warnings, ...(titleChecks.length ? [titleChecksLine(titleChecks)] : [])]
+const warningLines = ({ warnings, titleChecks, missingScope }) => [...(missingScope ? [SCOPE_WARNING] : []), ...warnings, ...(titleChecks.length ? [titleChecksLine(titleChecks)] : [])]
 
 const noteLines = (described, { state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, notes }) =>
   [

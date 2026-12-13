@@ -8,6 +8,15 @@ const PR_TITLE = 'ci: add the repo baseline'
 const FORMATTER_NOTE = 'The files use the Prettier defaults. If a format check fails, run the formatter of the repo on this branch and push the result.'
 const WORKFLOW_SCOPE = 'GitHub refused the baseline files. Adding a file under .github/workflows needs the workflow scope. Run gh auth refresh -s workflow, then run again.'
 
+const WORKFLOW_FOLDER = '.github/workflows/'
+const SCOPES_HEADER = 'x-oauth-scopes'
+const WORKFLOW_SCOPE_NAME = 'workflow'
+const NO_CHANGE_MADE = 'The command made no change.'
+const SCOPE_PROBLEM = 'The gh token has no workflow scope, and the baseline PR adds files under .github/workflows. GitHub refuses these files without the scope.'
+const SCOPE_FIX = 'Run gh auth refresh -s workflow, then run again.'
+export const SCOPE_WARNING = `${SCOPE_PROBLEM} ${SCOPE_FIX}`
+export const SCOPE_STOP = `${SCOPE_PROBLEM} ${NO_CHANGE_MADE} ${SCOPE_FIX}`
+
 const writeTree = (gh, repo, body) => {
   const path = `repos/${repo}/git/trees`
   const result = gh('POST', path, body)
@@ -67,6 +76,20 @@ const existingPullRequest = (gh, repo, base, files) => {
 }
 
 export const isStale = (pending) => pending.branchExists && !pending.url && !pending.resumable
+
+const writesFiles = (pending) => !pending.url && !isStale(pending) && !pending.resumable
+
+const addsWorkflow = (files) => files.some((file) => file.path.startsWith(WORKFLOW_FOLDER))
+
+const hasWorkflowScope = (gh) => {
+  const result = gh('GET', 'user', undefined, { include: true })
+  if (!result.ok) throw requestError('GET', 'user', result)
+  const scopes = result.headers?.[SCOPES_HEADER]
+  if (scopes === undefined) return true
+  return scopes.split(',').map((scope) => scope.trim()).includes(WORKFLOW_SCOPE_NAME)
+}
+
+export const lacksWorkflowScope = (gh, { files, pending }) => writesFiles(pending) && addsWorkflow(files) && !hasWorkflowScope(gh)
 
 export const pendingFor = (gh, repo, branch, files) => (files.length ? existingPullRequest(gh, repo, branch, files) : NO_BRANCH)
 
