@@ -12,3 +12,4 @@ Each ADR gives one design decision, its reason, its trade-off, and the evidence.
 | 6 | [Live runs on real repos](0006-live-runs-on-real-repos.md) | 2026-12-10 |
 | 7 | [A fake `gh` in the unit tests](0007-fake-gh-in-unit-tests.md) | 2026-12-08 |
 | 8 | [No up-to-date rule on this repo](0008-no-up-to-date-rule-on-this-repo.md) | 2026-12-12 |
+| 9 | [Write the ruleset first, and skip the action lock on HTTP 409](0009-ruleset-first-and-actions-policy.md) | 2026-12-13 |
