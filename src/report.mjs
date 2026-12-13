@@ -1,4 +1,4 @@
-import { BRANCH } from './pulls.mjs'
+import { BRANCH, isStale } from './pulls.mjs'
 import { readEnabled, readOptional } from './requests.mjs'
 import { actorList, bypassActor, checkSource, classicChecksLine, describeActor, otherRulesetsLine, ruleChecks, ruleParameters } from './rulesets.mjs'
 import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, uniqueChecks } from './settings.mjs'
@@ -226,24 +226,56 @@ const keptSetting = (field, current) => (field === KEEP_ACTIONS ? KEPT_ACTIONS :
 
 const keptLine = (keep, current) => `Kept by --keep: ${keep.map((field) => keptSetting(field, current)).join(', ')}`
 
-export const reportPlan = (log, described, { repo, state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, warnings, titleChecks, notes }) => {
-  log(filesLine(files, pending))
-  for (const { request, current } of described) for (const line of describe(request, { repo, current })) log(line)
-  for (const line of removalLines(described, repo)) log(line)
-  for (const line of queueChangeLines(described, repo)) log(line)
-  for (const line of enforcementLines(described, repo)) log(line)
-  if (policy) log(keptPolicyLine(policy))
-  if (required.length) log(requiredChecksLine(required))
-  if (classic.length) log(classicChecksLine(classic))
-  if (keep.length) log(keptLine(keep, state.current))
-  if (keepsMergeSetting(keep)) log(mergeMethodsLine(methods))
-  if (turnsOnSecurityFixes(described)) log(SECURITY_PR_NOTE)
-  if (!state.isPublic) for (const note of PRIVATE_SKIP_NOTES) log(note)
-  if (others.length) log(otherRulesetsLine(others))
-  if (violations.length) log(`Action permissions not changed because of: ${violations.join(', ')}.`)
-  for (const warning of warnings) log(warning)
-  if (titleChecks.length) log(titleChecksLine(titleChecks))
-  for (const note of notes) log(note)
+const PLAN_GROUPS = [
+  ['changes', 'Changes:'],
+  ['unchanged', 'No change:'],
+  ['warnings', 'Warnings:'],
+  ['notes', 'Notes:'],
+]
+
+const filesGroup = (files, pending) => {
+  if (!files.length) return 'unchanged'
+  return pending.url || isStale(pending) ? 'notes' : 'changes'
+}
+
+const requestLines = (described, repo, wanted) =>
+  described.filter((entry) => needsWrite(entry) === wanted).flatMap(({ request, current }) => describe(request, { repo, current }))
+
+const changeLines = (described, { repo, files, pending }) => [
+  ...(filesGroup(files, pending) === 'changes' ? [filesLine(files, pending)] : []),
+  ...requestLines(described, repo, true),
+  ...removalLines(described, repo),
+  ...queueChangeLines(described, repo),
+  ...enforcementLines(described, repo),
+]
+
+const unchangedLines = (described, { repo, files, pending }) => [...(filesGroup(files, pending) === 'unchanged' ? [filesLine(files, pending)] : []), ...requestLines(described, repo, false)]
+
+const warningLines = ({ warnings, titleChecks }) => [...warnings, ...(titleChecks.length ? [titleChecksLine(titleChecks)] : [])]
+
+const noteLines = (described, { state, files, pending, keep, methods, policy, required = [], classic = [], others = [], violations, notes }) =>
+  [
+    filesGroup(files, pending) === 'notes' ? filesLine(files, pending) : null,
+    policy ? keptPolicyLine(policy) : null,
+    required.length ? requiredChecksLine(required) : null,
+    classic.length ? classicChecksLine(classic) : null,
+    keep.length ? keptLine(keep, state.current) : null,
+    keepsMergeSetting(keep) ? mergeMethodsLine(methods) : null,
+    turnsOnSecurityFixes(described) ? SECURITY_PR_NOTE : null,
+    ...(state.isPublic ? [] : PRIVATE_SKIP_NOTES),
+    others.length ? otherRulesetsLine(others) : null,
+    violations.length ? `Action permissions not changed because of: ${violations.join(', ')}.` : null,
+    ...notes,
+  ].filter(Boolean)
+
+export const reportPlan = (log, described, plan) => {
+  const groups = { changes: changeLines(described, plan), unchanged: unchangedLines(described, plan), warnings: warningLines(plan), notes: noteLines(described, plan) }
+  const shown = PLAN_GROUPS.filter(([key]) => groups[key].length)
+  shown.forEach(([key, heading], index) => {
+    if (index > 0) log('')
+    log(heading)
+    for (const line of groups[key]) log(line)
+  })
 }
 
 const keepsMergeSetting = (keep) => keep.includes(KEEP_REBASE) || keep.includes(KEEP_SQUASH)

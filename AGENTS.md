@@ -78,6 +78,10 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - On an archived repo, a real run stops before any write. Test: [a real run on an archived repo stops before any write](test/run.test.mjs)
 - On an archived repo, a dry run also stops. Test: [a dry run on an archived repo stops with the same message](test/run.test.mjs)
 
+### Plan report
+
+- The plan gives each change under `Changes:`, each request with no change under `No change:`, each warning under `Warnings:` and each note under `Notes:`. Test: [a dry run puts a workflow warning under the Warnings heading](test/run.test.mjs)
+
 ### A rerun keeps the installed ruleset
 
 - It keeps the approvals. Test: [a bare rerun keeps the approvals of the installed ruleset](test/run.test.mjs)

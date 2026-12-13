@@ -2595,3 +2595,38 @@ test('the ruleset list gives each rule, the approvals, the merge methods and the
 test('the ruleset list names each bypass actor', () => {
   assert.deepEqual(rulesetLines({ method: 'PUT', path: RULESET_PATH, body: { ...rulesetBody({ checks: [], approvals: 0 }), bypass_actors: [TEAM_BYPASS] } })[2], `  bypass actors: ${TEAM_BYPASS.actor_type} ${TEAM_BYPASS.actor_id} (${TEAM_BYPASS.bypass_mode})`)
 })
+
+const PLAN_HEADINGS = ['Changes:', 'No change:', 'Warnings:', 'Notes:']
+
+const headingOf = (lines, wanted) => {
+  const index = lines.findIndex((line) => wanted.test(line))
+  assert.ok(index >= 0, `${wanted}\n---\n${lines.join('\n')}`)
+  return lines.slice(0, index).findLast((line) => PLAN_HEADINGS.includes(line))
+}
+
+test('a dry run puts each change under the Changes heading', () => {
+  const lines = runWith(baseRoutes(), [REPO, '--dry-run']).lines
+  for (const pattern of [/^Add in a PR: /, /^PATCH repos\/octo\/app: allow_squash_merge/, /^POST repos\/octo\/app\/rulesets: /]) assert.equal(headingOf(lines, pattern), 'Changes:', String(pattern))
+})
+
+test('a dry run puts each request with no change under the No change heading', () => {
+  const lines = runWith(fullBaselineRoutes(), [REPO, '--dry-run']).lines
+  assert.equal(headingOf(lines, /: no change$/), 'No change:')
+  assert.equal(headingOf(lines, /^The repo has every template file\.$/), 'No change:')
+})
+
+test('a dry run puts a workflow warning under the Warnings heading', () => {
+  const lines = runWith(withWorkflow('on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n'), [REPO, '--dry-run']).lines
+  assert.equal(headingOf(lines, /no permissions: block/), 'Warnings:')
+})
+
+test('a dry run puts a note under the Notes heading', () => {
+  const lines = runWith(baseRoutes(), [REPO, '--dry-run']).lines
+  assert.equal(headingOf(lines, /^After the run, Dependabot can open one security PR/), 'Notes:')
+})
+
+test('a dry run gives each heading in the order changes, no change, warnings, notes', () => {
+  const lines = runWith(withWorkflow('on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n'), [REPO, '--dry-run']).lines
+  const found = lines.filter((line) => PLAN_HEADINGS.includes(line))
+  assert.deepEqual(found, ['Changes:', 'Warnings:', 'Notes:'])
+})
