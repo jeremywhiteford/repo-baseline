@@ -4,7 +4,7 @@ The command adds files and changes the repo settings on GitHub. A diagram in the
 
 ## Files
 
-The command adds each file below that the repo does not have, in one PR. It never changes a file that is already there.
+The command adds each file below that the repo does not have, in one PR. It never changes a file that is already there. A file at another path that GitHub reads also counts. For example, `.github/CONTRIBUTING.md`, `docs/SECURITY.md`, `PULL_REQUEST_TEMPLATE.md` and `.github/dependabot.yaml` count.
 
 | File | Purpose |
 |---|---|
@@ -23,6 +23,7 @@ If the repo already has a `Conventional Commits` job that runs on pull requests,
 The command adds a ruleset named `baseline` on the default branch. A new ruleset has no bypass, so it applies to admins too.
 
 - Changes need a PR. By default the PR needs no approvals.
+- With `--approvals` of 1 or more, a new push dismisses the old approvals. A person other than the author of the last push must approve the PR. A rerun keeps the installed values of these two settings. Give `--reset` to set them again.
 - Review thread resolution is on, so a PR merges only after a person resolves each review thread.
 - Squash merge is the only merge method, and history stays linear. A repo that allows only rebase merge can keep it. See [Keep rebase merge](#keep-rebase-merge).
 - Force pushes and branch deletion are blocked.

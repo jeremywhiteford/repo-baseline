@@ -76,3 +76,18 @@ test('names the request and not the gh install when the gh output is too large',
   const { spawn } = recordingSpawn(spawnResult({ status: null, error: Object.assign(new Error('spawnSync gh ENOBUFS'), { code: 'ENOBUFS' }) }))
   assert.throws(() => ghWith(spawn)('GET', 'repos/octo/app/contents/big.yml'), (error) => error.message.includes('GET repos/octo/app/contents/big.yml') && !error.message.includes('Install the GitHub CLI'))
 })
+
+test('shows the gh error text when gh fails with no HTTP status', () => {
+  const stderr = 'To get started with GitHub CLI, please run:  gh auth login\n'
+  const { spawn } = recordingSpawn(spawnResult({ status: 4, stderr }))
+  assert.throws(() => ghWith(spawn)('GET', 'repos/octo/app'), /gh failed on GET repos\/octo\/app: To get started with GitHub CLI, please run: {2}gh auth login$/)
+})
+
+test('keeps a 404 as a failed result with the status 404', () => {
+  const { spawn } = recordingSpawn(spawnResult({ status: 1, stdout: '{"message":"Not Found"}', stderr: 'gh: Not Found (HTTP 404)\n' }))
+  assert.equal(ghWith(spawn)('GET', 'repos/octo/app').status, 404)
+})
+
+test('falls back to stderr when stdout is text that is not JSON', () => {
+  assert.equal(errorMessage('not json {', 'gh: Bad Gateway (HTTP 502)\n'), 'gh: Bad Gateway (HTTP 502)')
+})

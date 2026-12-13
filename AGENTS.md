@@ -48,6 +48,7 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 
 - A dry run sends no write. Test: [a dry run reads the repo but changes nothing](test/run.test.mjs)
 - The command adds only the missing template files. Test: [keeps only the template files that the target repo does not have](test/template.test.mjs)
+- A template file at another path that GitHub accepts counts as present. Test: [does not add a template file that the repo has at another path that GitHub accepts](test/run.test.mjs)
 - No PR when the repo has each template file. Test: [opens no PR when the repo already has every template file](test/run.test.mjs)
 - A real run sends only the writes that the plan shows as a change. Test: [sends only the writes that the plan shows as a change on a real run](test/run.test.mjs)
 - A failed request names the steps that succeeded and the steps that remain. Test: [names the steps that succeeded and the steps that remain when a request fails](test/run.test.mjs)
@@ -75,6 +76,7 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - It keeps the bypass actors. Test: [a rerun keeps the bypass actors of the installed ruleset](test/run.test.mjs)
 - It keeps the enforcement. Test: [a rerun keeps the installed enforcement evaluate or disabled](test/run.test.mjs)
 - It keeps the review thread resolution and the enforcement on create. Test: [a rerun keeps the review thread resolution that the owner turned off](test/rulesets.test.mjs)
+- With `--approvals`, it keeps the installed stale approval and last push settings. Test: [a rerun with approvals keeps the stale approval and last push settings of the installed ruleset](test/run.test.mjs)
 - With bypass actors and no other change, it shows `no change` for the ruleset. Test: [a dry run shows no change on the ruleset when the installed ruleset has bypass actors and evaluate enforcement](test/run.test.mjs)
 - A dry run shows the bypass actors and the enforcement that it keeps. Test: [a dry run shows the bypass actors and the enforcement that a rerun keeps](test/run.test.mjs)
 - With bypass actors, a dry run and a real run send the same ruleset request. Test: [a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors](test/run.test.mjs)
@@ -83,6 +85,9 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 
 - A run with `--reset` sends no bypass actor and the enforcement `active`. Test: [a rerun with the reset flag sends no bypass actor and active enforcement](test/run.test.mjs)
 - A first run does the same. Test: [a first run sends no bypass actor and active enforcement](test/run.test.mjs)
+- With `--approvals` of 1 or more, a first run turns on `dismiss_stale_reviews_on_push` and `require_last_push_approval`. Test: [a first run with approvals dismisses stale approvals and needs an approval of the last push](test/run.test.mjs)
+- A run with `--reset` and `--approvals` of 1 or more does the same. Test: [a rerun with the reset flag and approvals turns on the stale approval and last push settings](test/run.test.mjs)
+- A dry run with `--reset` names these two settings when they change. Test: [a dry run with the reset flag and approvals names the stale approval and last push settings that it turns on](test/run.test.mjs)
 - A dry run with `--reset` names each bypass actor that the write removes. Test: [a dry run with the reset flag names each bypass actor that the ruleset write removes](test/run.test.mjs)
 - A dry run with `--reset` names the enforcement change. Test: [a dry run with the reset flag names the enforcement that the ruleset write changes](test/run.test.mjs)
 - A dry run with `--reset` names the review thread resolution and the enforcement on create that change. Test: [a dry run with the reset flag names the review thread resolution that it turns on](test/rulesets.test.mjs)
@@ -143,6 +148,10 @@ A collaborator who can merge to the default branch controls the workflows and th
 ### This guide
 
 - The command does not add this guide to a target repo. Test: [the command does not add the agents guide to a target repo](test/agents.test.mjs)
+
+### Fake `gh`
+
+- The fake `gh` fails each request that has no route. A test gives a `null` route, or a route from `absentRoutes()`, for each path that GitHub answers with HTTP 404. Test: [the fake gh fails a read that has no route](test/run.test.mjs)
 
 No test proves that the fake `gh` routes match the real GitHub API.
 

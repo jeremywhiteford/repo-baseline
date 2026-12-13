@@ -1,3 +1,5 @@
+import { parseYaml } from './yaml.mjs'
+
 const JOBS = /^jobs:\s*(#.*)?$/
 const JOB_KEY = /^\s*(['"]?)([\w-]+)\1:\s*(\{.*|#.*)?$/
 const NAME = /^\s*name:\s*(.+)$/
@@ -39,7 +41,7 @@ const jobName = ({ key, lines }) => {
   return name ? cleanValue(NAME.exec(name)[1]) : key
 }
 
-export function jobNames(workflowText) {
+const lineJobNames = (workflowText) => {
   const lines = jobsBlock(splitLines(workflowText))
   return lines.length ? splitJobs(lines).map(jobName) : []
 }
@@ -59,7 +61,7 @@ const onBlock = (lines) => {
   return { inline: ON.exec(rest[start])[1], block: end === -1 ? after : after.slice(0, end) }
 }
 
-const hasTrigger = (workflowText, inlinePattern, entryPattern) => {
+const lineHasTrigger = (workflowText, inlinePattern, entryPattern) => {
   const { inline, block } = onBlock(splitLines(workflowText))
   const value = inline.replace(LEADING_COMMENT, '').replace(COMMENT, '').trim()
   if (value) return inlinePattern.test(value)
@@ -67,10 +69,53 @@ const hasTrigger = (workflowText, inlinePattern, entryPattern) => {
   return block.some((line) => indent(line) === keyIndent && entryPattern.test(line))
 }
 
+const NOT_PARSED = Symbol('not parsed')
+
+const parsedWorkflow = (workflowText) => {
+  try {
+    return parseYaml(workflowText)
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error
+    return NOT_PARSED
+  }
+}
+
+const field = (node, key) => (node instanceof Map ? node.get(key) : undefined)
+
+const parsedJobName = ([key, job]) => {
+  const name = field(job, 'name')
+  return typeof name === 'string' ? name : key
+}
+
+const parsedJobNames = (workflow) => {
+  const jobs = field(workflow, 'jobs')
+  return jobs instanceof Map ? [...jobs].map(parsedJobName) : []
+}
+
+export function jobNames(workflowText) {
+  const workflow = parsedWorkflow(workflowText)
+  return workflow === NOT_PARSED ? lineJobNames(workflowText) : parsedJobNames(workflow)
+}
+
+const triggerNames = (on) => {
+  if (typeof on === 'string') return [on]
+  if (Array.isArray(on)) return on
+  return on instanceof Map ? [...on.keys()] : []
+}
+
+const hasTrigger = (workflowText, events, { inline, entry }) => {
+  const workflow = parsedWorkflow(workflowText)
+  if (workflow === NOT_PARSED) return lineHasTrigger(workflowText, inline, entry)
+  return triggerNames(field(workflow, 'on')).some((name) => events.includes(name))
+}
+
+const MERGE_GROUP_EVENTS = ['merge_group']
+const PULL_REQUEST_EVENTS = ['pull_request', 'pull_request_target']
+
 export function hasMergeGroupTrigger(workflowText) {
-  return hasTrigger(workflowText, MERGE_GROUP, MERGE_GROUP_ENTRY)
+  return hasTrigger(workflowText, MERGE_GROUP_EVENTS, { inline: MERGE_GROUP, entry: MERGE_GROUP_ENTRY })
 }
 
 export function hasPullRequestTrigger(workflowText) {
-  return hasTrigger(workflowText, PULL_REQUEST, PULL_REQUEST_ENTRY)
+  return hasTrigger(workflowText, PULL_REQUEST_EVENTS, { inline: PULL_REQUEST, entry: PULL_REQUEST_ENTRY })
 }

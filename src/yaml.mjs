@@ -9,14 +9,19 @@ const QUOTED_KEY_END = /^\s*:(?:\s+|$)(.*)$/
 const BLOCK_SCALAR = /^[|>][-+0-9]*\s*(#.*)?$/
 const FLOW_START = /^["'{[]/
 const FLOW_INDICATOR = /[,[\]{}]/
+const FLOW_COLLECTION = /^[[{]/
+const FLOW_END = /^\s*[\]}]/
 const FLOW_PLAIN_END = /[\s,[\]{}]/
 const SPACE_OR_COMMENT = /(?:\s+|#[^\n]*)*/y
 const INLINE_COMMENT = /(^|\s)#.*$/
 const LINE_BREAK = /(?<![ \t])[ \t]*\n[ \t]*|\n[ \t]*/g
 const SINGLE_BODY = /^((?:[^']|'')*)'/
 const DOUBLE_BODY = /^((?:[^"\\]|\\[\s\S])*)"/
-const ESCAPE = /\\([\s\S])/g
-const ESCAPES = { '\\': '\\', '"': '"', '/': '/', ' ': ' ', n: '\n', t: '\t', r: '\r', 0: '\0' }
+const DOUBLE_PART = /\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|\n[ \t]*|[\s\S])|[^\\]+/g
+const ESCAPES = { 0: '\0', a: '\x07', b: '\b', t: '\t', '\t': '\t', n: '\n', v: '\v', f: '\f', r: '\r', e: '\x1b', ' ': ' ', '"': '"', '/': '/', '\\': '\\', N: '\x85', _: '\xa0', L: '\u2028', P: '\u2029' }
+const HEX_ESCAPE = /^[xuU]./
+const ESCAPED_LINE_BREAK = /^\n/
+const MAX_CODE_POINT = 0x10ffff
 const ANCHOR = /^&([^\s,[\]{}]+)(?:\s+|$)/
 const ALIAS = /^\*([^\s,[\]{}]+)/
 const ANCHOR_NAME = /^&([^\s,[\]{}]+)/
@@ -89,17 +94,29 @@ const peek = (reader) => reader.text[reader.position]
 
 const fold = (text) => text.replace(LINE_BREAK, ' ')
 
-const unescape = (text, number) => text.replace(ESCAPE, (_, char) => (char in ESCAPES ? ESCAPES[char] : fail(number, `the escape \\${char} is not supported`)))
+const codePoint = (escape, number) => {
+  const value = Number.parseInt(escape.slice(1), 16)
+  if (value > MAX_CODE_POINT) fail(number, `the escape \\${escape} is not a Unicode code point`)
+  return String.fromCodePoint(value)
+}
+
+const unescapeOne = (escape, number) => {
+  if (HEX_ESCAPE.test(escape)) return codePoint(escape, number)
+  if (ESCAPED_LINE_BREAK.test(escape)) return ''
+  return escape in ESCAPES ? ESCAPES[escape] : fail(number, `the escape \\${escape} is not supported`)
+}
+
+const unescape = (text, number) => text.replace(DOUBLE_PART, (part, escape) => (escape === undefined ? fold(part) : unescapeOne(escape, number)))
 
 const readQuotedBody = (reader, body) => {
   const match = body.exec(reader.text.slice(reader.position + 1))
   if (!match) fail(reader.number, 'a quoted scalar is not closed')
   reader.position += match[0].length + 1
-  return fold(match[1])
+  return match[1]
 }
 
 const readQuoted = (reader) =>
-  peek(reader) === "'" ? readQuotedBody(reader, SINGLE_BODY).replaceAll("''", "'") : unescape(readQuotedBody(reader, DOUBLE_BODY), reader.number)
+  peek(reader) === "'" ? fold(readQuotedBody(reader, SINGLE_BODY)).replaceAll("''", "'") : unescape(readQuotedBody(reader, DOUBLE_BODY), reader.number)
 
 const endsFlowPlain = (text, index) => {
   const char = text[index]
@@ -233,11 +250,18 @@ const readBlockScalar = (state, parent) => {
   return lines.map((line) => line.raw.slice(Math.min(indent, line.indent))).join('\n')
 }
 
+const takeFlowEnd = (state, text, parent) => {
+  const line = current(state)
+  if (!FLOW_COLLECTION.test(text) || !line || line.indent !== parent || !FLOW_END.test(line.raw)) return []
+  state.index += 1
+  return [line]
+}
+
 const parseInlineValue = (state, text, parent) => {
   const { number } = current(state)
   state.index += 1
   if (BLOCK_SCALAR.test(text)) return readBlockScalar(state, parent)
-  const continuation = takeDeeper(state, parent).map((line) => line.raw)
+  const continuation = [...takeDeeper(state, parent), ...takeFlowEnd(state, text, parent)].map((line) => line.raw)
   return parseValueText([text, ...continuation].join('\n'), number, state.anchors)
 }
 

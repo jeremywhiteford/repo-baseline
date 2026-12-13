@@ -29,11 +29,13 @@ const scanText = (context, path, text) => {
 const scanFile = (context, file) =>
   file.encoding === 'none' ? [`${file.path} (over 1 MB, not scanned)`] : scanText(context, file.path, decode(file.content))
 
+const actionFile = (folder, name) => (folder ? `${folder}/${name}` : name)
+
 const scanLocalAction = (context, reference) => {
   const folder = reference.slice(2).replace(/\/$/, '')
   if (context.visited.has(folder)) return []
   context.visited.add(folder)
-  const file = readFile(context, `${folder}/action.yml`) ?? readFile(context, `${folder}/action.yaml`)
+  const file = readFile(context, actionFile(folder, 'action.yml')) ?? readFile(context, actionFile(folder, 'action.yaml'))
   return file ? scanFile(context, file) : [`${reference} (no action.yml)`]
 }
 
@@ -123,8 +125,12 @@ export const pushWarning = (risks, { enforcement, bypassActors }) => {
   return [bypassBlocks(bypassActors, pushers)]
 }
 
+const MATRIX_SUFFIX = /^ \(.+\)$/
+
+const reportsCheck = (job, check) => check === job || (check.startsWith(job) && MATRIX_SUFFIX.test(check.slice(job.length)))
+
 export const mergeGroupWarning = (checks, jobs) => {
-  const missing = checks.filter((check) => !jobs.includes(check))
+  const missing = checks.filter((check) => !jobs.some((job) => reportsCheck(job, check)))
   if (!missing.length) return []
   return [`The merge queue waits for each required check, but no workflow with a merge_group trigger has a job with this name: ${missing.join(', ')}. Add the merge_group trigger to the workflow of each check.`]
 }

@@ -51,7 +51,7 @@ export function parseArgs(argv) {
     } else if (arg === '--approvals') {
       options.approvals = parseApprovals(argv[index + 1])
       index += 1
-    } else if (arg.startsWith('--')) throw usageError(`Unknown option: ${arg}`)
+    } else if (arg.startsWith('-')) throw usageError(`Unknown option: ${arg}`)
     else if (options.repo) throw usageError('Give only one repo.')
     else options.repo = arg
   }

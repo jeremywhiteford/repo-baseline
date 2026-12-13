@@ -29,8 +29,29 @@ test('parses a flow mapping that spans lines', () => {
   assert.deepEqual(parseYaml('a: {\n    b: c, # note\n    d: e\n  }\n'), map([['a', map([['b', 'c'], ['d', 'e']])]]))
 })
 
+test('parses a flow sequence that closes at the indent of its key', () => {
+  assert.deepEqual(parseYaml('with:\n  args: [\n    a,\n    b\n  ]\n  next: c\n'), map([['with', map([['args', ['a', 'b']], ['next', 'c']])]]))
+})
+
+test('parses a flow mapping that closes at the indent of its key', () => {
+  assert.deepEqual(parseYaml('a: {\n  b: c\n}\nd: e\n'), map([['a', map([['b', 'c']])], ['d', 'e']]))
+})
+
 test('parses double-quoted and single-quoted scalars', () => {
   assert.deepEqual(parseYaml(`a: "x \\"y\\" #z"\nb: 'it''s'\n`), map([['a', 'x "y" #z'], ['b', "it's"]]))
+})
+
+test('reads each escape that YAML 1.2 defines for a double-quoted scalar', () => {
+  const text = 'a: "\\0\\a\\b\\t\\\t\\n\\v\\f\\r\\e\\ \\"\\/\\\\\\N\\_\\L\\P"\n'
+  assert.equal(parseYaml(text).get('a'), '\0\x07\b\t\t\n\v\f\r\x1b "/\\\x85\xa0\u2028\u2029')
+})
+
+test('reads the hex and Unicode escapes of a double-quoted scalar', () => {
+  assert.equal(parseYaml('a: "\\x41\\u00e9\\U0001F600"\n').get('a'), 'A\u00e9\u{1F600}')
+})
+
+test('joins the lines at an escaped line break in a double-quoted scalar', () => {
+  assert.equal(parseYaml('a: "one\\\n    two"\n').get('a'), 'onetwo')
 })
 
 test('parses quoted keys in block and flow mappings', () => {
@@ -105,7 +126,9 @@ rejects('rejects a duplicate key in a flow mapping', 'a: {b: 1, b: 2}\n', /dupli
 rejects('rejects indentation with a tab', 'a:\n\tb: c\n', /line 2: tab/)
 rejects('rejects a complex key', '? a\n: b\n', /line 1: complex keys/)
 rejects('rejects a line indented deeper than its siblings', 'a:\n    b: 1\n  c: 2\n', /line 3: .*indent/)
-rejects('rejects an unknown escape in a double-quoted scalar', 'a: "\\u0061"\n', /escape/)
+rejects('rejects an unknown escape in a double-quoted scalar', 'a: "\\q"\n', /line 1: the escape \\q is not supported/)
+rejects('rejects a hex escape with too few digits', 'a: "\\x4"\n', /line 1: the escape \\x is not supported/)
+rejects('rejects a code point above the Unicode range', 'a: "\\U00110000"\n', /line 1: the escape \\U00110000 is not a Unicode code point/)
 rejects('rejects text after a flow mapping', 'a: {b: c} d\n', /line 1: /)
 rejects('rejects a quoted scalar that is not closed', 'a: "b\n', /not closed/)
 

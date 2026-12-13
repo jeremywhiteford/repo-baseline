@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { compareFiles, readTemplateFiles, withoutSection } from '../src/template.mjs'
-import { fakeGh } from './fake-gh.mjs'
+import { absentRoutes, fakeGh } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -18,6 +18,7 @@ const encode = (text) => Buffer.from(text).toString('base64')
 const template = (path) => readTemplateFiles().find((file) => file.path === path).content
 
 const repoRoutes = (visibility = 'public') => ({
+  ...absentRoutes(),
   [`GET ${BASE}`]: { default_branch: 'main', visibility, permissions: { admin: true } },
   [`GET ${BASE}/git/ref/heads/main`]: { object: { sha: 'head-sha' } },
   [`GET ${BASE}/rulesets`]: [],

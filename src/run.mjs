@@ -1,10 +1,10 @@
 import { actionsCheck, parseArgs } from './args.mjs'
 import { isStale, pendingFor, pullRequestSteps } from './pulls.mjs'
-import { KEEP_REBASE, KEEP_SQUASH, isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
+import { isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
 import { applyRequests, readFile, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
-import { RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
-import { compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
+import { KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
+import { acceptedPaths, compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 import { TITLE_WORKFLOW, actionsCheckNames, mergeGroupWarning, ownTitleNote, permissionsWarning, pushWarning, readWorkflows, scanWorkflows, titleCheckNote, titleCheckStatus, titleJobPaths, titlePlan } from './workflows.mjs'
 
 const AUTO_MERGE_WORKFLOW = '.github/workflows/dependabot-auto-merge.yml'
@@ -47,7 +47,7 @@ const templateFilesFor = ({ hasRulesets, isPublic, methods }) =>
 
 const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic, methods }) => {
   const files = templateFilesFor({ hasRulesets, isPublic, methods })
-  const existing = new Set(files.filter((file) => readFile({ gh, repo, branch }, file.path)).map((file) => file.path))
+  const existing = new Set(files.filter((file) => acceptedPaths(file.path).some((path) => readFile({ gh, repo, branch }, path))).map((file) => file.path))
   return missingFiles(files, existing)
 }
 
@@ -160,7 +160,11 @@ const queuePlan = (state, kept, mergeQueue) => {
   return { wanted, queued: wanted && canMergeQueue(state, kept.mergeQueue) }
 }
 
-const rulesFor = (kept, { required, approvals, queued, methods }) => ({ checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: kept.reviews, otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict, skipOnCreate: kept.skipOnCreate })
+const PUSH_REVIEWS = { dismiss_stale_reviews_on_push: true, require_last_push_approval: true }
+
+const reviewsFor = (kept, { approvals, installed }) => (!installed && approvals > 0 ? PUSH_REVIEWS : kept.reviews)
+
+const rulesFor = (kept, { required, approvals, queued, methods, installed }) => ({ checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: reviewsFor(kept, { approvals, installed }), otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: kept.strict, skipOnCreate: kept.skipOnCreate })
 
 const autoMergePlan = (state, { kept, required, classic, candidates }) => {
   const gated = kept.checks.length + required.length + classic.checks.length > 0
@@ -187,9 +191,10 @@ const planWarnings = ({ risks, queueJobs }, { kept, queued, checks }) => {
 const planWithRulesets = (gh, { repo, checks, approvals, mergeQueue, reset, keep }, basics) => {
   const { state, methods, rulesets, scan, title, required, settings, actions, security } = basics
   const kept = keptRules(gh, repo, rulesets, { reset, branch: state.branch })
-  const policy = findBaseline(rulesets) && !reset ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
+  const installed = Boolean(findBaseline(rulesets)) && !reset
+  const policy = installed ? { enforcement: kept.enforcement, bypassActors: kept.bypassActors } : undefined
   const queue = queuePlan(state, kept, mergeQueue)
-  const rules = rulesFor(kept, { required, approvals, queued: queue.queued, methods })
+  const rules = rulesFor(kept, { required, approvals, queued: queue.queued, methods, installed })
   const classic = readClassicProtection(gh, repo, state.branch)
   const merge = autoMergePlan(state, { kept, required, classic, candidates: title.candidates })
   const pending = pendingFor(gh, repo, state.branch, merge.files)

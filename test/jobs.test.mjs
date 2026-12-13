@@ -103,3 +103,20 @@ test('reads a job name with a long run of spaces in linear time', () => {
 test('reads an on value with a long run of spaces in linear time', () => {
   assert.ok(isFast(() => hasPullRequestTrigger(`on: push${SPACES}x\n`)))
 })
+
+test('reads a job name that is a folded block scalar', () => {
+  assert.deepEqual(jobNames(workflow('  build:\n    name: >-\n      Build\n    runs-on: x\n')), ['Build'])
+})
+
+test('finds the merge_group trigger in a flow sequence that spans lines', () => {
+  assert.equal(hasMergeGroupTrigger(triggered('on: [\n    push,\n    merge_group\n  ]')), true)
+})
+
+test('reads the job names from the lines of a workflow that the parser rejects', () => {
+  assert.deepEqual(jobNames(workflow('  a:\n    name: Lint\n    if: !cancelled()\n')), ['Lint'])
+})
+
+test('finds the triggers from the lines of a workflow that the parser rejects', () => {
+  const text = triggered('on: [pull_request, merge_group]\nenv:\n  x: !tag y')
+  assert.deepEqual([hasPullRequestTrigger(text), hasMergeGroupTrigger(text)], [true, true])
+})

@@ -7,7 +7,7 @@ import { TEMPLATE_PATHS, readTemplateFiles } from '../src/template.mjs'
 import { USAGE, parseArgs } from '../src/args.mjs'
 import { run } from '../src/run.mjs'
 import { errorMessage } from '../src/gh.mjs'
-import { fakeGh, writesOf } from './fake-gh.mjs'
+import { absentRoutes, fakeGh, writesOf } from './fake-gh.mjs'
 
 const REPO = 'octo/app'
 const BASE = `repos/${REPO}`
@@ -16,6 +16,7 @@ const SHA = 'a'.repeat(40)
 const encode = (text) => Buffer.from(text).toString('base64')
 
 const baseRoutes = () => ({
+  ...absentRoutes(),
   [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', permissions: { admin: true } },
   ['GET user']: { login: 'octocat' },
   [`GET ${BASE}/git/ref/heads/main`]: { object: { sha: 'head-sha' } },
@@ -45,6 +46,11 @@ const writeRoutes = () => ({
 test('the fake gh fails a write that has no route', () => {
   const { gh } = fakeGh({})
   assert.throws(() => gh('PUT', `${BASE}/unknown`, {}), /no route for PUT repos\/octo\/app\/unknown/)
+})
+
+test('the fake gh fails a read that has no route', () => {
+  const { gh } = fakeGh({})
+  assert.throws(() => gh('GET', `${BASE}/unknown`), /no route for GET repos\/octo\/app\/unknown/)
 })
 
 test('the fake gh answers a null route with HTTP 404', () => {
@@ -96,6 +102,10 @@ test('rejects a missing repo, a bad repo name and a check with no name', () => {
   }
 })
 
+test('names an unknown short option and does not read it as the repo', () => {
+  assert.throws(() => parseArgs([REPO, '-v']), /^Error: Unknown option: -v\n/)
+})
+
 test('stops with a clear error when the repo has no commits', () => {
   const routes = { ...baseRoutes(), [`GET ${BASE}/git/ref/heads/main`]: null }
   assert.throws(() => runWith(routes), /has no commits/)
@@ -126,6 +136,22 @@ const failingOn = (routes, match, failure) => {
 test('shows the no-commits message when GitHub says the repo is empty', () => {
   const { gh } = failingOn(baseRoutes(), (method, path) => path === `${BASE}/git/ref/heads/main`, { status: 409, message: 'Git Repository is empty.' })
   assert.throws(() => run([REPO, '--dry-run'], { gh, log: () => {} }), /has no commits/)
+})
+
+const failsWith500 = (path) => failingOn(baseRoutes(), (method, requestPath) => method === 'GET' && requestPath === path, { status: 500, message: 'Server Error' })
+
+const runFailing = ({ gh }) => run([REPO, '--dry-run'], { gh, log: () => {} })
+
+test('stops and names the request when a read fails with a status other than 404', () => {
+  assert.throws(() => runFailing(failsWith500(BASE)), /^Error: GET repos\/octo\/app failed with HTTP 500: Server Error$/)
+})
+
+test('stops and names the request when the default branch read fails with a status other than 404 or 409', () => {
+  assert.throws(() => runFailing(failsWith500(`${BASE}/git/ref/heads/main`)), /^Error: GET repos\/octo\/app\/git\/ref\/heads\/main failed with HTTP 500: Server Error$/)
+})
+
+test('stops and names the request when the classic branch protection read fails with a status other than 403 or 404', () => {
+  assert.throws(() => runFailing(failsWith500(`${BASE}/branches/main/protection`)), /^Error: GET repos\/octo\/app\/branches\/main\/protection failed with HTTP 500: Server Error$/)
 })
 
 const privateRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'private', permissions: { admin: true } } })
@@ -225,10 +251,12 @@ const ENCODED_RELEASE = 'release%231'
 
 const releaseBranchRoutes = () => ({
   ...baseRoutes(),
+  ...absentRoutes(RELEASE_BRANCH),
   [`GET ${BASE}`]: { default_branch: RELEASE_BRANCH, visibility: 'public', permissions: { admin: true } },
   [`GET ${BASE}/git/ref/heads/${ENCODED_RELEASE}`]: { object: { sha: 'head-sha' } },
   [`GET ${BASE}/git/ref/heads/repo-baseline`]: { object: { sha: 'old-commit' } },
   [`GET ${BASE}/pulls?head=octo%3Arepo-baseline&state=open`]: [],
+  [`GET ${BASE}/compare/${ENCODED_RELEASE}...repo-baseline`]: null,
 })
 
 const releaseBranchPaths = () => runWith(releaseBranchRoutes(), [REPO, '--dry-run']).calls.map((call) => call.path)
@@ -267,13 +295,31 @@ test('opens no PR when the repo already has every template file', () => {
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
 })
 
+const OTHER_ACCEPTED_PATHS = [
+  ['CONTRIBUTING.md', '.github/CONTRIBUTING.md'],
+  ['CONTRIBUTING.md', 'docs/CONTRIBUTING.md'],
+  ['SECURITY.md', '.github/SECURITY.md'],
+  ['SECURITY.md', 'docs/SECURITY.md'],
+  ['.github/pull_request_template.md', '.github/PULL_REQUEST_TEMPLATE.md'],
+  ['.github/pull_request_template.md', 'pull_request_template.md'],
+  ['.github/pull_request_template.md', 'PULL_REQUEST_TEMPLATE.md'],
+  ['.github/pull_request_template.md', 'docs/pull_request_template.md'],
+  ['.github/pull_request_template.md', 'docs/PULL_REQUEST_TEMPLATE.md'],
+  ['.github/dependabot.yml', '.github/dependabot.yaml'],
+]
+
+test('does not add a template file that the repo has at another path that GitHub accepts', () => {
+  const added = OTHER_ACCEPTED_PATHS.filter(([template, path]) => treePaths(runWith({ ...baseRoutes(), [`GET ${BASE}/contents/${path}?ref=main`]: { content: encode('') } }).writes).includes(template))
+  assert.deepEqual(added, [])
+})
+
 test('creates the baseline ruleset when the repo has none', () => {
   const { writes } = runWith(baseRoutes())
   assert.ok(writes.some((call) => call.method === 'POST' && call.path === `${BASE}/rulesets`))
 })
 
 test('updates the existing baseline ruleset in place', () => {
-  const routes = { ...baseRoutes(), [`GET ${BASE}/rulesets`]: [listedRuleset(7, 'baseline')] }
+  const routes = { ...baseRoutes(), [`GET ${BASE}/rulesets`]: [listedRuleset(7, 'baseline')], [`GET ${BASE}/rulesets/7`]: null }
   const { writes } = runWith(routes)
   assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/7`))
 })
@@ -285,7 +331,7 @@ const FULL_PAGE = Array.from({ length: 30 }, (_, index) => listedRuleset(100 + i
 const withSecondPage = (secondPage, extra = {}) => ({ ...baseRoutes(), [`GET ${BASE}/rulesets`]: FULL_PAGE, [`GET ${BASE}/rulesets?page=2`]: secondPage, ...extra })
 
 test('finds the baseline ruleset on the second page of the rulesets list', () => {
-  const { writes } = runWith(withSecondPage([listedRuleset(7, 'baseline')]))
+  const { writes } = runWith(withSecondPage([listedRuleset(7, 'baseline')], { [`GET ${BASE}/rulesets/7`]: null }))
   assert.ok(writes.some((call) => call.method === 'PUT' && call.path === `${BASE}/rulesets/7`))
   assert.equal(writes.some((call) => call.method === 'POST' && call.path === `${BASE}/rulesets`), false)
 })
@@ -301,6 +347,7 @@ const rulesetDetail = (include, exclude = []) => ({ target: 'branch', enforcemen
 const withOtherRuleset = (listed, detail) => ({
   ...baseRoutes(),
   [`GET ${BASE}/rulesets`]: [listedRuleset(7, 'baseline'), listed],
+  [`GET ${BASE}/rulesets/7`]: null,
   [`GET ${BASE}/rulesets/${listed.id}`]: detail,
 })
 
@@ -395,6 +442,7 @@ const withBaselineBranch = (openPulls) => ({
   ...baseRoutes(),
   [`GET ${BASE}/git/ref/heads/repo-baseline`]: { object: { sha: 'old-commit' } },
   [`GET ${BASE}/pulls?head=octo%3Arepo-baseline&state=open`]: openPulls,
+  [`GET ${BASE}/compare/main...repo-baseline`]: null,
 })
 
 test('keeps the open baseline PR and still applies the settings on a second run', () => {
@@ -520,6 +568,7 @@ const STATE_AFTER_WRITE = {
   [`POST ${BASE}/git/refs`]: (routes, { body }) => ({
     [`GET ${BASE}/git/ref/heads/${body.ref.replace('refs/heads/', '')}`]: { object: { sha: body.sha } },
     [`GET ${BASE}/compare/main...${body.ref.replace('refs/heads/', '')}`]: comparison(routes, body.sha),
+    [`GET ${openPullsPath(body.ref.replace('refs/heads/', ''))}`]: [],
   }),
   [`POST ${BASE}/pulls`]: (routes, { body }, data) => ({ [`GET ${openPullsPath(body.head)}`]: [{ html_url: data.html_url, title: body.title, base: { ref: body.base }, head: { ref: body.head } }] }),
   [`PATCH ${BASE}`]: (routes, { body }) => ({ [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], ...body } }),
@@ -743,8 +792,8 @@ const failingAutoMerge = (routes) => failingOn(routes, (method, path, body) => i
 const allowingAutoMerge = (routes) => ({ ...routes, [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], allow_auto_merge: true } })
 
 const withOnlyMissing = (routes, missing) => ({
-  ...Object.fromEntries(TEMPLATE_PATHS.filter((path) => path !== missing).map((path) => [`GET ${BASE}/contents/${path}?ref=main`, { content: encode('x') }])),
   ...routes,
+  ...Object.fromEntries(TEMPLATE_PATHS.filter((path) => path !== missing).map((path) => [`GET ${BASE}/contents/${path}?ref=main`, routes[`GET ${BASE}/contents/${path}?ref=main`] ?? { content: encode('x') }])),
 })
 
 test('defers auto-merge when the ruleset requires no check', () => {
@@ -804,7 +853,8 @@ test('adds the left-out auto-merge workflow in a new PR once a check is required
 })
 
 test('opens no second PR for the auto-merge workflow while the baseline PR is open', () => {
-  const routes = { ...withBaselineBranch([pullRequest()]), ...withOnlyMissing(allowingAutoMerge(withTitleWorkflow(TITLE_JOB)), AUTO_MERGE_WORKFLOW) }
+  const titleWorkflow = `GET ${BASE}/contents/${TITLE_WORKFLOW}?ref=main`
+  const routes = withOnlyMissing(allowingAutoMerge({ ...withBaselineBranch([pullRequest()]), [titleWorkflow]: withTitleWorkflow(TITLE_JOB)[titleWorkflow] }), AUTO_MERGE_WORKFLOW)
   const { writes } = runWith(routes)
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
 })
@@ -894,9 +944,9 @@ test('a dry run shows the rename warning', () => {
 
 const withWorkflow = (text, extra = {}) => ({
   ...baseRoutes(),
+  ...extra,
   [`GET ${BASE}/contents/.github/workflows?ref=main`]: [{ name: 'ci.yml', path: '.github/workflows/ci.yml' }],
   [`GET ${BASE}/contents/.github/workflows/ci.yml?ref=main`]: { content: encode(text) },
-  ...extra,
 })
 
 const locksActions = (writes) => writes.some((call) => call.path === `${BASE}/actions/permissions`)
@@ -912,6 +962,7 @@ test('keeps action permissions when a local action calls an unpinned action', ()
 
 test('reads a local action from action.yaml when it has no action.yml', () => {
   const routes = withWorkflow('- uses: ./tools/setup\n', {
+    [`GET ${BASE}/contents/tools/setup/action.yml?ref=main`]: null,
     [`GET ${BASE}/contents/tools/setup/action.yaml?ref=main`]: { content: encode('- uses: third/party@v1\n') },
   })
   const { lines } = runWith(routes)
@@ -924,9 +975,21 @@ test('locks action permissions when each local action uses only pinned GitHub ac
 })
 
 test('keeps action permissions and names a local action that does not exist', () => {
-  const { writes, lines } = runWith(withWorkflow('- uses: ./.github/actions/gone\n'))
+  const gone = { [`GET ${BASE}/contents/.github/actions/gone/action.yml?ref=main`]: null, [`GET ${BASE}/contents/.github/actions/gone/action.yaml?ref=main`]: null }
+  const { writes, lines } = runWith(withWorkflow('- uses: ./.github/actions/gone\n', gone))
   assert.equal(locksActions(writes), false)
   assert.ok(lines.some((line) => line.includes('./.github/actions/gone')))
+})
+
+test('reads the action at the repo root for uses ./', () => {
+  const routes = withWorkflow('- uses: ./\n', { [`GET ${BASE}/contents/action.yml?ref=main`]: { content: encode(`- uses: actions/checkout@${SHA}\n`) } })
+  const { writes, lines } = runWith(routes)
+  assert.deepEqual({ locks: locksActions(writes), named: lines.some((line) => line.includes('./ (no action.yml)')) }, { locks: true, named: false })
+})
+
+test('reads the action at the repo root from action.yaml when it has no action.yml', () => {
+  const routes = withWorkflow('- uses: ./\n', { [`GET ${BASE}/contents/action.yml?ref=main`]: null, [`GET ${BASE}/contents/action.yaml?ref=main`]: { content: encode('- uses: third/party@v1\n') } })
+  assert.ok(runWith(routes).lines.some((line) => line.includes('third/party@v1')))
 })
 
 test('does not look for an action file behind a local reusable workflow', () => {
@@ -1260,6 +1323,14 @@ test('leaves the title workflow out of the baseline PR when a workflow the repo 
   assert.ok(paths.includes(TITLE_SCRIPT))
 })
 
+test('leaves the title workflow out when the Conventional Commits job name is a folded block scalar', () => {
+  const routes = {
+    ...withOwnTitleJob(),
+    [`GET ${BASE}/contents/${OWN_TITLE_PATH}?ref=main`]: { content: encode('on:\n  pull_request:\njobs:\n  title:\n    name: >-\n      Conventional Commits\n    runs-on: ubuntu-latest\n') },
+  }
+  assert.equal(treePaths(runWith(routes).writes).includes(TITLE_WORKFLOW), false)
+})
+
 test('requires the title check that a workflow the repo wrote reports', () => {
   assert.deepEqual(requiredChecks(runWith(withOwnTitleJob()).writes), [TITLE_CHECK])
 })
@@ -1353,6 +1424,16 @@ test('names each check that no workflow with a merge_group trigger defines', () 
 test('does not name a check whose job is in a workflow with a merge_group trigger', () => {
   const line = warningLine(queueLines(queueRoutes('on: [pull_request, merge_group]')), QUEUE_WARNING)
   assert.ok(line.includes(': Lint.'), line)
+})
+
+test('does not name a matrix check whose job is in a workflow with a merge_group trigger', () => {
+  const lines = queueLines(queueRoutes('on: [pull_request, merge_group]'), [REPO, '--merge-queue', '--check', 'Tests (ubuntu-latest, 22)', '--dry-run'])
+  assert.equal(warningLine(lines, QUEUE_WARNING), undefined)
+})
+
+test('names a check that only starts with the name of a job in a workflow with a merge_group trigger', () => {
+  const lines = queueLines(queueRoutes('on: [pull_request, merge_group]'), [REPO, '--merge-queue', '--check', 'Tests extra', '--dry-run'])
+  assert.ok(warningLine(lines, QUEUE_WARNING)?.includes(': Tests extra.'))
 })
 
 test('gives no merge_group warning without the merge queue flag', () => {
@@ -1644,6 +1725,34 @@ test('a rerun with the reset flag uses only the flags of the run', () => {
 
 test('a rerun with an approval count replaces the installed approvals', () => {
   assert.equal(ruleOf(rerunRules(['--approvals', '0']), 'pull_request').parameters.required_approving_review_count, 0)
+})
+
+const PUSH_REVIEW_FIELDS = ['dismiss_stale_reviews_on_push', 'require_last_push_approval']
+
+const pushReviews = (rules) => PUSH_REVIEW_FIELDS.map((field) => ruleOf(rules, 'pull_request').parameters[field])
+
+const firstRunRules = (flags) => runWith(baseRoutes(), [REPO, ...flags]).writes.find((call) => call.path === `${BASE}/rulesets`).body.rules
+
+test('a first run with approvals dismisses stale approvals and needs an approval of the last push', () => {
+  assert.deepEqual(pushReviews(firstRunRules(['--approvals', '1'])), [true, true])
+})
+
+test('a first run with no approvals leaves the stale approval and last push settings off', () => {
+  assert.deepEqual(pushReviews(firstRunRules(['--approvals', '0'])), [false, false])
+})
+
+test('a rerun with the reset flag and approvals turns on the stale approval and last push settings', () => {
+  assert.deepEqual(pushReviews(rerunRules(['--reset', '--approvals', '2'])), [true, true])
+})
+
+test('a rerun with approvals keeps the stale approval and last push settings of the installed ruleset', () => {
+  assert.deepEqual(pushReviews(rerunRules(['--approvals', '3'])), [false, false])
+})
+
+test('a dry run with the reset flag and approvals names the stale approval and last push settings that it turns on', () => {
+  const { lines } = runWith(rerunRoutes([CUSTOM_CHECK]), [REPO, '--reset', '--approvals', '2', '--dry-run'])
+  const line = lines.find((entry) => entry.startsWith('Changes the baseline ruleset: ')) ?? ''
+  assert.deepEqual(PUSH_REVIEW_FIELDS.filter((field) => !line.includes(`pull_request.${field} (false -> true)`)), [], line)
 })
 
 test('a rerun with a check adds it to the installed checks', () => {
@@ -2178,13 +2287,13 @@ test('a dry run also stops when the installed ruleset does not cover the default
 })
 
 test('a star pattern does not match a default branch name that has a slash', () => {
-  const routes = { ...scopedRoutes(['refs/heads/*']), [`GET ${BASE}`]: { ...fullBaselineRepo(), default_branch: 'team/main' } }
+  const routes = { ...scopedRoutes(['refs/heads/*']), [`GET ${BASE}`]: { ...fullBaselineRepo(), default_branch: 'team/main' }, ...absentRoutes('team/main') }
   routes[`GET ${BASE}/git/ref/heads/team/main`] = { object: { sha: 'head-sha' } }
   assert.throws(() => runWith(routes, [REPO, '--dry-run']), /does not cover the default branch team\/main/)
 })
 
 test('a double star pattern matches a default branch name that has a slash', () => {
-  const routes = { ...scopedRoutes(['refs/heads/**']), [`GET ${BASE}`]: { ...fullBaselineRepo(), default_branch: 'team/main' } }
+  const routes = { ...scopedRoutes(['refs/heads/**']), [`GET ${BASE}`]: { ...fullBaselineRepo(), default_branch: 'team/main' }, ...absentRoutes('team/main') }
   routes[`GET ${BASE}/git/ref/heads/team/main`] = { object: { sha: 'head-sha' } }
   assert.doesNotThrow(() => runWith(routes, [REPO, '--dry-run']))
 })
