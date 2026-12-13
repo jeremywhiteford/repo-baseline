@@ -287,9 +287,10 @@ The `baseline` ruleset can block the revert PR. For example, a rerun requires th
 
 3. Do [step 7](#7-restore-the-ruleset). It removes the required checks of the baseline.
 
-4. Get the merge commit of the baseline PR.
+4. Get the merge commit of the baseline PR. The first command shows the number of the merged PR. Give that number to the second command.
 
    ```sh
+   gh api "repos/$R/pulls?head=${R%%/*}:repo-baseline&state=closed" --jq '.[] | select(.title == "ci: add the repo baseline" and .merged_at != null) | .number'
    gh api repos/$R/pulls/<number> --jq .merge_commit_sha
    ```
 
