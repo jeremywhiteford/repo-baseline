@@ -493,7 +493,7 @@ for (const [index, failed] of PULL_WRITES.entries()) {
     const error = captureError(() => run([REPO], { gh, log: () => {} }))
     const applied = PULL_WRITES.slice(0, index).join(', ') || 'none'
     assert.match(error.message, new RegExp(`Applied: ${applied.replaceAll('/', '\\/')}\\.\\n`))
-    assert.match(error.message, new RegExp(`Not applied: ${PULL_WRITES.slice(index).join(', ')}, PATCH ${BASE} \\([^\\n]*POST ${BASE}/rulesets\\.\\n`))
+    assert.match(error.message, new RegExp(`Not applied: ${PULL_WRITES.slice(index).join(', ')}, PATCH ${BASE} \\([^\\n]*POST ${BASE}/rulesets, [^\\n]*\\.\\n`))
   })
 }
 
@@ -587,6 +587,30 @@ test('a retry after a failed ruleset request opens no second baseline PR and tur
   const { writes } = runWith(afterWrites(baseRoutes(), writesOf(calls)), [REPO, '--check', 'Tests'])
   assert.equal(writes.some((call) => call.path === `${BASE}/pulls`), false)
   assert.ok(writes.findIndex(isAutoMerge) > writes.findIndex(isRulesetWrite))
+})
+
+test('sends the baseline ruleset write before the Actions and security writes', () => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
+  assert.deepEqual(writes.map((call) => `${call.method} ${call.path}`), [
+    ...PULL_WRITES,
+    `PATCH ${BASE}`,
+    `PUT ${BASE}/vulnerability-alerts`,
+    `PUT ${BASE}/automated-security-fixes`,
+    `POST ${BASE}/rulesets`,
+    `PATCH ${BASE}`,
+    `PUT ${BASE}/actions/permissions/workflow`,
+    `PUT ${BASE}/actions/permissions`,
+    `PUT ${BASE}/actions/permissions/selected-actions`,
+    `PATCH ${BASE}`,
+    `PUT ${BASE}/private-vulnerability-reporting`,
+    `PATCH ${BASE}/code-scanning/default-setup`,
+  ])
+})
+
+test('a failed CodeQL write leaves the baseline ruleset and auto-merge applied', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PATCH' && path === `${BASE}/code-scanning/default-setup`, { status: 403, message: 'Forbidden' })
+  const error = captureError(() => run([REPO, '--check', 'Tests'], { gh, log: () => {} }))
+  assert.match(error.message, new RegExp(`Applied: [^\\n]*POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
 test('rejects a second repo argument', () => {

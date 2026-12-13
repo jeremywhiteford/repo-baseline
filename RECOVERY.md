@@ -13,14 +13,16 @@ The CLI sends only the writes that the plan does not show as `no change`.
 | Write | When the CLI sends it | Restore step |
 |---|---|---|
 | Commit, branch `repo-baseline`, and the baseline PR | The repo does not have each template file | [Step 8](#8-close-the-baseline-pr-before-it-merges) or [step 9](#9-revert-the-baseline-pr-after-it-merges) |
-| `PATCH repos/<repo>` with the merge, wiki and Projects settings | Always, without the fields that `--keep` keeps | [Step 4](#4-restore-the-repo-settings) |
-| `PUT .../vulnerability-alerts` | Always | [Step 5](#5-restore-the-security-settings) |
-| `PUT .../automated-security-fixes` | The repo has no Renovate config | [Step 5](#5-restore-the-security-settings) |
-| `PUT .../actions/permissions/workflow` | Always | [Step 6](#6-restore-the-actions-permissions) |
-| `PUT .../actions/permissions` and `.../selected-actions` | No workflow breaks the action rules | [Step 6](#6-restore-the-actions-permissions) |
-| `PATCH repos/<repo>` with `security_and_analysis`, `PUT .../private-vulnerability-reporting`, and `PATCH .../code-scanning/default-setup` | Public repo | [Step 5](#5-restore-the-security-settings) |
-| `POST .../rulesets` or `PUT .../rulesets/<id>` | The repo allows rulesets | [Step 7](#7-restore-the-ruleset) |
-| `PATCH repos/<repo>` with `allow_auto_merge` | A ruleset or classic branch protection requires a check | [Step 4](#4-restore-the-repo-settings) |
+| `PATCH repos/<repo>` with the merge, wiki and Projects settings | A value differs, without the fields that `--keep` keeps | [Step 4](#4-restore-the-repo-settings) |
+| `PUT .../vulnerability-alerts` | The alerts are off | [Step 5](#5-restore-the-security-settings) |
+| `PUT .../automated-security-fixes` | The fixes are off, and the repo has no Renovate config | [Step 5](#5-restore-the-security-settings) |
+| `POST .../rulesets` or `PUT .../rulesets/<id>` | The repo allows rulesets, and the ruleset differs | [Step 7](#7-restore-the-ruleset) |
+| `PATCH repos/<repo>` with `allow_auto_merge` | Auto-merge is off, and a ruleset or classic branch protection requires a check | [Step 4](#4-restore-the-repo-settings) |
+| `PUT .../actions/permissions/workflow` | A value differs | [Step 6](#6-restore-the-actions-permissions) |
+| `PUT .../actions/permissions` and `.../selected-actions` | A value differs, and no workflow breaks the action rules | [Step 6](#6-restore-the-actions-permissions) |
+| `PATCH repos/<repo>` with `security_and_analysis`, `PUT .../private-vulnerability-reporting`, and `PATCH .../code-scanning/default-setup` | Public repo, and a value differs | [Step 5](#5-restore-the-security-settings) |
+
+Releases after v0.3.13 send the writes in the order of the table. The writes after the ruleset are optional. If one of them fails, the ruleset is already in place. Earlier releases send the ruleset and `allow_auto_merge` after the other settings.
 
 The CLI reads the classic branch protection, but it does not write it.
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { GITHUB_ACTIONS_APP_ID, RULESET_NAME, TITLE_CHECK, autoMergeRequest, mergeMethods, rulesetBody, settingsRequests } from '../src/settings.mjs'
+import { GITHUB_ACTIONS_APP_ID, RULESET_NAME, TITLE_CHECK, autoMergeRequest, mergeMethods, optionalRequests, rulesetBody, settingsRequests } from '../src/settings.mjs'
 
 const requestFor = (requests, method, path) => requests.find((r) => r.method === method && r.path === path)
 
@@ -106,27 +106,32 @@ test('Dependabot alerts stay on without the security updates request', () => {
 })
 
 test('workflows get a read-only token that cannot approve PRs', () => {
-  const requests = settingsRequests('o/r', { isPublic: false, lockActions: false })
+  const requests = optionalRequests('o/r', { isPublic: false, lockActions: false })
   const { body } = requestFor(requests, 'PUT', 'repos/o/r/actions/permissions/workflow')
   assert.deepEqual(body, { default_workflow_permissions: 'read', can_approve_pull_request_reviews: false })
 })
 
 test('a locked repo allows only GitHub-owned actions pinned to a SHA', () => {
-  const requests = settingsRequests('o/r', { isPublic: false, lockActions: true })
+  const requests = optionalRequests('o/r', { isPublic: false, lockActions: true })
   assert.equal(requestFor(requests, 'PUT', 'repos/o/r/actions/permissions').body.sha_pinning_required, true)
   assert.equal(requestFor(requests, 'PUT', 'repos/o/r/actions/permissions/selected-actions').body.github_owned_allowed, true)
 })
 
 test('an unlocked repo keeps its current action permissions', () => {
-  const requests = settingsRequests('o/r', { isPublic: false, lockActions: false })
+  const requests = optionalRequests('o/r', { isPublic: false, lockActions: false })
   assert.equal(requestFor(requests, 'PUT', 'repos/o/r/actions/permissions'), undefined)
 })
 
 test('secret scanning and push protection are turned on only for public repos', () => {
   const hasScanning = (isPublic) =>
-    settingsRequests('o/r', { isPublic, lockActions: true }).some((r) => r.body?.security_and_analysis)
+    optionalRequests('o/r', { isPublic, lockActions: true }).some((r) => r.body?.security_and_analysis)
   assert.equal(hasScanning(true), true)
   assert.equal(hasScanning(false), false)
+})
+
+test('the repo settings hold no Actions or security write, so the ruleset write can come before them', () => {
+  const paths = settingsRequests('o/r', { keep: [] }).map((r) => r.path)
+  assert.deepEqual(paths, ['repos/o/r', 'repos/o/r/vulnerability-alerts', 'repos/o/r/automated-security-fixes'])
 })
 
 test('the repo settings leave auto-merge to its own request', () => {
@@ -140,14 +145,14 @@ test('the auto-merge request turns on auto-merge for the repo', () => {
 
 test('private vulnerability reporting is turned on only for public repos', () => {
   const hasReporting = (isPublic) =>
-    Boolean(requestFor(settingsRequests('o/r', { isPublic, lockActions: true }), 'PUT', 'repos/o/r/private-vulnerability-reporting'))
+    Boolean(requestFor(optionalRequests('o/r', { isPublic, lockActions: true }), 'PUT', 'repos/o/r/private-vulnerability-reporting'))
   assert.equal(hasReporting(true), true)
   assert.equal(hasReporting(false), false)
 })
 
 test('code scanning default setup with CodeQL is turned on only for public repos', () => {
   const defaultSetup = (isPublic) =>
-    requestFor(settingsRequests('o/r', { isPublic, lockActions: true }), 'PATCH', 'repos/o/r/code-scanning/default-setup')
+    requestFor(optionalRequests('o/r', { isPublic, lockActions: true }), 'PATCH', 'repos/o/r/code-scanning/default-setup')
   assert.deepEqual(defaultSetup(true).body, { state: 'configured' })
   assert.equal(defaultSetup(false), undefined)
 })
