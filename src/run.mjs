@@ -222,6 +222,7 @@ export function run(argv, { gh, log }) {
   const described = readStates(gh, steps)
   reportPlan(log, described, steps)
   if (options.dryRun) return
-  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), options.repo, pullRequestSteps(gh, options.repo, steps, log))
+  const firstSteps = pullRequestSteps(gh, options.repo, steps, log)
+  applyRequests(gh, described.filter(needsWrite).map(({ request }) => request), { repo: options.repo, log, firstSteps })
   log(`Applied the baseline to ${options.repo}.`)
 }

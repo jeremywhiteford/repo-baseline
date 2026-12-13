@@ -613,6 +613,53 @@ test('a failed CodeQL write leaves the baseline ruleset and auto-merge applied',
   assert.match(error.message, new RegExp(`Applied: [^\\n]*POST ${BASE}/rulesets, PATCH ${BASE} \\(allow_auto_merge\\)`))
 })
 
+const ACTIONS_LOCK = `${BASE}/actions/permissions`
+const SELECTED_ACTIONS = `${BASE}/actions/permissions/selected-actions`
+const ACTIONS_POLICY_FAILURE = { status: 409, message: 'Conflict' }
+
+const actionsPolicyOn = (lockPath, routes = baseRoutes()) => failingOn(routes, (method, path) => method === 'PUT' && path === lockPath, ACTIONS_POLICY_FAILURE)
+
+const runUnderActionsPolicy = (lockPath, routes) => {
+  const { gh, calls } = actionsPolicyOn(lockPath, routes)
+  const lines = []
+  run([REPO], { gh, log: (line) => lines.push(line) })
+  return { lines, writes: writesOf(calls) }
+}
+
+const namesActionsPolicy = (lines) => lines.some((line) => /organization or enterprise policy controls the Actions permissions/.test(line))
+
+test('finishes the run when GitHub answers 409 to the Actions permissions write', () => {
+  const { lines } = runUnderActionsPolicy(ACTIONS_LOCK)
+  assert.equal(lines.at(-1), `Applied the baseline to ${REPO}.`)
+})
+
+test('skips the selected actions write when GitHub answers 409 to the Actions permissions write', () => {
+  const { writes } = runUnderActionsPolicy(ACTIONS_LOCK)
+  assert.equal(writes.some((call) => call.path === SELECTED_ACTIONS), false)
+})
+
+test('sends the writes after the Actions lock when GitHub answers 409 to the Actions permissions write', () => {
+  const { writes } = runUnderActionsPolicy(ACTIONS_LOCK)
+  assert.ok(writes.some((call) => call.path === `${BASE}/code-scanning/default-setup`))
+})
+
+test('names the org or enterprise policy when GitHub answers 409 to an Actions lock write', () => {
+  for (const lockPath of [ACTIONS_LOCK, SELECTED_ACTIONS]) {
+    assert.ok(namesActionsPolicy(runUnderActionsPolicy(lockPath).lines), lockPath)
+  }
+})
+
+test('does not name a skipped Actions lock write as applied when a later write fails', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PUT' && (path === ACTIONS_LOCK || path === `${BASE}/private-vulnerability-reporting`), ACTIONS_POLICY_FAILURE)
+  const error = captureError(() => run([REPO], { gh, log: () => {} }))
+  assert.doesNotMatch(error.message, new RegExp(`Applied: [^\\n]*PUT ${ACTIONS_LOCK}[,.]`))
+})
+
+test('still stops when GitHub answers 409 to a write other than an Actions lock write', () => {
+  const { gh } = failingOn(baseRoutes(), (method, path) => method === 'PUT' && path === `${BASE}/actions/permissions/workflow`, ACTIONS_POLICY_FAILURE)
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 409/)
+})
+
 test('rejects a second repo argument', () => {
   assert.throws(() => parseArgs([REPO, 'octo/other']), /one repo/)
 })
