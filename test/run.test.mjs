@@ -96,6 +96,10 @@ test('rejects a missing repo, a bad repo name and a check with no name', () => {
   }
 })
 
+test('names an unknown short option and does not read it as the repo', () => {
+  assert.throws(() => parseArgs([REPO, '-v']), /^Error: Unknown option: -v\n/)
+})
+
 test('stops with a clear error when the repo has no commits', () => {
   const routes = { ...baseRoutes(), [`GET ${BASE}/git/ref/heads/main`]: null }
   assert.throws(() => runWith(routes), /has no commits/)
