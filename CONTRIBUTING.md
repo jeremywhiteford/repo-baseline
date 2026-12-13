@@ -20,6 +20,8 @@ The tests use a fake `gh`, so they make no calls to GitHub.
 node --test 'test/*.test.mjs'
 ```
 
+The suite takes about 140 s. [AGENTS.md](AGENTS.md) maps the code and links each guarantee to its test. The [integration scenarios](test/integration/README.md) run the CLI on real repos.
+
 ## How a run works
 
 The diagram shows the control flow of `run()` in `src/run.mjs`. The dotted part happens after the run, when you merge the baseline PR.
@@ -53,8 +55,8 @@ flowchart TD
 6. With `--dry-run`, the run stops here.
 7. If template files are missing, `pullRequestSteps()` gives the steps that commit them to the `repo-baseline` branch and open the baseline PR. When the branch has the baseline commit and no open baseline PR, the only step opens the PR. It opens no PR when the branch has a different head commit.
 8. `applyRequests()` sends each changed request to GitHub. It does not wait for the baseline PR.
-9. `titleCheckStatus()` reads `.github/workflows/conventional-commits.yml` on the default branch. The ruleset requires the `Conventional Commits` check only when that workflow is there and has a job named `Conventional Commits`, because a required check with no job blocks each PR.
-10. The first run adds the workflow in the baseline PR. Merge the PR, then run the command again to require the check.
+9. `titleCheckStatus()` reads `.github/workflows/conventional-commits.yml` on the default branch. `titlePlan()` also counts a job named `Conventional Commits` that runs on pull requests in any other workflow on the default branch. The ruleset requires the `Conventional Commits` check only when one of these workflows has that job, because a required check with no job blocks each PR.
+10. When no workflow has the job, the first run adds the title workflow in the baseline PR. Merge the PR, then run the command again to require the check. When another workflow has the job, the baseline PR leaves out the title workflow, and the first run requires the check.
 
 ## Change a template file
 
@@ -79,3 +81,7 @@ node .github/scripts/check-conventional-title.mjs 'fix: correct the total'
 ```
 
 Fill in the PR template. End the PR body with `Closes #<issue>` to close the issue when the PR merges.
+
+## Make a release
+
+[RELEASING.md](RELEASING.md) gives the release steps.
