@@ -37,7 +37,9 @@ flowchart TD
   G --> H[Print the plan]
   H --> I{"--dry-run?"}
   I -- yes --> J([Stop with no writes])
-  I -- no --> K{Files to add?}
+  I -- no --> R{"Answer y, or --yes?"}
+  R -- no --> S([Stop with no writes])
+  R -- yes --> K{Files to add?}
   K -- yes --> L[Open the baseline PR]
   K -- no --> M[Write the settings and the ruleset]
   L --> M
@@ -52,7 +54,7 @@ flowchart TD
 3. `plan()` reads the repo, the default branch, the rulesets, the template files and the workflows.
 4. `plan()` builds the list of requests. `settingsRequests()` gives the repo settings, and `rulesetBody()` gives the body of the `baseline` ruleset.
 5. `readStates()` reads the current value of each request. `reportPlan()` prints the plan, with `no change` for each request that GitHub already matches.
-6. With `--dry-run`, the run stops here.
+6. With `--dry-run`, the run stops here. Otherwise `confirm()` asks the user to apply the plan. Only `y` or `yes` goes on. `--yes` skips the question, and a run with no terminal needs it.
 7. If template files are missing, `pullRequestSteps()` gives the steps that commit them to the `repo-baseline` branch and open the baseline PR. When the branch has the baseline commit and no open baseline PR, the only step opens the PR. It opens no PR when the branch has a different head commit.
 8. `applyRequests()` sends each changed request to GitHub. It does not wait for the baseline PR.
 9. `titleCheckStatus()` reads `.github/workflows/conventional-commits.yml` on the default branch. `titlePlan()` also counts a job named `Conventional Commits` that runs on pull requests in any other workflow on the default branch. The ruleset requires the `Conventional Commits` check only when one of these workflows has that job, because a required check with no job blocks each PR.

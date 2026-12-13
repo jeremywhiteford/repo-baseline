@@ -12,7 +12,7 @@ A run changes three things on GitHub:
 - **Settings.** The command turns on squash merge, Dependabot, and the security features of your GitHub plan. It also limits which actions GitHub Actions can run. [What it changes](docs/what-it-changes.md) gives each setting.
 - **Files.** The command opens the baseline PR with the missing workflow and contributor files. It never changes a file that the repo already has.
 
-The rules and the settings change during the run. The files get to the default branch only when you merge the baseline PR. A preview (`--dry-run`) shows each change and sends no write.
+The rules and the settings change during the run. The files get to the default branch only when you merge the baseline PR. A preview (`--dry-run`) shows each change and sends no write. A real run shows the same plan, then asks `Apply these N changes to owner/repo? [y/N]` before the first write.
 
 The command adds no tests for your app. To require your tests on each PR, give the check name from the CI workflow of your repo to `--check`.
 
@@ -24,7 +24,7 @@ Go to the steps for your task:
 - [Read the other docs](#documentation)
 - [Contribute to the CLI](CONTRIBUTING.md)
 
-The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it.
+The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it. Before a run adds a workflow file, the command checks the scope of a classic token and stops before any write when the scope is missing.
 
 ## Trust and verification
 
@@ -56,7 +56,7 @@ These steps start from a new public repo with a README and no workflows. For a p
    npx github:jeremywhiteford/repo-baseline#v0.3.13 owner/repo --dry-run
    ```
 
-3. Run the command. It opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
+3. Run the command. It shows the plan and asks you to apply it. Answer `y`. It then opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v0.3.13 owner/repo
@@ -68,7 +68,7 @@ These steps start from a new public repo with a README and no workflows. For a p
    gh pr merge repo-baseline --squash -R owner/repo
    ```
 
-5. Run the same command again. The ruleset then requires the `Conventional Commits` check on each PR.
+5. Run the same command again, and answer `y`. The ruleset then requires the `Conventional Commits` check on each PR.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v0.3.13 owner/repo
@@ -100,11 +100,14 @@ Before the real run, save the settings and the rulesets of the repo, so that you
    npx github:jeremywhiteford/repo-baseline#v0.3.13 owner/repo --dry-run
    ```
 
-   The plan has a line for each change, and a line for each change that the command skips. The first two lines below are an example. The third line comes from a real dry run.
+   The plan puts each line under a heading: `Changes:`, `No change:`, `Warnings:` or `Notes:`. The `Changes:` lines below are an example. The `Notes:` line comes from a real dry run.
 
    ```text
+   Changes:
    Add in a PR: CONTRIBUTING.md
    PATCH repos/owner/repo: delete_branch_on_merge: false -> true
+
+   Notes:
    Action permissions not changed because of: actions/checkout@v7 (not pinned to a full commit SHA), amannn/action-semantic-pull-request@v6 (not pinned to a full commit SHA, not owned by GitHub).
    ```
 
@@ -114,7 +117,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 
    The `baseline` ruleset also applies during the run. Read [Existing repos and monorepos](docs/existing-repos.md) for the risks to CI and release workflows.
 
-2. Fix each problem that these plan lines name, because the real run breaks the workflow or the PR:
+2. Fix each problem that these plan lines name under `Warnings:`, because the real run breaks the workflow or the PR:
 
    - `These workflows have no permissions: block`
    - `These workflows look like they push to the default branch`
@@ -122,7 +125,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 
    A `not changed because of` line does not block the run. The command skips that change until you fix the cause and run it again.
 
-   Then run the command without `--dry-run`. It applies the settings and the ruleset, and opens the baseline PR.
+   Then run the command without `--dry-run`. It shows the plan again and asks you to apply it. After you answer `y`, it applies the settings and the ruleset, and opens the baseline PR.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v0.3.13 owner/repo
@@ -146,11 +149,11 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](docs/what-it-changes.md#merge-queue). |
 | `--keep <setting>` | Leaves the repo setting as it is. Use `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, or `has_wiki`. Use `actions` to skip the action lock, so that the repo keeps its Actions permissions. Give the option on each run. See [Keep a repo setting](docs/what-it-changes.md#keep-a-repo-setting). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. See [Remove protections](docs/existing-repos.md#remove-protections). |
-| `--dry-run` | Stops after the plan, and sends no write. The plan shows each change and the body of each API request, and `no change` for each request that matches the repo. A real run shows the same plan before it sends the writes. |
+| `--dry-run` | Stops after the plan, and sends no write. The plan shows each change and the body of each API request, and `no change` for each request that matches the repo. It shows the `baseline` ruleset as a list of its rules. A real run shows the same plan, then asks before it sends the writes. Give `--yes` to apply the plan with no question. A real run with no terminal, such as a script or a CI job, stops before any write without `--yes`. |
 | `--compare` | Shows which template files in the repo are different from the current templates, and sends no write. See [Compare the template files](docs/existing-repos.md#compare-the-template-files). |
-| `--help`, `-h`, `--version` | `--help` and `-h` show the usage. `--version` shows the version. Each one stops before it reads the repo. |
+| `--help`, `-h`, `--version` | `--help` and `-h` show the usage and a line for each option. `--version` shows the version. Each one stops before it reads the repo. |
 
-The command exits with code 1 when an error occurs, and writes the message to stderr. Otherwise it exits with code 0.
+The command exits with code 1 when an error occurs, and writes the message to stderr. An answer other than `y` or `yes` to the question also stops the run with code 1 and no change. Otherwise it exits with code 0. When the repo already matches the baseline, a real run does not ask, and says so.
 
 A run without `--reset` keeps the ruleset values of earlier runs. [Run it again](docs/existing-repos.md#run-it-again) lists them.
 

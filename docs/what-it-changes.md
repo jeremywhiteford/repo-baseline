@@ -1,6 +1,6 @@
 # What it changes
 
-The command adds files and changes the repo settings on GitHub. A diagram in the contributor guide shows [how a run previews and applies these changes](../CONTRIBUTING.md#how-a-run-works).
+The command adds files and changes the repo settings on GitHub. A real run shows the plan, then asks before it applies the changes. `--yes` skips the question. A diagram in the contributor guide shows [how a run previews and applies these changes](../CONTRIBUTING.md#how-a-run-works).
 
 ## Files
 
