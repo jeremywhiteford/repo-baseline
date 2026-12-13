@@ -68,6 +68,7 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - A run with `--keep actions` still sends the workflow token permissions write. Test: [a run with --keep actions still sends the workflow token permissions write](test/run.test.mjs)
 - A dry run with `--keep actions` names the kept setting. Test: [a dry run with --keep actions names the kept Actions permissions](test/run.test.mjs)
 - An HTTP 409 on an action lock write does not stop the run. Test: [finishes the run when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
+- The command reads the HTTP status from the response, also when the gh error text has no status. Test: [gives a 409 with the errors as a string as a failed result when stderr has no HTTP status](test/gh.test.mjs)
 - After that 409, the command skips the other action lock write. Test: [skips the selected actions write when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
 - After that 409, the command sends the other writes. Test: [sends the writes after the Actions lock when GitHub answers 409 to the Actions permissions write](test/run.test.mjs)
 - After that 409, the command names the organization or enterprise policy. Test: [names the org or enterprise policy when GitHub answers 409 to an Actions lock write](test/run.test.mjs)

@@ -78,8 +78,10 @@ const fakeGh = () => {
     `const args = process.argv.slice(2)`,
     `require('node:fs').appendFileSync(process.env.FAKE_GH_LOG, JSON.stringify(args) + '\\n')`,
     `const routes = ${JSON.stringify(READ_ROUTES)}`,
+    `const head = (status) => (args.includes('--include') ? 'HTTP/2.0 ' + status + '\\r\\n\\r\\n' : '')`,
     `const body = args[2] === 'GET' ? routes[args[3]] : undefined`,
-    `if (body !== undefined) { process.stdout.write(JSON.stringify(body)); process.exit(0) }`,
+    `if (body !== undefined) { process.stdout.write(head('200 OK') + JSON.stringify(body)); process.exit(0) }`,
+    `process.stdout.write(head('404 Not Found') + '{"message":"Not Found"}')`,
     `process.stderr.write('gh: Not Found (HTTP 404)\\n')`,
     `process.exit(1)`,
   ].join('\n')

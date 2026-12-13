@@ -190,6 +190,12 @@ test('the gh shim fails the injected request without calling GitHub', () => {
   assert.equal(existsSync(calledFile), false)
 })
 
+test('the gh shim prints the HTTP 500 status line on stdout for the injected request, as gh does with --include', () => {
+  const args = ['api', '--method', 'POST', `repos/${TARGET}/rulesets`, '--input', '-', '--include']
+  const { result } = runShim({ args, input: '{}', inject: `POST repos/${TARGET}/rulesets` })
+  assert.match(result.stdout, /^HTTP\/2\.0 500 Internal Server Error\r\n/)
+})
+
 test('the gh shim refuses a write to a repo other than the scenario repo without calling GitHub', () => {
   const args = ['api', '--method', 'PATCH', `repos/${OWNER}/other`, '--input', '-']
   const { result, calledFile } = runShim({ args, input: '{}' })
