@@ -1275,6 +1275,14 @@ test('leaves the title workflow out of the baseline PR when a workflow the repo 
   assert.ok(paths.includes(TITLE_SCRIPT))
 })
 
+test('leaves the title workflow out when the Conventional Commits job name is a folded block scalar', () => {
+  const routes = {
+    ...withOwnTitleJob(),
+    [`GET ${BASE}/contents/${OWN_TITLE_PATH}?ref=main`]: { content: encode('on:\n  pull_request:\njobs:\n  title:\n    name: >-\n      Conventional Commits\n    runs-on: ubuntu-latest\n') },
+  }
+  assert.equal(treePaths(runWith(routes).writes).includes(TITLE_WORKFLOW), false)
+})
+
 test('requires the title check that a workflow the repo wrote reports', () => {
   assert.deepEqual(requiredChecks(runWith(withOwnTitleJob()).writes), [TITLE_CHECK])
 })
