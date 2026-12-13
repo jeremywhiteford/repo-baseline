@@ -660,6 +660,18 @@ test('still stops when GitHub answers 409 to a write other than an Actions lock 
   assert.throws(() => run([REPO], { gh, log: () => {} }), /HTTP 409/)
 })
 
+const archivedRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', archived: true, permissions: { admin: true } } })
+
+test('a real run on an archived repo stops before any write', () => {
+  const { gh, calls } = fakeGh(archivedRoutes())
+  assert.throws(() => run([REPO], { gh, log: () => {} }), /octo\/app is archived/)
+  assert.deepEqual(writesOf(calls), [])
+})
+
+test('a dry run on an archived repo stops with the same message', () => {
+  assert.throws(() => runWith(archivedRoutes(), [REPO, '--dry-run']), /octo\/app is archived/)
+})
+
 test('rejects a second repo argument', () => {
   assert.throws(() => parseArgs([REPO, 'octo/other']), /one repo/)
 })

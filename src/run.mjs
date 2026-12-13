@@ -122,8 +122,11 @@ const allowedMergeMethods = (repo, current, keep) => {
   return methods
 }
 
+const archivedStop = (repo) => new Error(`${repo} is archived, and GitHub refuses each change to an archived repo. The command made no change. Unarchive the repo in its settings, then run again.`)
+
 const readBasics = (gh, { repo, checks, keep }) => {
   const state = repoState(gh, repo)
+  if (state.archived) throw archivedStop(repo)
   const methods = allowedMergeMethods(repo, state.current, keep)
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const templateFiles = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic, methods })

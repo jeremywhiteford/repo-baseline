@@ -44,7 +44,7 @@ export const repoState = (gh, repo) => {
   const branch = info.default_branch
   const head = branch && readHead(gh, repo, branch)
   if (!head) throw new Error(`${repo} has no commits. Create it with a README first, for example gh repo create --add-readme.`)
-  return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public', current: info }
+  return { branch, headSha: head.object.sha, isPublic: info.visibility === 'public', archived: info.archived === true, current: info }
 }
 
 export const decode = (content) => Buffer.from(content, 'base64').toString('utf8')
