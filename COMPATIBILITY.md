@@ -1,12 +1,12 @@
 # Compatibility results
 
-This file lists the repo types that a person ran the CLI on, the release, and the result. Last check: 2026-12-12.
+This file lists the repo types that a person ran the CLI on, the release, and the result. Last check: 2026-12-13.
 
 ## Results
 
 The table keeps the latest result for each scenario. The [full table at v0.3.12](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.12/COMPATIBILITY.md#results) has each earlier run.
 
-Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. The two Integration workflow rows ran on Node 24, with the `gh` of the GitHub Actions runner. "Free plan" means a personal account on the GitHub Free plan. "Pro plan" means a personal account on a plan that allows a ruleset on a private repo. "Org plan" means an organization plan that allows a ruleset on a private repo. Unless a row names an established repo, each test repo held synthetic content only.
+Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. The v0.4.0 rows used gh 2.107.0. The two Integration workflow rows ran on Node 24, with the `gh` of the GitHub Actions runner. "Free plan" means a personal account on the GitHub Free plan. "Pro plan" means a personal account on a plan that allows a ruleset on a private repo. "Org plan" means an organization plan that allows a ruleset on a private repo. Unless a row names an established repo, each test repo held synthetic content only.
 
 | Scenario | Tag | Date | Plan limits | Result |
 |---|---|---|---|---|
@@ -38,9 +38,10 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. The two 
 | Established private org repo that allows only rebase merge | v0.3.10 | 2026-12-12 | Org plan | Pass. A rerun keeps the up-to-date setting. [Keep rebase merge](docs/what-it-changes.md#keep-rebase-merge) |
 | Rerun on public and private repos already at the baseline | v0.3.10 | 2026-12-11 | Free plan and org plan | Pass. Each request shows `no change`. |
 | Existing org repos with a second ruleset, public and private | v0.3.10 | 2026-12-11 | Org plan | Pass. Both rulesets stay the same. |
-| Rerun on two repos at the baseline: a private repo on the Free plan, and a private org repo with a second ruleset | v0.3.13 | 2026-12-12 | Free plan repo: no ruleset. Org plan repo | Pass. On each repo, each request shows `no change`, and the state stays the same. On the org repo, both rulesets stay. |
-| Integration workflow, all scenarios | v0.3.13 | 2026-12-12 | Free plan | Pass. [Integration run 49034727092](https://github.com/jeremywhiteford/repo-baseline/actions/runs/49034727092) |
-| Release verification | v0.3.13 | 2026-12-12 | None | Pass. The attestation and the tag name `5df5e11`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
+| New private repo on the Free plan, and a new private org repo with a second ruleset: dry run, compare, two real runs | v0.4.0 | 2026-12-13 | Free plan repo: no ruleset. Org plan repo | Pass. On each repo, the second run shows `no change` for each request and opens no second PR. On the org repo, the second ruleset stays, and `--reset --dry-run` names no removal. |
+| Real run in a terminal: answer `n`, answer `y`, no terminal without `--yes`, and `--yes` | v0.4.0 | 2026-12-13 | Free plan | Pass. The answer `n` and a run with no terminal send no write. The answer `y` and `--yes` apply the plan. |
+| Integration workflow, all scenarios | v0.4.0 | 2026-12-13 | Free plan | Pass. [Integration run 49186947300](https://github.com/jeremywhiteford/repo-baseline/actions/runs/49186947300) |
+| Release verification | v0.4.0 | 2026-12-13 | None | Pass. The attestation and the tag name `ba14fcb`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
 
 [matrix]: https://github.com/jeremywhiteford/repo-baseline/issues/104#issuecomment-7604256201
 
