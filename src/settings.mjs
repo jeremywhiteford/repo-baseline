@@ -31,6 +31,10 @@ export function mergeMethods(current, keep = []) {
   return MERGE_SETTINGS.filter(([, field]) => allowedAfterRun(field, current, keep)).map(([method]) => method)
 }
 
+export function keptMergeMethods(current, keep = []) {
+  return MERGE_SETTINGS.filter(([, field]) => keep.includes(field) && current[field] === true).map(([method]) => method)
+}
+
 const DEFAULT_MERGE_METHODS = ['squash']
 
 const withoutKept = (keep) => Object.fromEntries(Object.entries(REPO_SETTINGS).filter(([field]) => !keep.includes(field)))

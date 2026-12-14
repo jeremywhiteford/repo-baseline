@@ -2024,6 +2024,24 @@ test('a real run on a rebase-only repo stops before any write', () => {
   assert.deepEqual(stoppedWrites(rebaseOnlyRoutes(), [REPO], REBASE_STOP), [])
 })
 
+const rebaseStopMessage = (argv) => {
+  const { gh } = fakeGh(rebaseOnlyRoutes())
+  try {
+    run(argv, { gh, ...approving, log: () => {} })
+  } catch (error) {
+    return error.message
+  }
+  assert.fail('the run did not stop')
+}
+
+test('the rebase-only stop message names both keep options to stay rebase-only', () => {
+  assert.match(rebaseStopMessage([REPO, '--dry-run']), /To keep the repo rebase-only, run again with --keep allow_rebase_merge --keep allow_squash_merge\./)
+})
+
+test('the rebase-only stop message says that the rebase keep option alone also turns on squash merge', () => {
+  assert.match(rebaseStopMessage([REPO, '--dry-run']), /With --keep allow_rebase_merge alone, the run also turns on squash merge\./)
+})
+
 test('a rebase-only repo with only squash merge kept still stops before any write', () => {
   assert.deepEqual(stoppedWrites(rebaseOnlyRoutes(), [REPO, '--keep', 'allow_squash_merge'], REBASE_STOP), [])
 })
@@ -2103,6 +2121,11 @@ test('the plan names each kept merge setting and the merge methods of the rulese
   const { lines } = runWith(rebaseOnlyRerunRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS, '--dry-run'])
   assert.ok(lines.includes('Kept by --keep: allow_rebase_merge (true), allow_squash_merge (false)'))
   assert.ok(lines.includes('Merge methods of the baseline ruleset: rebase. They follow the merge settings that --keep keeps.'))
+})
+
+test('the plan names the merge methods that come from the baseline default apart from the kept ones', () => {
+  const { lines } = runWith(rebaseOnlyRoutes(), [REPO, '--keep', 'allow_rebase_merge', '--dry-run'])
+  assert.ok(lines.includes('Merge methods of the baseline ruleset: squash, rebase. Kept by --keep: rebase. From the baseline default: squash.'))
 })
 
 const APP_TITLE_CHECK = { context: TITLE_CHECK, integration_id: 9876 }
