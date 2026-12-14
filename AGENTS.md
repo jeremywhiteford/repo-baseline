@@ -148,9 +148,12 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 A rebase-only repo allows rebase merge and not squash merge.
 
 - On a rebase-only repo, a dry run and a real run stop before any write. Test: [a real run on a rebase-only repo stops before any write](test/run.test.mjs)
+- The stop message names both merge settings to keep the repo rebase-only. Test: [the rebase-only stop message names both keep options to stay rebase-only](test/run.test.mjs)
+- The stop message says that `--keep allow_rebase_merge` alone also turns on squash merge. Test: [the rebase-only stop message says that the rebase keep option alone also turns on squash merge](test/run.test.mjs)
 - A run with only `--keep allow_squash_merge` also stops. Test: [a rebase-only repo with only squash merge kept still stops before any write](test/run.test.mjs)
 - With both merge settings kept, the run sends no merge setting, and the ruleset allows only rebase merge. Test: [a rebase-only repo with both merge settings kept gets a rebase-only ruleset and no merge setting change](test/run.test.mjs)
 - With `--keep allow_rebase_merge`, the ruleset allows the merge methods that the repo allows after the run. Test: [a rebase-only repo with only rebase merge kept gets squash merge and a squash and rebase ruleset](test/run.test.mjs)
+- The plan names the merge methods that come from the baseline default apart from the kept ones. Test: [the plan names the merge methods that come from the baseline default apart from the kept ones](test/run.test.mjs)
 - The command never sends an empty list of merge methods. Test: [stops before any write when the kept settings leave no merge method](test/run.test.mjs)
 - The merge queue uses a merge method that the ruleset allows. Test: [a rebase-only repo with both merge settings kept names the installed squash queue method that it changes](test/run.test.mjs)
 - When the ruleset allows only rebase merge, the auto-merge workflow and CONTRIBUTING.md describe rebase merge. Test: [a rebase-only repo with both merge settings kept gets an auto-merge workflow that rebases](test/run.test.mjs)

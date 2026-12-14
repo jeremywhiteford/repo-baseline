@@ -1,7 +1,7 @@
 import { BRANCH, SCOPE_WARNING, isStale } from './pulls.mjs'
 import { readEnabled, readOptional } from './requests.mjs'
 import { actorList, bypassActor, checkSource, classicChecksLine, describeActor, otherRulesetsLine, ruleChecks, ruleParameters } from './rulesets.mjs'
-import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, uniqueChecks } from './settings.mjs'
+import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, keptMergeMethods, uniqueChecks } from './settings.mjs'
 import { TITLE_WORKFLOW } from './workflows.mjs'
 
 const NO_CODEQL = 'The command skips code scanning with CodeQL, because CodeQL on a private repo needs a paid GitHub Code Security licence.'
@@ -218,7 +218,14 @@ const enforcementLines = (described, repo) =>
 
 const keptPolicyLine = ({ enforcement, bypassActors }) => `Kept from the ${RULESET_NAME} ruleset: enforcement ${enforcement}, bypass actors ${actorList(bypassActors)}`
 
-const mergeMethodsLine = (methods) => `Merge methods of the ${RULESET_NAME} ruleset: ${methods.join(', ')}. They follow the merge settings that --keep keeps.`
+const methodSources = (methods, kept) => {
+  const defaults = methods.filter((method) => !kept.includes(method))
+  if (!defaults.length) return 'They follow the merge settings that --keep keeps.'
+  const keptPart = kept.length ? `Kept by --keep: ${kept.join(', ')}. ` : ''
+  return `${keptPart}From the baseline default: ${defaults.join(', ')}.`
+}
+
+const mergeMethodsLine = (methods, kept) => `Merge methods of the ${RULESET_NAME} ruleset: ${methods.join(', ')}. ${methodSources(methods, kept)}`
 
 const KEPT_ACTIONS = `${KEEP_ACTIONS} (the Actions permissions, with no action lock)`
 
@@ -260,7 +267,7 @@ const noteLines = (described, { state, files, pending, keep, methods, policy, re
     required.length ? requiredChecksLine(required) : null,
     classic.length ? classicChecksLine(classic) : null,
     keep.length ? keptLine(keep, state.current) : null,
-    keepsMergeSetting(keep) ? mergeMethodsLine(methods) : null,
+    keepsMergeSetting(keep) ? mergeMethodsLine(methods, keptMergeMethods(state.current, keep)) : null,
     turnsOnSecurityFixes(described) ? SECURITY_PR_NOTE : null,
     ...(state.isPublic ? [] : PRIVATE_SKIP_NOTES),
     others.length ? otherRulesetsLine(others) : null,

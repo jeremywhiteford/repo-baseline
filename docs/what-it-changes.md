@@ -128,7 +128,7 @@ The plan shows each kept setting, for example `Kept by --keep: has_projects (tru
 
 ## Keep rebase merge
 
-On a repo that allows rebase merge and not squash merge, a dry run and a real run stop before any change. The error tells you to give `--keep allow_rebase_merge`.
+On a repo that allows rebase merge and not squash merge, a dry run and a real run stop before any change. To stay rebase-only, the error tells you to give `--keep allow_rebase_merge --keep allow_squash_merge`. It also says that `--keep allow_rebase_merge` alone turns on squash merge.
 
 With a kept merge setting, the ruleset allows the merge methods that the repo allows after the run:
 

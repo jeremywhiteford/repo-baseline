@@ -113,7 +113,7 @@ const mergeChanges = (current, keep) =>
   [`${KEEP_REBASE}: true -> false`, keep.includes(KEEP_SQUASH) ? null : `${KEEP_SQUASH}: ${current.allow_squash_merge} -> true`].filter(Boolean).join(', ')
 
 const rebaseStop = (repo, current, keep) =>
-  new Error(`${repo} allows rebase merge and does not allow squash merge. The run changes the merge settings: ${mergeChanges(current, keep)}. Each branch commit then no longer lands on the default branch. The command made no change. To keep rebase merge, run again with --keep ${KEEP_REBASE}.`)
+  new Error(`${repo} allows rebase merge and does not allow squash merge. The run changes the merge settings: ${mergeChanges(current, keep)}. Each branch commit then no longer lands on the default branch. The command made no change. To keep the repo rebase-only, run again with --keep ${KEEP_REBASE} --keep ${KEEP_SQUASH}. With --keep ${KEEP_REBASE} alone, the run also turns on squash merge.`)
 
 const allowedMergeMethods = (repo, current, keep) => {
   if (isRebaseOnly(current) && !keep.includes(KEEP_REBASE)) throw rebaseStop(repo, current, keep)
