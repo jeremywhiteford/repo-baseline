@@ -2513,10 +2513,16 @@ test('a real run asks to apply the number of changes to the repo', () => {
 
 test('a real run counts the baseline PR as one change in the question', () => {
   const routes = fullBaselineRoutes()
-  delete routes[`GET ${BASE}/contents/SECURITY.md?ref=main`]
   routes[`GET ${BASE}/contents/SECURITY.md?ref=main`] = null
   const { questions } = runAsking(routes, [REPO])
-  assert.deepEqual(questions, ['Apply these 1 changes to octo/app? [y/N]'])
+  assert.deepEqual(questions, ['Apply this 1 change to octo/app? [y/N]'])
+})
+
+test('the last line of a real run with one change gives the change in the singular', () => {
+  const routes = fullBaselineRoutes()
+  routes[`GET ${BASE}/contents/SECURITY.md?ref=main`] = null
+  const { lines } = runAsking(routes, [REPO])
+  assert.equal(lines.at(-1), `Applied 1 change to ${REPO}.`)
 })
 
 test('a real run sends the writes only when the answer is y or yes in any case', () => {
