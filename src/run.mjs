@@ -131,10 +131,12 @@ const noTerminalStop = (repo) =>
 
 const isConfirmed = (answer) => CONFIRM_ANSWERS.includes(String(answer ?? '').trim().toLowerCase())
 
+const changeCount = (count) => (count === 1 ? '1 change' : `${count} changes`)
+
 const confirm = ({ repo, yes }, count, { interactive, ask }) => {
   if (yes) return
   if (!interactive) throw noTerminalStop(repo)
-  if (!isConfirmed(ask(`Apply these ${count} changes to ${repo}? [y/N]`))) throw new Error(NO_CHANGE_MADE)
+  if (!isConfirmed(ask(`Apply ${count === 1 ? 'this' : 'these'} ${changeCount(count)} to ${repo}? [y/N]`))) throw new Error(NO_CHANGE_MADE)
 }
 
 const noChangeLine = (repo, files) =>
@@ -145,7 +147,7 @@ const POLICY_REASON = 'because an organization or enterprise policy controls the
 const lockWrites = (count) => (count === 1 ? '1 action lock write' : `${count} action lock writes`)
 
 const appliedLine = (repo, changes, skipped) =>
-  skipped ? `Applied ${changes - skipped} of ${changes} changes to ${repo}. The command skipped the ${lockWrites(skipped)}, ${POLICY_REASON}.` : `Applied ${changes} changes to ${repo}.`
+  skipped ? `Applied ${changes - skipped} of ${changeCount(changes)} to ${repo}. The command skipped the ${lockWrites(skipped)}, ${POLICY_REASON}.` : `Applied ${changeCount(changes)} to ${repo}.`
 
 const archivedStop = (repo) => new Error(`${repo} is archived, and GitHub refuses each change to an archived repo. The command made no change. Unarchive the repo in its settings, then run again.`)
 
