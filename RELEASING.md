@@ -16,7 +16,7 @@ Step 9 verifies the attestation with `gh release verify`. That step needs GitHub
 
 ## Steps
 
-Replace `X.Y.Z` with the new version.
+Replace `X.Y.Z` with the new version. [ADR 11](docs/adr/0011-version-policy.md) gives the changes that need a major, a minor or a patch release.
 
 1. Open a PR that sets `version` in `package.json` to `X.Y.Z`.
 2. In the same PR, change each install command in `README.md`, `RECOVERY.md` and `docs/` to `#vX.Y.Z`. Also change these version strings to `vX.Y.Z`:
