@@ -24,7 +24,7 @@ Go to the steps for your task:
 - [Read the other docs](#documentation)
 - [Contribute to the CLI](CONTRIBUTING.md)
 
-The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/), logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it. Before a run adds a workflow file, the command checks the scope of a classic token and stops before any write when the scope is missing.
+The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/) 2.106.1 or later, logged in with admin access to the repo. [COMPATIBILITY.md](COMPATIBILITY.md) gives the `gh` versions that the tests used. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it. Before a run adds a workflow file, the command checks the scope of a classic token and stops before any write when the scope is missing.
 
 ## Trust and verification
 
