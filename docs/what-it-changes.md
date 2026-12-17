@@ -16,7 +16,7 @@ The command adds each file below that the repo does not have, in one PR. It neve
 | `CONTRIBUTING.md` | Tells contributors about the title format and the merge rules |
 | `SECURITY.md` | Tells a reporter how to send a private vulnerability report. Only a public repo gets this file. |
 
-If the repo already has a `Conventional Commits` job that runs on pull requests, the baseline PR leaves out the title workflow. The ruleset then requires the `Conventional Commits` check from the job of the repo.
+If the repo already has a `Conventional Commits` job that runs on pull requests, the baseline PR leaves out the title workflow. The ruleset then requires the `Conventional Commits` check from the job of the repo. The PR also leaves out `.github/scripts/check-conventional-title.mjs` when the repo has its own `CONTRIBUTING.md` that does not name the script.
 
 ## Ruleset
 

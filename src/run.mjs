@@ -45,6 +45,17 @@ const templateFilesFor = ({ hasRulesets, isPublic, methods }) =>
     .map((file) => (hasRulesets ? file : withoutBranchRules(file)))
     .map((file) => (rebasesOnly(methods) ? withRebaseText(file) : file))
 
+const TITLE_SCRIPT = '.github/scripts/check-conventional-title.mjs'
+
+const guideTexts = (context) => acceptedPaths(CONTRIBUTING_GUIDE).map((path) => readText(context, path)).filter((text) => text !== null)
+
+const usesTitleScript = (context) => {
+  const guides = guideTexts(context)
+  return guides.length === 0 || guides.some((text) => text.includes(TITLE_SCRIPT))
+}
+
+const withoutUnusedTitleScript = (context, files) => (usesTitleScript(context) ? files : files.filter((file) => file.path !== TITLE_SCRIPT))
+
 const filesToAdd = (gh, repo, branch, { hasRulesets, isPublic, methods }) => {
   const files = templateFilesFor({ hasRulesets, isPublic, methods })
   const existing = new Set(files.filter((file) => acceptedPaths(file.path).some((path) => readFile({ gh, repo, branch }, path))).map((file) => file.path))
@@ -158,7 +169,9 @@ const readBasics = (gh, { repo, checks, keep }) => {
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const templateFiles = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic, methods })
   const scan = scanWorkflows(gh, repo, state.branch)
-  const title = titlePlan(titleCheckStatus(gh, repo, state.branch), scan.titleJobs, templateFiles, scan.titleChecks)
+  const plan = titlePlan(titleCheckStatus(gh, repo, state.branch), scan.titleJobs, templateFiles, scan.titleChecks)
+  const skipsTitleWorkflow = plan.note !== null
+  const title = skipsTitleWorkflow ? { ...plan, candidates: withoutUnusedTitleScript({ gh, repo, branch: state.branch }, plan.candidates) } : plan
   const required = title.status === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
   const settings = settingsRequests(repo, { keep, securityFixes: renovate === null })
@@ -248,7 +261,8 @@ const compareTemplates = (gh, repo, log) => {
   const context = { gh, repo, branch: state.branch }
   const installed = installedFiles(context, files)
   const titleJobs = installed.has(TITLE_WORKFLOW) ? [] : titleJobPaths(readWorkflows(context))
-  reportComparison(log, compareFiles(titleJobs.length ? files.filter((file) => file.path !== TITLE_WORKFLOW) : files, installed))
+  const expected = titleJobs.length ? withoutUnusedTitleScript(context, files.filter((file) => file.path !== TITLE_WORKFLOW)) : files
+  reportComparison(log, compareFiles(expected, installed))
   if (titleJobs.length) log(ownTitleNote(titleJobs))
 }
 

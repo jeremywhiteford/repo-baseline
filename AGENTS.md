@@ -134,6 +134,7 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - A token with no scopes header, such as a fine-grained token, does not stop the run. Test: [a real run goes on when the gh token gives no scopes header, as a fine-grained token does](test/run.test.mjs)
 - The command never tells the user to delete the `repo-baseline` branch. Test: [does not tell the user to delete an unrelated branch with the baseline name](test/run.test.mjs)
 - When a default branch workflow has its own `Conventional Commits` job on pull requests, the PR leaves out the title workflow. Test: [leaves the title workflow out of the baseline PR when a workflow the repo wrote has a Conventional Commits job](test/run.test.mjs)
+- In that case, the PR also leaves out the title script when the contributing guide of the repo does not name it. Test: [leaves the title script out when the repo has its own title job and a guide that does not name the script](test/run.test.mjs)
 - When the repo allows auto-merge and no check is required, the PR leaves out the Dependabot auto-merge workflow. Test: [leaves the auto-merge workflow out of the baseline PR when the repo already allows auto-merge and no check is required](test/run.test.mjs)
 
 ### Repo settings

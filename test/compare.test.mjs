@@ -151,6 +151,19 @@ test('a compare run does not list the title workflow as missing when the repo ha
   assert.ok(lines.includes(`${OWN_TITLE_PATH} has a job named Conventional Commits, so the command does not add ${TITLE_WORKFLOW}.`), lines.join('\n'))
 })
 
+const TITLE_SCRIPT = '.github/scripts/check-conventional-title.mjs'
+const listsMissing = (lines, path) => lines.some((line) => line.startsWith('Missing: ') && line.includes(path))
+
+test('a compare run does not list the title script as missing when the repo has its own title job and a guide that does not name it', () => {
+  const { lines } = compareWith(withFiles(withOwnTitleJob(repoRoutes()), { 'CONTRIBUTING.md': 'Run npm test.\n' }))
+  assert.equal(listsMissing(lines, TITLE_SCRIPT), false, lines.join('\n'))
+})
+
+test('a compare run lists the title script as missing when the repo has its own title job and no guide', () => {
+  const { lines } = compareWith(withOwnTitleJob(repoRoutes()))
+  assert.ok(listsMissing(lines, TITLE_SCRIPT), lines.join('\n'))
+})
+
 test('a compare run on a rebase-only repo names the rebase versions of the merge files as same', () => {
   const routes = repoRoutes()
   routes[`GET ${BASE}`] = { ...routes[`GET ${BASE}`], allow_squash_merge: false, allow_rebase_merge: true }
