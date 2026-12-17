@@ -4,7 +4,7 @@ This runbook saves the state of a repo before a real run, and restores that stat
 
 Do step 1 before the run. Without the saved files, you cannot know the values to restore.
 
-The steps use `gh` and `jq` in bash or zsh. They cover each write of releases v0.3.6 to v0.4.0, because these releases send the same set of writes. From v0.3.7, a rerun keeps the bypass actors and the enforcement of the installed ruleset. Step 7 restores the full saved ruleset, so the steps stay the same. The [rehearsal](#rehearsal-evidence) used v0.3.6.
+The steps use `gh` and `jq` in bash or zsh. They cover each write of releases v0.3.6 to v0.4.1, because these releases send the same set of writes. From v0.3.7, a rerun keeps the bypass actors and the enforcement of the installed ruleset. Step 7 restores the full saved ruleset, so the steps stay the same. The [rehearsal](#rehearsal-evidence) used v0.3.6.
 
 ## The writes of a run
 
@@ -107,7 +107,7 @@ The CLI reads the classic branch protection, but it does not write it.
 13. Do the run, and save its output.
 
     ```sh
-    { npx github:jeremywhiteford/repo-baseline#v0.4.0 $R; } 2>&1 | tee run.txt
+    { npx github:jeremywhiteford/repo-baseline#v0.4.1 $R; } 2>&1 | tee run.txt
     ```
 
 ## 2. Find the changes that the run made
