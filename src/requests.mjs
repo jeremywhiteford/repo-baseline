@@ -23,7 +23,10 @@ export const write = (gh, { method, path, body }) => {
   return result.data
 }
 
-const ghLogin = (gh) => read(gh, 'user')?.login
+const ghLogin = (gh) => {
+  const result = gh('GET', 'user')
+  return result.ok ? result.data?.login : undefined
+}
 
 const notFoundError = (gh, repo) => {
   const login = ghLogin(gh)

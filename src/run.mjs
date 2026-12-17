@@ -170,8 +170,7 @@ const readBasics = (gh, { repo, checks, keep }) => {
   const templateFiles = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic, methods })
   const scan = scanWorkflows(gh, repo, state.branch)
   const plan = titlePlan(titleCheckStatus(gh, repo, state.branch), scan.titleJobs, templateFiles, scan.titleChecks)
-  const skipsTitleWorkflow = plan.note !== null
-  const title = skipsTitleWorkflow ? { ...plan, candidates: withoutUnusedTitleScript({ gh, repo, branch: state.branch }, plan.candidates) } : plan
+  const title = plan.skipsWorkflow ? { ...plan, candidates: withoutUnusedTitleScript({ gh, repo, branch: state.branch }, plan.candidates) } : plan
   const required = title.status === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
   const settings = settingsRequests(repo, { keep, securityFixes: renovate === null })

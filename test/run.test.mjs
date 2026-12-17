@@ -123,6 +123,18 @@ test('asks to check the name and the gh login when it cannot find the repo or th
   assert.throws(() => runWith({ ...withoutRepo(), ['GET user']: null }), /^Error: Cannot find octo\/app\. Check the name and your gh login\.$/)
 })
 
+const userReadFails = (method, path) => method === 'GET' && path === 'user'
+
+test('asks to check the name and the gh login when it cannot find the repo and GitHub refuses the gh account read', () => {
+  const { gh } = failingOn(withoutRepo(), userReadFails, { status: 403, message: 'Resource not accessible by integration' })
+  assert.throws(() => run([REPO, '--dry-run'], { gh, ...approving, log: () => {} }), /^Error: Cannot find octo\/app\. Check the name and your gh login\.$/)
+})
+
+test('names no gh account when it has no admin access and GitHub refuses the gh account read', () => {
+  const { gh } = failingOn(withoutAdmin(), userReadFails, { status: 403, message: 'Resource not accessible by integration' })
+  assert.throws(() => run([REPO, '--dry-run'], { gh, ...approving, log: () => {} }), /^Error: The gh account in use has no admin access to octo\/app\./)
+})
+
 const withoutAdmin = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', permissions: { admin: false } } })
 
 test('stops before any change when the gh account has no admin access', () => {

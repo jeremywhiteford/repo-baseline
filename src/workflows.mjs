@@ -148,8 +148,8 @@ export const ownTitleNote = (paths) =>
   `${paths.join(', ')} has a job named ${TITLE_CHECK}, so the command does not add ${TITLE_WORKFLOW}.`
 
 export const titlePlan = (status, titleJobs, candidates, titleChecks) => {
-  if (status !== 'missing' || !titleJobs.length) return { status, candidates, titleChecks, note: null }
-  return { status: 'required', candidates: candidates.filter((file) => file.path !== TITLE_WORKFLOW), titleChecks: [], note: ownTitleNote(titleJobs) }
+  if (status !== 'missing' || !titleJobs.length) return { status, candidates, titleChecks, note: null, skipsWorkflow: false }
+  return { status: 'required', candidates: candidates.filter((file) => file.path !== TITLE_WORKFLOW), titleChecks: [], note: ownTitleNote(titleJobs), skipsWorkflow: true }
 }
 
 export const titleCheckNote = (status, pending) => {
