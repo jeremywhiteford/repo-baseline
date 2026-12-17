@@ -23,9 +23,17 @@ export const write = (gh, { method, path, body }) => {
   return result.data
 }
 
+const ghLogin = (gh) => read(gh, 'user')?.login
+
+const notFoundError = (gh, repo) => {
+  const login = ghLogin(gh)
+  if (!login) return new Error(`Cannot find ${repo}. Check the name and your gh login.`)
+  return new Error(`Cannot find ${repo} as the gh account ${login}. Check the name, or log in to gh with an account that can see the repo.`)
+}
+
 const requireAdmin = (gh, repo, info) => {
   if (info.permissions?.admin === true) return
-  const login = read(gh, 'user')?.login ?? 'in use'
+  const login = ghLogin(gh) ?? 'in use'
   throw new Error(`The gh account ${login} has no admin access to ${repo}. Log in to gh with an account that has admin access, then run again.`)
 }
 
@@ -39,7 +47,7 @@ const readHead = (gh, repo, branch) => {
 
 export const repoState = (gh, repo) => {
   const info = read(gh, `repos/${repo}`)
-  if (!info) throw new Error(`Cannot find ${repo}. Check the name and your gh login.`)
+  if (!info) throw notFoundError(gh, repo)
   requireAdmin(gh, repo, info)
   const branch = info.default_branch
   const head = branch && readHead(gh, repo, branch)

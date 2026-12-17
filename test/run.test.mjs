@@ -113,6 +113,16 @@ test('stops with a clear error when the repo has no commits', () => {
   assert.throws(() => runWith(routes), /has no commits/)
 })
 
+const withoutRepo = () => ({ ...baseRoutes(), [`GET ${BASE}`]: null })
+
+test('names the gh account in use when it cannot find the repo', () => {
+  assert.throws(() => runWith(withoutRepo()), /^Error: Cannot find octo\/app as the gh account octocat\. Check the name, or log in to gh with an account that can see the repo\.$/)
+})
+
+test('asks to check the name and the gh login when it cannot find the repo or the gh account', () => {
+  assert.throws(() => runWith({ ...withoutRepo(), ['GET user']: null }), /^Error: Cannot find octo\/app\. Check the name and your gh login\.$/)
+})
+
 const withoutAdmin = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', permissions: { admin: false } } })
 
 test('stops before any change when the gh account has no admin access', () => {
