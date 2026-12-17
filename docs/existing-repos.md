@@ -86,5 +86,5 @@ A different file can hold a change that the repo made on purpose. Compare each d
 
 - The command compares the exact text, so a reformatted file is different.
 - The command compares each file with the version that a run adds to this repo, such as no `SECURITY.md` on a private repo.
-- When the repo has its own `Conventional Commits` job, the report leaves out the title workflow.
+- When the repo has its own `Conventional Commits` job, the report leaves out the title workflow. It also leaves out the title script when the `CONTRIBUTING.md` of the repo does not name the script.
 - `--compare` with an option that changes the repo stops with an error.

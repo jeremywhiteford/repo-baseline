@@ -1344,6 +1344,28 @@ test('leaves the title workflow out of the baseline PR when a workflow the repo 
   assert.ok(paths.includes(TITLE_SCRIPT))
 })
 
+const withOwnGuide = (routes, text, path = 'CONTRIBUTING.md') => ({ ...routes, [`GET ${BASE}/contents/${path}?ref=main`]: { content: encode(text) } })
+
+test('leaves the title script out when the repo has its own title job and a guide that does not name the script', () => {
+  const paths = treePaths(runWith(withOwnGuide(withOwnTitleJob(), 'Run npm test before you open a PR.\n')).writes)
+  assert.equal(paths.includes(TITLE_SCRIPT), false)
+})
+
+test('leaves the title script out when the guide that does not name the script is in .github', () => {
+  const paths = treePaths(runWith(withOwnGuide(withOwnTitleJob(), 'Run npm test.\n', '.github/CONTRIBUTING.md')).writes)
+  assert.equal(paths.includes(TITLE_SCRIPT), false)
+})
+
+test('keeps the title script when the repo has its own title job and a guide that names the script', () => {
+  const paths = treePaths(runWith(withOwnGuide(withOwnTitleJob(), `Run node ${TITLE_SCRIPT} 'fix: correct the total'.\n`)).writes)
+  assert.ok(paths.includes(TITLE_SCRIPT))
+})
+
+test('keeps the title script when the repo has its own guide but no title job', () => {
+  const paths = treePaths(runWith(withOwnGuide(baseRoutes(), 'Run npm test.\n')).writes)
+  assert.ok(paths.includes(TITLE_SCRIPT))
+})
+
 test('leaves the title workflow out when the Conventional Commits job name is a folded block scalar', () => {
   const routes = {
     ...withOwnTitleJob(),
