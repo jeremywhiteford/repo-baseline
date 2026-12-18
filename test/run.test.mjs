@@ -1071,7 +1071,7 @@ test('a dry run says when no repo setting changes', () => {
     allow_squash_merge: true, allow_merge_commit: false, allow_rebase_merge: false, squash_merge_commit_title: 'PR_TITLE',
     squash_merge_commit_message: 'PR_BODY', delete_branch_on_merge: true, allow_auto_merge: true, has_wiki: false, has_projects: false,
   }
-  assert.equal(settingsLine(dryRunLines(current)), `PATCH ${BASE}: no change`)
+  assert.equal(settingsLine(dryRunLines(current)), `PATCH ${BASE}: no change (allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title, squash_merge_commit_message, delete_branch_on_merge, has_wiki, has_projects)`)
 })
 
 test('a dry run shows the body of the other requests', () => {
@@ -1538,6 +1538,7 @@ const fullBaselineRoutes = () => {
 }
 
 const REQUEST_LINE = /^(PUT|POST|PATCH) /
+const NO_CHANGE_LINE = /: no change( \([\w, ]+\))?$/
 
 const rulesetBlock = (lines, path) => {
   const start = lines.findIndex((line) => line.startsWith(`PUT ${path}`) || line.startsWith(`POST ${path}`))
@@ -1549,10 +1550,17 @@ const requestLines = (routes) => runWith(routes, [REPO, '--dry-run']).lines.filt
 
 const requestLine = (routes, path) => requestLines(routes).find((line) => line.startsWith(`PUT ${path}`) || line.startsWith(`PATCH ${path}`))
 
+test('a dry run names the fields of each repo settings request that shows no change', () => {
+  const lines = requestLines(fullBaselineRoutes()).filter((line) => line.startsWith(`PATCH ${BASE}:`))
+  assert.ok(lines.includes(`PATCH ${BASE}: no change (allow_auto_merge)`), lines.join('\n'))
+  assert.ok(lines.some((line) => line.startsWith(`PATCH ${BASE}: no change (allow_squash_merge, allow_merge_commit,`)), lines.join('\n'))
+  assert.equal(new Set(lines).size, lines.length)
+})
+
 test('a dry run on a repo with the full baseline shows no change on each request', () => {
   const lines = requestLines(fullBaselineRoutes())
   assert.equal(lines.length, 11)
-  assert.deepEqual(lines.filter((line) => !line.endsWith(': no change')), [])
+  assert.deepEqual(lines.filter((line) => !NO_CHANGE_LINE.test(line)), [])
 })
 
 const withStrict = (strict, routes = fullBaselineRoutes()) => {
@@ -2012,7 +2020,7 @@ test('a dry run names each kept setting with its current value', () => {
 
 test('a dry run does not show a kept setting as a change', () => {
   const { lines } = runWith(keepRoutes(), [REPO, '--keep', 'has_projects', '--dry-run'])
-  assert.equal(settingsLine(lines), `PATCH ${BASE}: no change`)
+  assert.equal(settingsLine(lines), `PATCH ${BASE}: no change (allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title, squash_merge_commit_message, delete_branch_on_merge, has_wiki)`)
 })
 
 test('applies the other repo settings and leaves out the kept setting', () => {
@@ -2158,7 +2166,7 @@ const rebaseOnlyRerunRoutes = () => ({
 
 test('a rerun with both merge settings kept shows no change on each request', () => {
   const lines = runWith(rebaseOnlyRerunRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS, '--dry-run']).lines.filter((line) => REQUEST_LINE.test(line))
-  assert.deepEqual(lines.filter((line) => !line.endsWith(': no change')), [])
+  assert.deepEqual(lines.filter((line) => !NO_CHANGE_LINE.test(line)), [])
 })
 
 test('the plan names each kept merge setting and the merge methods of the ruleset', () => {
