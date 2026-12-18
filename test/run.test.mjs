@@ -80,6 +80,7 @@ test('parses the repo, repeated checks and the dry-run flag', () => {
     keep: [],
     compare: false,
     yes: false,
+    verbose: false,
   })
 })
 
@@ -298,7 +299,7 @@ test('compares the baseline branch with a default branch named release#1 through
 })
 
 test('a dry run reads the repo but changes nothing', () => {
-  const { writes, lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  const { writes, lines } = runWith(baseRoutes(), [REPO, '--dry-run', '--verbose'])
   assert.deepEqual(writes, [])
   assert.ok(lines.some((line) => line.includes('PUT repos/octo/app/vulnerability-alerts')))
 })
@@ -623,7 +624,7 @@ test('a rerun after a failed pull request write logs the baseline PR that it ope
 })
 
 test('a dry run after a failed pull request write shows that it opens the baseline PR from the branch', () => {
-  const { lines } = runWith(stateAfterFailedPull(), [REPO, '--dry-run'])
+  const { lines } = runWith(stateAfterFailedPull(), [REPO, '--dry-run', '--verbose'])
   assert.ok(lines.some((line) => line.startsWith('Open the baseline PR from the branch repo-baseline: ')))
 })
 
@@ -1085,7 +1086,7 @@ test('keeps action permissions and names a workflow too large to scan', () => {
 
 const dryRunLines = (info) => {
   const routes = { ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'public', permissions: { admin: true }, ...info } }
-  return runWith(routes, [REPO, '--dry-run']).lines
+  return runWith(routes, [REPO, '--dry-run', '--verbose']).lines
 }
 
 test('tells the user to run the formatter of the repo when a format check fails on the baseline PR', () => {
@@ -1204,13 +1205,13 @@ const plannedRequests = (lines) => lines.map((line) => PLANNED_REQUEST.exec(line
 
 test('a dry run and a real run send the same requests when the repo has a Renovate config', () => {
   const routes = withFile(baseRoutes(), '.github/renovate.json5', '{}')
-  const planned = plannedRequests(runWith(routes, [REPO, '--dry-run']).lines)
+  const planned = plannedRequests(runWith(routes, [REPO, '--dry-run', '--verbose']).lines)
   const sent = runWith(routes).writes.filter((call) => !BASELINE_PR_WRITE.test(call.path)).map((call) => `${call.method} ${call.path}`)
   assert.deepEqual(sent, planned)
 })
 
 test('a dry run on a public repo shows the request that turns on private vulnerability reporting', () => {
-  const { lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  const { lines } = runWith(baseRoutes(), [REPO, '--dry-run', '--verbose'])
   assert.ok(lines.includes(`PUT ${BASE}/private-vulnerability-reporting`))
 })
 
@@ -1222,7 +1223,7 @@ test('a run on a private repo does not turn on private vulnerability reporting',
 const DEFAULT_SETUP = `${BASE}/code-scanning/default-setup`
 
 test('a dry run on a public repo shows the CodeQL default setup request', () => {
-  const { lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  const { lines } = runWith(baseRoutes(), [REPO, '--dry-run', '--verbose'])
   assert.ok(lines.includes(`PATCH ${DEFAULT_SETUP} {"state":"configured"}`))
 })
 
@@ -1239,12 +1240,12 @@ test('skips the CodeQL default setup on a private repo and gives the reason', ()
 
 test('a run on a private repo gives the reason it skips secret scanning and push protection', () => {
   const { lines } = runWith(privateRoutes())
-  assert.ok(lines.includes('The command skips secret scanning and push protection, because they need a paid GitHub Secret Protection licence on a private repo.'))
+  assert.ok(lines.find((line) => line.startsWith('Skipped on a private repo:')).includes('secret scanning and push protection (paid GitHub Secret Protection licence)'))
 })
 
 test('a run on a private repo gives the reason it skips private vulnerability reporting', () => {
   const { lines } = runWith(privateRoutes())
-  assert.ok(lines.includes('The command skips private vulnerability reporting, because GitHub offers it only on a public repo.'))
+  assert.ok(lines.find((line) => line.startsWith('Skipped on a private repo:')).includes('private vulnerability reporting (public repos only)'))
 })
 
 test('a run on a public repo gives no reason for skipped security features', () => {
@@ -1582,7 +1583,7 @@ const rulesetBlock = (lines, path) => {
   return lines.slice(start, end)
 }
 
-const requestLines = (routes) => runWith(routes, [REPO, '--dry-run']).lines.filter((line) => REQUEST_LINE.test(line))
+const requestLines = (routes) => runWith(routes, [REPO, '--dry-run', '--verbose']).lines.filter((line) => REQUEST_LINE.test(line))
 
 const requestLine = (routes, path) => requestLines(routes).find((line) => line.startsWith(`PUT ${path}`) || line.startsWith(`PATCH ${path}`))
 
@@ -1618,7 +1619,7 @@ test('a first run turns on the up-to-date setting of the required checks', () =>
 })
 
 test('a dry run with the reset flag names the up-to-date setting that the ruleset write turns on', () => {
-  const { lines } = runWith(withStrict(false), [REPO, '--reset', '--dry-run'])
+  const { lines } = runWith(withStrict(false), [REPO, '--reset', '--dry-run', '--verbose'])
   assert.ok(lines.includes(`Changes the baseline ruleset: ${STRICT_FIELD} (false -> true)`), lines.join('\n'))
 })
 
@@ -1669,14 +1670,14 @@ test('a dry run shows the allowed actions request when the repo allows all actio
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/actions/permissions`]: { enabled: true, allowed_actions: 'all', sha_pinning_required: false } }
   const { gh } = failingOn(routes, (method, call) => method === 'GET' && call === path, { status: 409, message: errorMessage(body, 'gh: Conflict (HTTP 409)') })
   const lines = []
-  run([REPO, '--dry-run'], { gh, ...approving, log: (line) => lines.push(line) })
+  run([REPO, '--dry-run', '--verbose'], { gh, ...approving, log: (line) => lines.push(line) })
   assert.ok(lines.includes(`PUT ${path} {"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":[]}`))
 })
 
 test('a dry run shows the ruleset body when a rule differs', () => {
   const ruleset = { ...fullBaselineRuleset(), rules: rulesetBody({ checks: [], approvals: 0, mergeQueue: false }).rules }
   const routes = { ...fullBaselineRoutes(), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: ruleset }
-  const block = rulesetBlock(runWith(routes, [REPO, '--dry-run']).lines, `${BASE}/rulesets/${BASELINE_RULESET_ID}`)
+  const block = rulesetBlock(runWith(routes, [REPO, '--dry-run', '--verbose']).lines, `${BASE}/rulesets/${BASELINE_RULESET_ID}`)
   assert.ok(block.some((line) => line.includes(`checks ${TITLE_CHECK} from GitHub Actions`)), block.join('\n'))
 })
 
@@ -1690,7 +1691,7 @@ test('a dry run shows the request when GitHub refuses to read the current value'
   const path = `${BASE}/code-scanning/default-setup`
   const { gh } = failingOn(fullBaselineRoutes(), (method, call) => method === 'GET' && call === path, { status: 403, message: 'Forbidden' })
   const lines = []
-  run([REPO, '--dry-run'], { gh, ...approving, log: (line) => lines.push(line) })
+  run([REPO, '--dry-run', '--verbose'], { gh, ...approving, log: (line) => lines.push(line) })
   assert.ok(lines.includes(`PATCH ${path} {"state":"configured"}`))
 })
 
@@ -1856,7 +1857,7 @@ test('a rerun with approvals keeps the stale approval and last push settings of 
 })
 
 test('a dry run with the reset flag and approvals names the stale approval and last push settings that it turns on', () => {
-  const { lines } = runWith(rerunRoutes([CUSTOM_CHECK]), [REPO, '--reset', '--approvals', '2', '--dry-run'])
+  const { lines } = runWith(rerunRoutes([CUSTOM_CHECK]), [REPO, '--reset', '--approvals', '2', '--dry-run', '--verbose'])
   const line = lines.find((entry) => entry.startsWith('Changes the baseline ruleset: ')) ?? ''
   assert.deepEqual(PUSH_REVIEW_FIELDS.filter((field) => !line.includes(`pull_request.${field} (false -> true)`)), [], line)
 })
@@ -1902,11 +1903,11 @@ test('a rerun sets the merge method of the installed merge queue to squash and e
 test('a rerun that changes the approvals leaves out an unsupported merge queue parameter and names it', () => {
   const routes = customQueueRoutes({ unknown_field: true })
   assert.equal('unknown_field' in queueParameters(rerunRules(['--approvals', '1'], routes)), false)
-  assert.match(removalLine(runWith(routes, [REPO, '--approvals', '1', '--dry-run']).lines), /merge_queue\.unknown_field/)
+  assert.match(removalLine(runWith(routes, [REPO, '--approvals', '1', '--dry-run', '--verbose']).lines), /merge_queue\.unknown_field/)
 })
 
 test('a dry run names the merge method that the ruleset write changes', () => {
-  const { lines } = runWith(customQueueRoutes({ merge_method: 'REBASE' }), [REPO, '--dry-run'])
+  const { lines } = runWith(customQueueRoutes({ merge_method: 'REBASE' }), [REPO, '--dry-run', '--verbose'])
   assert.equal(queueChangeLine(lines), 'Changes the merge queue: merge_queue.merge_method (REBASE -> SQUASH)')
 })
 
@@ -1916,7 +1917,7 @@ test('a rerun with the reset and merge queue options sets the merge queue to the
 })
 
 test('a dry run with the reset and merge queue options names each merge queue parameter that changes', () => {
-  const { lines } = runWith(customQueueRoutes(CUSTOM_QUEUE), [REPO, '--reset', '--merge-queue', '--dry-run'])
+  const { lines } = runWith(customQueueRoutes(CUSTOM_QUEUE), [REPO, '--reset', '--merge-queue', '--dry-run', '--verbose'])
   assert.equal(
     queueChangeLine(lines),
     'Changes the merge queue: merge_queue.check_response_timeout_minutes (30 -> 60), merge_queue.max_entries_to_build (3 -> 5), merge_queue.max_entries_to_merge (2 -> 5)',
@@ -2055,7 +2056,7 @@ test('a dry run names each kept setting with its current value', () => {
 })
 
 test('a dry run does not show a kept setting as a change', () => {
-  const { lines } = runWith(keepRoutes(), [REPO, '--keep', 'has_projects', '--dry-run'])
+  const { lines } = runWith(keepRoutes(), [REPO, '--keep', 'has_projects', '--dry-run', '--verbose'])
   assert.equal(settingsLine(lines), `PATCH ${BASE}: no change (allow_squash_merge, allow_merge_commit, allow_rebase_merge, squash_merge_commit_title, squash_merge_commit_message, delete_branch_on_merge, has_wiki)`)
 })
 
@@ -2284,7 +2285,7 @@ test('a rerun with the reset flag removes the signed commits rule, the other app
 })
 
 test('a dry run with the reset flag names each protection that the ruleset write removes', () => {
-  const { lines } = runWith(protectedRoutes({ reviews: { require_code_owner_review: true } }), [REPO, '--reset', '--dry-run'])
+  const { lines } = runWith(protectedRoutes({ reviews: { require_code_owner_review: true } }), [REPO, '--reset', '--dry-run', '--verbose'])
   assert.equal(
     removalLine(lines),
     `Removes from the baseline ruleset: rule merge_queue, rule required_signatures, check ${CUSTOM_CHECK} from GitHub Actions (app ${GITHUB_ACTIONS_APP_ID}), check ${TITLE_CHECK} from app 9876, pull_request.required_approving_review_count (2 -> 0), pull_request.require_code_owner_review (true -> false)`,
@@ -2293,17 +2294,17 @@ test('a dry run with the reset flag names each protection that the ruleset write
 
 test('a dry run with the reset flag does not name a review field that GitHub fills with its default', () => {
   const reviews = { required_reviewers: [], require_extra_approval_for_unattributed_changes: true }
-  const { lines } = runWith(protectedRoutes({ reviews }), [REPO, '--reset', '--dry-run'])
+  const { lines } = runWith(protectedRoutes({ reviews }), [REPO, '--reset', '--dry-run', '--verbose'])
   assert.doesNotMatch(removalLine(lines), /required_reviewers|require_extra_approval_for_unattributed_changes/)
 })
 
 test('a dry run with the reset flag names the required reviewers that the ruleset write removes', () => {
   const reviewers = [{ minimum_approvals: 1, file_patterns: ['*'], reviewer: { id: 5, type: 'Team' } }]
-  const { lines } = runWith(protectedRoutes({ reviews: { required_reviewers: reviewers } }), [REPO, '--reset', '--dry-run'])
+  const { lines } = runWith(protectedRoutes({ reviews: { required_reviewers: reviewers } }), [REPO, '--reset', '--dry-run', '--verbose'])
   assert.match(removalLine(lines), /pull_request\.required_reviewers/)
 })
 
-const resetDryRunRemovals = (reviews) => removalLine(runWith(protectedRoutes({ reviews }), [REPO, '--reset', '--dry-run']).lines)
+const resetDryRunRemovals = (reviews) => removalLine(runWith(protectedRoutes({ reviews }), [REPO, '--reset', '--dry-run', '--verbose']).lines)
 
 test('a dry run with the reset flag does not name a turned-off dismissal restriction', () => {
   assert.doesNotMatch(resetDryRunRemovals({ dismissal_restriction: { enabled: false, allowed_actors: [] } }), /dismissal_restriction/)
@@ -2356,7 +2357,7 @@ const liveRuleset = (strict) => {
 for (const strict of [true, false]) {
   test(`a dry run with the reset flag names no rule field of a live ruleset with a strict check policy of ${strict}`, () => {
     const routes = { ...rerunRoutes([CUSTOM_CHECK]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: liveRuleset(strict) }
-    const { lines } = runWith(routes, [REPO, '--reset', '--dry-run'])
+    const { lines } = runWith(routes, [REPO, '--reset', '--dry-run', '--verbose'])
     assert.doesNotMatch(removalLine(lines) ?? '', /pull_request\.|required_status_checks\./)
   })
 }
@@ -2433,7 +2434,7 @@ test('a rerun with the reset flag sets the branch patterns to the default branch
 })
 
 test('a dry run with the reset flag names each branch pattern that the ruleset write removes', () => {
-  const { lines } = runWith(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*']), [REPO, '--reset', '--dry-run'])
+  const { lines } = runWith(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*']), [REPO, '--reset', '--dry-run', '--verbose'])
   assert.equal(removalLine(lines), `Removes from the baseline ruleset: include ${RELEASE_BRANCHES}, exclude refs/heads/legacy/*`)
 })
 
@@ -2455,7 +2456,7 @@ test('two bare reruns in a row send the same branch patterns and then no ruleset
 
 test('the ruleset request of a real run equals the request that the preview shows', () => {
   const routes = withoutTitleCheck(scopedRoutes(['~DEFAULT_BRANCH', RELEASE_BRANCHES], ['refs/heads/legacy/*']))
-  const preview = rulesetBlock(runWith(routes, [REPO, '--dry-run']).lines, RULESET_PATH)
+  const preview = rulesetBlock(runWith(routes, [REPO, '--dry-run', '--verbose']).lines, RULESET_PATH)
   const { method, path, body } = rulesetWrite(runWith(routes).writes)
   assert.deepEqual(preview, rulesetLines({ method, path, body }))
 })
@@ -2523,12 +2524,12 @@ test('a rerun with the reset flag sends no bypass actor and active enforcement',
 })
 
 test('a dry run with the reset flag names each bypass actor that the ruleset write removes', () => {
-  const { lines } = runWith(policyRoutes(), [REPO, '--reset', '--dry-run'])
+  const { lines } = runWith(policyRoutes(), [REPO, '--reset', '--dry-run', '--verbose'])
   assert.equal(removalLine(lines), 'Removes from the baseline ruleset: bypass actor Team 5 (always), bypass actor DeployKey (always)')
 })
 
 test('a dry run with the reset flag names the enforcement that the ruleset write changes', () => {
-  const { lines } = runWith(policyRoutes({ bypass: [], enforcement: 'disabled' }), [REPO, '--reset', '--dry-run'])
+  const { lines } = runWith(policyRoutes({ bypass: [], enforcement: 'disabled' }), [REPO, '--reset', '--dry-run', '--verbose'])
   assert.equal(lines.find((line) => line.startsWith(ENFORCEMENT_CHANGE_LINE)), `${ENFORCEMENT_CHANGE_LINE}enforcement (disabled -> active)`)
 })
 
@@ -2544,7 +2545,7 @@ test('a first run shows no kept bypass actors and enforcement', () => {
 test('a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors', () => {
   const routes = policyRoutes({ enforcement: 'evaluate' })
   for (const flags of [['--approvals', '1'], ['--reset']]) {
-    const preview = rulesetBlock(runWith(routes, [REPO, ...flags, '--dry-run']).lines, RULESET_PATH)
+    const preview = rulesetBlock(runWith(routes, [REPO, ...flags, '--dry-run', '--verbose']).lines, RULESET_PATH)
     assert.deepEqual(preview, rulesetLines({ method: 'PUT', path: RULESET_PATH, body: sentRuleset(routes, flags) }), flags[0])
   }
 })
@@ -2553,7 +2554,7 @@ const PUSHING_WORKFLOW = 'permissions:\n  contents: write\nsteps:\n  - run: git 
 
 const pushWarningWith = (policy) => {
   const routes = withWorkflow(PUSHING_WORKFLOW, policyRoutes(policy))
-  return warningLine(runWith(routes, [REPO, '--dry-run']).lines, PUSH_WARNING)
+  return warningLine(runWith(routes, [REPO, '--dry-run', '--verbose']).lines, PUSH_WARNING)
 }
 
 test('the push warning names the bypass actors when the installed ruleset keeps them', () => {
@@ -2684,7 +2685,7 @@ test('the last line of a real run gives the number of changes that it applied', 
   assert.equal(lines.at(-1), `Applied ${total} changes to ${REPO}.`)
 })
 
-const firstRunRuleset = () => runWith(baseRoutes(), [REPO, '--check', 'Tests', '--approvals', '1', '--dry-run']).lines
+const firstRunRuleset = () => runWith(baseRoutes(), [REPO, '--check', 'Tests', '--approvals', '1', '--dry-run', '--verbose']).lines
 
 test('a dry run shows the ruleset write as a list and not as JSON', () => {
   const lines = firstRunRuleset()
@@ -2722,12 +2723,12 @@ const headingOf = (lines, wanted) => {
 }
 
 test('a dry run puts each change under the Changes heading', () => {
-  const lines = runWith(baseRoutes(), [REPO, '--dry-run']).lines
+  const lines = runWith(baseRoutes(), [REPO, '--dry-run', '--verbose']).lines
   for (const pattern of [/^Add in a PR: /, /^PATCH repos\/octo\/app: allow_squash_merge/, /^POST repos\/octo\/app\/rulesets: /]) assert.equal(headingOf(lines, pattern), 'Changes:', String(pattern))
 })
 
 test('a dry run puts each request with no change under the No change heading', () => {
-  const lines = runWith(fullBaselineRoutes(), [REPO, '--dry-run']).lines
+  const lines = runWith(fullBaselineRoutes(), [REPO, '--dry-run', '--verbose']).lines
   assert.equal(headingOf(lines, /: no change$/), 'No change:')
   assert.equal(headingOf(lines, /^The repo has every template file\.$/), 'No change:')
 })
@@ -2743,7 +2744,7 @@ test('a dry run puts a note under the Notes heading', () => {
 })
 
 test('a dry run gives each heading in the order changes, no change, warnings, notes', () => {
-  const lines = runWith(withWorkflow('on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n'), [REPO, '--dry-run']).lines
+  const lines = runWith(withWorkflow('on: push\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo hi\n'), [REPO, '--dry-run', '--verbose']).lines
   const found = lines.filter((line) => PLAN_HEADINGS.includes(line))
   assert.deepEqual(found, ['Changes:', 'Warnings:', 'Notes:'])
 })
@@ -2776,4 +2777,54 @@ test('a run does not read the token scopes when the PR adds no workflow', () => 
   routes[`GET ${BASE}/contents/SECURITY.md?ref=main`] = null
   const { calls } = runWith(routes, [REPO, '--dry-run'])
   assert.deepEqual(scopeReads(calls), [])
+})
+
+const NUMBERED = /^ {2}(\d+)\. /
+const numberedLines = (lines) => lines.filter((line) => NUMBERED.test(line))
+const CHANGES_HEADING = `Changes to ${REPO}:`
+
+test('a dry run lists each change as a numbered line under a heading that names the repo', () => {
+  const { lines } = runWith(baseRoutes(), [REPO, '--dry-run'])
+  assert.ok(lines.includes(CHANGES_HEADING), lines.join('\n'))
+  const numbers = numberedLines(lines).map((line) => Number(line.match(NUMBERED)[1]))
+  assert.deepEqual(numbers, numbers.map((_, index) => index + 1))
+})
+
+test('the question gives the same number of changes as the numbered list', () => {
+  const questions = []
+  const { gh } = fakeGh(baseRoutes())
+  const lines = []
+  run([REPO], { gh, interactive: true, ask: (question) => (questions.push(question), 'y'), log: (line) => lines.push(line) })
+  const count = Number(questions[0].match(/Apply these (\d+) changes/)[1])
+  assert.equal(numberedLines(lines).length, count)
+})
+
+test('the changes come after the notes and the warnings', () => {
+  const { lines } = runWith(withActionsOff(baseRoutes()), [REPO, '--dry-run'])
+  const changes = lines.indexOf(CHANGES_HEADING)
+  assert.ok(changes > lines.indexOf('Notes:') && changes > lines.indexOf('Warnings:'), lines.join('\n'))
+})
+
+test('a dry run gives the requests with no change as one count line', () => {
+  const { lines } = runWith(fullBaselineRoutes(), [REPO, '--dry-run'])
+  assert.ok(lines.some((line) => /^No change: \d+ requests already match the baseline\. Run with --verbose to list them\.$/.test(line)), lines.join('\n'))
+  assert.equal(lines.some((line) => NO_CHANGE_LINE.test(line)), false)
+})
+
+test('a dry run with --verbose gives each request line', () => {
+  const { lines } = runWith(fullBaselineRoutes(), [REPO, '--dry-run', '--verbose'])
+  assert.ok(lines.includes('No change:'))
+  assert.ok(lines.some((line) => NO_CHANGE_LINE.test(line)))
+})
+
+test('a dry run names the auto-merge write as a plain change', () => {
+  const { lines } = runWith(withTitleWorkflow(TITLE_JOB), [REPO, '--dry-run'])
+  assert.ok(numberedLines(lines).some((line) => line.endsWith('. Turn on auto-merge')), lines.join('\n'))
+})
+
+test('a dry run on a private repo gives one note for the skipped security features', () => {
+  const routes = { ...baseRoutes(), [`GET ${BASE}`]: { default_branch: 'main', visibility: 'private', permissions: { admin: true } } }
+  const { lines } = runWith(routes, [REPO, '--dry-run'])
+  assert.equal(lines.filter((line) => line.startsWith('Skipped on a private repo:')).length, 1, lines.join('\n'))
+  assert.equal(lines.some((line) => line.startsWith('The command skips')), false)
 })

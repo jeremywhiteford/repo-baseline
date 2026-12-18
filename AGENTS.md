@@ -81,7 +81,12 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 
 ### Plan report
 
-- The plan gives each change under `Changes:`, each request with no change under `No change:`, each warning under `Warnings:` and each note under `Notes:`. Test: [a dry run puts a workflow warning under the Warnings heading](test/run.test.mjs)
+- The plan gives each change as a numbered line under `Changes to <owner/repo>:`. Test: [a dry run lists each change as a numbered line under a heading that names the repo](test/run.test.mjs)
+- The question gives the same number of changes as the numbered list. Test: [the question gives the same number of changes as the numbered list](test/run.test.mjs)
+- The changes come after the notes and the warnings. Test: [the changes come after the notes and the warnings](test/run.test.mjs)
+- The requests with no change show as one count line. Test: [a dry run gives the requests with no change as one count line](test/run.test.mjs)
+- With `--verbose`, the plan gives each request under `Changes:` or `No change:`, each warning under `Warnings:` and each note under `Notes:`. Test: [a dry run puts a workflow warning under the Warnings heading](test/run.test.mjs)
+- The plan uses colour only on a terminal, and not when `NO_COLOR` has a value. Test: [wants no colour when NO_COLOR has a value](test/paint.test.mjs)
 
 ### A rerun keeps the installed ruleset
 

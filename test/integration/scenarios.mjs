@@ -158,7 +158,7 @@ const plansChange = (run) => run.stdout.split('\n').includes(CHANGES_HEADING)
 const waitForNoChange = (context, args) => {
   const deadline = context.now() + SETTLE_TIMEOUT_MS
   for (;;) {
-    const preview = context.cli([...args, '--dry-run'])
+    const preview = context.cli([...args, '--dry-run', '--verbose'])
     expectSuccess(preview)
     if (!plansChange(preview)) return
     expect(context.now() < deadline, `A dry run still shows a change ${SETTLE_TIMEOUT_MS / MS_PER_SECOND} seconds after the first run:\n${preview.stdout.trim()}`)
