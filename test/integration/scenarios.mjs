@@ -19,6 +19,10 @@ const BASELINE_BRANCH = 'repo-baseline'
 const GREETING_PATH = 'packages/web/greeting.mjs'
 const CHECK_TIMEOUT_MS = 15 * 60 * 1000
 const CHECK_INTERVAL_MS = 15 * 1000
+const SETTLE_TIMEOUT_MS = 2 * 60 * 1000
+const SETTLE_INTERVAL_MS = 10 * 1000
+const MS_PER_SECOND = 1000
+const CHANGES_HEADING = 'Changes:'
 
 const json = (value) => `${JSON.stringify(value, null, 2)}\n`
 
@@ -149,8 +153,22 @@ const expectSuccess = (run) => expect(run.status === 0, `The CLI failed: ${run.s
 
 const singleRun = (context, args = []) => expectSuccess(context.cli(args))
 
+const plansChange = (run) => run.stdout.split('\n').includes(CHANGES_HEADING)
+
+const waitForNoChange = (context, args) => {
+  const deadline = context.now() + SETTLE_TIMEOUT_MS
+  for (;;) {
+    const preview = context.cli([...args, '--dry-run'])
+    expectSuccess(preview)
+    if (!plansChange(preview)) return
+    expect(context.now() < deadline, `A dry run still shows a change ${SETTLE_TIMEOUT_MS / MS_PER_SECOND} seconds after the first run:\n${preview.stdout.trim()}`)
+    context.sleep(SETTLE_INTERVAL_MS)
+  }
+}
+
 const rerun = (context) => {
   singleRun(context)
+  waitForNoChange(context, [])
   const second = context.cli([])
   expectSuccess(second)
   const writes = writesOf(second).map(({ method, path }) => `${method} ${path}`)
@@ -199,6 +217,7 @@ export function monorepoFlow(context) {
   expectMergedFiles(context, merged)
   expectChecksPass(waitFor(context, merged, [RELEASE_CHECK]), merged)
   singleRun(context, MONOREPO_ARGS)
+  waitForNoChange(context, MONOREPO_ARGS)
   const last = context.cli(MONOREPO_ARGS)
   expectSuccess(last)
   expect(!writeNames(last).length, `The last run sent writes: ${writeNames(last).join(', ')}`)

@@ -56,7 +56,7 @@ On the Actions tab, open the **Integration** workflow, select **Run workflow**, 
 | `fresh` | A new repo with a README | One run adds the `baseline` ruleset, the repo settings, and one baseline PR. |
 | `protected` | A `baseline` ruleset with 2 approvals, signed commits, and the `Tests` check | One run keeps the approvals, the signed commits rule, and the check. |
 | `monorepo` | npm workspaces `packages/api` and `packages/web`, each with `node --test`. The `CI` workflow has the jobs `API tests` and `Web tests`. The `Release` workflow runs on a push to the default branch. The web test fails at the start. | See [The monorepo scenario](#the-monorepo-scenario). |
-| `rerun` | The `protected` fixture | A second run sends no write, and the ruleset keeps the protections. |
+| `rerun` | The `protected` fixture | The flow waits until a dry run shows no change, for at most 2 minutes. Then a second run sends no write, and the ruleset keeps the protections. |
 | `partial-failure` | The `fresh` fixture | The first run fails at `POST repos/<target>/rulesets`. The second run finishes and opens no second branch or PR. |
 
 ## The monorepo scenario
@@ -69,9 +69,10 @@ On the Actions tab, open the **Integration** workflow, select **Run workflow**, 
 6. The runner reads each template file on the merge commit, and makes sure that it is a squash commit.
 7. The runner waits for the `Release` job on the merge commit. The job runs the tests and `npm pack --dry-run` for each workspace.
 8. The CLI runs again with the same options. The ruleset then requires the `Conventional Commits` check.
-9. The CLI runs one more time. The scenario fails if this run sends a write.
+9. The runner waits until a dry run with the same options shows no change, for at most 2 minutes. GitHub can give the old value of a setting for a short time after a write.
+10. The CLI runs one more time. The scenario fails if this run sends a write.
 
-Each wait stops after 15 minutes. On a timeout or a failure, the error gives the commit SHA and each job with its state and run URL.
+Each wait for a job stops after 15 minutes. On a timeout or a failure, the error gives the commit SHA and each job with its state and run URL.
 
 ## The guards
 
