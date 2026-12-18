@@ -244,8 +244,9 @@ const flowContext = (overrides = {}) => {
   }
   const api = (method, path, body) => gh(method, path, body).data
   const cli = (args) => {
-    state.cliRuns += 1
     state.calls.push(`cli ${args.join(' ')}`)
+    if (args.includes('--dry-run')) return { status: 0, stdout: '', stderr: '', requests: [] }
+    state.cliRuns += 1
     const writes = state.cliRuns === 3 ? [] : [{ method: 'PUT', path: `repos/${REPO}/rulesets/1` }]
     return { status: 0, stdout: '', stderr: '', requests: writes }
   }
@@ -287,7 +288,7 @@ test('the monorepo flow runs setup two more times after the merge', () => {
   const { state, context } = flowContext()
   monorepoFlow(context)
   const merged = state.calls.findLastIndex((call) => /^PUT .*\/merge$/.test(call))
-  const cliCalls = state.calls.map((call, index) => [call, index]).filter(([call]) => call.startsWith('cli '))
+  const cliCalls = state.calls.map((call, index) => [call, index]).filter(([call]) => call.startsWith('cli ') && !call.includes('--dry-run'))
   assert.equal(cliCalls.length, 3)
   assert.ok(cliCalls.slice(1).every(([, index]) => index > merged))
 })
@@ -298,4 +299,11 @@ test('the monorepo flow fails when the last setup run sends a write', () => {
   const noisy = (args) => ({ ...cli(args), requests: [{ method: 'PATCH', path: `repos/${REPO}` }] })
   assert.throws(() => monorepoFlow({ ...context, cli: noisy }), /The last run sent writes: PATCH repos\//)
   assert.ok(state.merged)
+})
+
+test('the monorepo flow waits for a dry run with no change before the last setup run', () => {
+  const { state, context } = flowContext()
+  monorepoFlow(context)
+  const cliCalls = state.calls.filter((call) => call.startsWith('cli '))
+  assert.deepEqual(cliCalls.slice(-2), [`cli ${['--check', 'API tests', '--check', 'Web tests', '--dry-run'].join(' ')}`, `cli ${['--check', 'API tests', '--check', 'Web tests'].join(' ')}`])
 })
