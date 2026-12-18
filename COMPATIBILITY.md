@@ -6,7 +6,7 @@ This file lists the repo types that a person ran the CLI on, the release, and th
 
 The table keeps the latest result for each scenario. The [full table at v0.3.12](https://github.com/jeremywhiteford/repo-baseline/blob/v0.3.12/COMPATIBILITY.md#results) has each earlier run.
 
-Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. The v0.4.1 rows used gh 2.107.0. The two Integration workflow rows ran on Node 24, with the `gh` of the GitHub Actions runner. "Free plan" means a personal account on the GitHub Free plan. "Pro plan" means a personal account on a plan that allows a ruleset on a private repo. "Org plan" means an organization plan that allows a ruleset on a private repo. Unless a row names an established repo, each test repo held synthetic content only.
+Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. The v0.4.1 and v0.5.0 rows used gh 2.107.0. The two Integration workflow rows ran on Node 24, with the `gh` of the GitHub Actions runner. "Free plan" means a personal account on the GitHub Free plan. "Pro plan" means a personal account on a plan that allows a ruleset on a private repo. "Org plan" means an organization plan that allows a ruleset on a private repo. Unless a row names an established repo, each test repo held synthetic content only.
 
 | Scenario | Tag | Date | Plan limits | Result |
 |---|---|---|---|---|
@@ -38,11 +38,11 @@ Unless a row says otherwise, all runs used gh 2.106.1 and Node 26.13.0. The v0.4
 | Established private org repo that allows only rebase merge | v0.3.10 | 2026-12-12 | Org plan | Pass. A rerun keeps the up-to-date setting. [Keep rebase merge](docs/what-it-changes.md#keep-rebase-merge) |
 | Rerun on public and private repos already at the baseline | v0.3.10 | 2026-12-11 | Free plan and org plan | Pass. Each request shows `no change`. |
 | Existing org repos with a second ruleset, public and private | v0.3.10 | 2026-12-11 | Org plan | Pass. Both rulesets stay the same. |
-| New private repo on the Pro plan, and a new private org repo with a second ruleset: dry run, compare, three real runs, `--reset --dry-run` | v0.4.1 | 2026-12-17 | Pro plan repo. Org plan repo | Pass. On each repo, the third run does not ask, says that the repo matches the baseline, and opens no second PR. On the org repo, the second ruleset stays, and `--reset --dry-run` names no removal. |
+| New private repo on the Pro plan, and a new private org repo with a second ruleset: dry run, compare, real runs before and after the merge of the baseline PR, `--reset --dry-run` | v0.5.0 | 2026-12-18 | Pro plan repo. Org plan repo | Pass. On each repo, the rerun before the merge opens no second PR. The last run does not ask, and says that the repo matches the baseline. On the private repo, a run just after the auto-merge write asked to turn on auto-merge again, because GitHub gave the old value. A later run gave `no change`. On the org repo, the second ruleset stays, and `--reset --dry-run` names no removal. |
 | `--check` with a CI job of the repo | v0.4.1 | 2026-12-17 | Pro plan | Pass. The ruleset requires the check. GitHub blocks the merge of a PR whose check fails. `--reset --dry-run` names the check that it removes. |
-| Real run in a terminal: answer `n`, answer `y`, no terminal without `--yes`, and `--yes` | v0.4.1 | 2026-12-17 | Pro plan and org plan | Pass. The answer `n` and a run with no terminal send no write. The answer `y` and `--yes` apply the plan. |
-| Integration workflow, all scenarios | v0.4.1 | 2026-12-17 | Free plan | Pass. [Integration run 50198826809](https://github.com/jeremywhiteford/repo-baseline/actions/runs/50198826809). The run before it failed in the `rerun` scenario. GitHub gave the old private vulnerability reporting state just after the write, and a later read gave `no change`. |
-| Release verification | v0.4.1 | 2026-12-17 | None | Pass. The attestation and the tag name `5525724`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
+| Real run in a terminal: answer `n`, answer `y`, no terminal without `--yes`, and `--yes` | v0.5.0 | 2026-12-18 | Pro plan and org plan | Pass. The plan uses colour on the terminal. The answer `n` and a run with no terminal send no write. The answer `y` and `--yes` apply the numbered changes. |
+| Integration workflow, all scenarios | v0.5.0 | 2026-12-18 | Free plan | Pass. [Integration run 50408058649](https://github.com/jeremywhiteford/repo-baseline/actions/runs/50408058649) |
+| Release verification | v0.5.0 | 2026-12-18 | None | Pass. The attestation and the tag name `c61ae2c`. [Verify the release](docs/security.md#verify-the-release-before-you-run-it) |
 
 [matrix]: https://github.com/jeremywhiteford/repo-baseline/issues/104#issuecomment-7604256201
 
