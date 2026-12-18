@@ -144,6 +144,13 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - A run with `--keep` does not send the kept setting. Test: [applies the other repo settings and leaves out the kept setting](test/run.test.mjs)
 - With a Renovate config on the default branch, Dependabot security updates stay off. Test: [does not turn on Dependabot security updates when the repo has a Renovate config file](test/run.test.mjs)
 
+### GitHub Actions off
+
+- When GitHub Actions is off, the ruleset does not require the title check. Test: [does not require the title check when GitHub Actions is off on the repo](test/run.test.mjs)
+- A check from `--check` stays required. Test: [keeps a check that the user gives with --check when GitHub Actions is off](test/run.test.mjs)
+- The plan warns that the workflows of the baseline PR do not run. Test: [a dry run warns that the workflows do not run when GitHub Actions is off](test/run.test.mjs)
+- The command sends neither action lock write, so it does not turn on Actions. Test: [does not send the action lock writes when GitHub Actions is off](test/run.test.mjs)
+
 ### Merge methods
 
 A rebase-only repo allows rebase merge and not squash merge.

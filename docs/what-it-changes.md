@@ -30,6 +30,7 @@ The command adds a ruleset named `baseline` on the default branch. A new ruleset
 - The PR branch must be up to date with the default branch. A merge queue replaces this rule.
 - Each `--check` and `--app-check` adds one required check.
 - The `Conventional Commits` check is required after its workflow is on the default branch, so the run after the baseline PR merges requires it.
+- If GitHub Actions is off on the repo, the workflows do not run. The command then does not require the `Conventional Commits` check, and the plan gives a warning.
 
 ## Repo settings
 
@@ -67,6 +68,7 @@ The repo allows only actions that GitHub owns, and each action must be pinned to
 - If the command cannot parse a workflow or an action file, it names the file and does not change the actions permissions.
 - The command reads YAML anchors and aliases, but it does not accept YAML tags.
 - With `--keep actions`, the command does not send the two action lock writes. It still sets the workflow token to read-only.
+- If GitHub Actions is off, the command does not send the two action lock writes, because the first write turns Actions on.
 
 ### Allow another action
 

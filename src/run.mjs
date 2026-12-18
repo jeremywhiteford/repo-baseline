@@ -1,7 +1,7 @@
 import { actionsCheck, parseArgs } from './args.mjs'
 import { SCOPE_STOP, isStale, lacksWorkflowScope, pendingFor, pullRequestSteps } from './pulls.mjs'
 import { isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
-import { applyRequests, readFile, readText, repoState } from './requests.mjs'
+import { applyRequests, readFile, readOptional, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
 import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
 import { acceptedPaths, compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
@@ -18,6 +18,8 @@ const LEFT_OUT_WORKFLOW = `The baseline PR leaves out ${AUTO_MERGE_WORKFLOW}, be
 const UNGATED_WORKFLOW = `${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check, because the repo allows auto-merge and the baseline ruleset requires no check.`
 const MERGE_THEN_RERUN = 'Merge the baseline PR, or give a check with --check, then run again.'
 const CHECK_THEN_RERUN = 'Give a check with --check, then run again.'
+const actionsOffWarning = (repo) =>
+  `GitHub Actions is off on ${repo}, so the workflows in the baseline PR do not run. The command does not require the ${TITLE_CHECK} check and does not lock the actions. Turn on Actions in the repo settings, then run again.`
 const NO_MERGE_METHOD = `The kept merge settings leave no merge method. Keep ${KEEP_REBASE} on a repo that allows rebase merge, or remove --keep ${KEEP_SQUASH}, then run again.`
 
 const withoutBranchRules = (file) =>
@@ -169,18 +171,20 @@ const readBasics = (gh, { repo, checks, keep }) => {
   const rulesets = readRulesets(gh, repo, state.isPublic)
   const templateFiles = filesToAdd(gh, repo, state.branch, { hasRulesets: rulesets !== null, isPublic: state.isPublic, methods })
   const scan = scanWorkflows(gh, repo, state.branch)
+  const actionsOn = readOptional(gh, `repos/${repo}/actions/permissions`)?.enabled !== false
   const plan = titlePlan(titleCheckStatus(gh, repo, state.branch), scan.titleJobs, templateFiles, scan.titleChecks)
   const title = plan.skipsWorkflow ? { ...plan, candidates: withoutUnusedTitleScript({ gh, repo, branch: state.branch }, plan.candidates) } : plan
-  const required = title.status === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
+  const required = actionsOn && title.status === 'required' ? [actionsCheck(TITLE_CHECK), ...checks] : checks
   const renovate = renovateConfig({ gh, repo, branch: state.branch })
   const settings = settingsRequests(repo, { keep, securityFixes: renovate === null })
-  const actions = actionsRequests(repo, { lockActions: !scan.violations.length && !keep.includes(KEEP_ACTIONS) })
+  const actions = actionsRequests(repo, { lockActions: actionsOn && !scan.violations.length && !keep.includes(KEEP_ACTIONS) })
   const security = securityRequests(repo, { isPublic: state.isPublic })
   const renovateNotes = renovate === null ? [] : [renovateNote(renovate)]
-  return { state, methods, rulesets, scan, title, required, settings, actions, security, renovateNotes }
+  const actionsWarnings = actionsOn ? [] : [actionsOffWarning(repo)]
+  return { state, methods, rulesets, scan, title, required, settings, actions, security, renovateNotes, actionsOn, actionsWarnings }
 }
 
-const planWithoutRulesets = (gh, { repo, keep, mergeQueue }, { state, methods, scan, title, settings, actions, security, renovateNotes }) => ({
+const planWithoutRulesets = (gh, { repo, keep, mergeQueue }, { state, methods, scan, title, settings, actions, security, renovateNotes, actionsWarnings }) => ({
   repo,
   state,
   files: title.candidates,
@@ -189,7 +193,7 @@ const planWithoutRulesets = (gh, { repo, keep, mergeQueue }, { state, methods, s
   methods,
   requests: [...settings, ...actions, ...security],
   violations: scan.violations,
-  warnings: permissionsWarning(scan.risks),
+  warnings: [...actionsWarnings, ...permissionsWarning(scan.risks)],
   titleChecks: title.titleChecks,
   notes: [...renovateNotes, title.note, NO_RULESETS, mergeQueue ? NO_MERGE_QUEUE : null].filter(Boolean),
 })
@@ -211,20 +215,20 @@ const autoMergePlan = (state, { kept, required, classic, candidates }) => {
   return { gated, allowed, files: !gated && allowed ? candidates.filter((file) => !isAutoMergeWorkflow(file)) : candidates }
 }
 
-const planNotes = ({ renovateNotes, title, methods, rulesets }, { kept, queue, merge, pending, classic }) =>
+const planNotes = ({ renovateNotes, title, methods, rulesets, actionsOn }, { kept, queue, merge, pending, classic }) =>
   [
     ...renovateNotes,
-    title.note ?? titleCheckNote(title.status, pending),
+    actionsOn ? (title.note ?? titleCheckNote(title.status, pending)) : null,
     queue.wanted && !queue.queued ? NO_MERGE_QUEUE : null,
     queue.queued ? queueMethodNote(kept.queue, methods) : null,
-    autoMergeNote({ gated: merge.gated, allowed: merge.allowed, candidates: title.candidates, files: merge.files, pending }),
+    actionsOn ? autoMergeNote({ gated: merge.gated, allowed: merge.allowed, candidates: title.candidates, files: merge.files, pending }) : null,
     classic.note,
     namesakeNote(rulesets),
   ].filter(Boolean)
 
-const planWarnings = ({ risks, queueJobs }, { kept, queued, checks }) => {
+const planWarnings = ({ risks, queueJobs }, { kept, queued, checks, actionsWarnings }) => {
   const queueChecks = [...new Set(actionsCheckNames([...kept.checks, ...checks]))]
-  return [...permissionsWarning(risks), ...pushWarning(risks, kept), ...(queued ? mergeGroupWarning(queueChecks, queueJobs) : [])]
+  return [...actionsWarnings, ...permissionsWarning(risks), ...pushWarning(risks, kept), ...(queued ? mergeGroupWarning(queueChecks, queueJobs) : [])]
 }
 
 const planWithRulesets = (gh, { repo, checks, approvals, mergeQueue, reset, keep }, basics) => {
@@ -240,7 +244,7 @@ const planWithRulesets = (gh, { repo, checks, approvals, mergeQueue, reset, keep
   const requests = [...settings, rulesetRequest(repo, rulesets, rules), ...actions, ...(merge.gated ? [autoMergeRequest(repo)] : []), ...security]
   const others = otherRulesets(gh, repo, state.branch, rulesets)
   const notes = planNotes(basics, { kept, queue, merge, pending, classic })
-  const warnings = planWarnings(scan, { kept, queued: queue.queued, checks })
+  const warnings = planWarnings(scan, { kept, queued: queue.queued, checks, actionsWarnings: basics.actionsWarnings })
   return { repo, state, files: merge.files, pending, keep, methods, requests, policy, required: [...kept.checks, ...required], classic: classic.checks, others, violations: scan.violations, warnings, titleChecks: title.titleChecks, notes }
 }
 

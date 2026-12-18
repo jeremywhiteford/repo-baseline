@@ -805,6 +805,42 @@ test('sends no status check rule when no check is required', () => {
   assert.deepEqual(requiredChecks(writes), [])
 })
 
+const ACTIONS_OFF = { enabled: false }
+
+const withActionsOff = (routes) => ({ ...routes, [`GET ${BASE}/actions/permissions`]: ACTIONS_OFF })
+
+test('does not require the title check when GitHub Actions is off on the repo', () => {
+  const { writes } = runWith(withActionsOff(withTitleWorkflow(TITLE_JOB)))
+  assert.deepEqual(requiredChecks(writes), [])
+})
+
+test('keeps a check that the user gives with --check when GitHub Actions is off', () => {
+  const { writes } = runWith(withActionsOff(withTitleWorkflow(TITLE_JOB)), [REPO, '--check', 'Tests'])
+  assert.deepEqual(requiredChecks(writes), ['Tests'])
+})
+
+test('a dry run warns that the workflows do not run when GitHub Actions is off', () => {
+  const { lines } = runWith(withActionsOff(baseRoutes()), [REPO, '--dry-run'])
+  const warning = lines.find((line) => line.startsWith('GitHub Actions is off'))
+  assert.ok(warning, lines.join('\n'))
+  assert.equal(headingOf(lines, /^GitHub Actions is off/), 'Warnings:')
+})
+
+test('does not send the action lock writes when GitHub Actions is off', () => {
+  const { writes } = runWith(withActionsOff(baseRoutes()))
+  assert.deepEqual(writes.filter((call) => call.path === `${BASE}/actions/permissions` || call.path === `${BASE}/actions/permissions/selected-actions`), [])
+})
+
+test('does not tell the user to merge the baseline PR for auto-merge when GitHub Actions is off', () => {
+  const { lines } = runWith(withActionsOff(baseRoutes()), [REPO, '--dry-run'])
+  assert.equal(lines.some((line) => line.startsWith('The command does not turn on auto-merge yet')), false)
+})
+
+test('does not tell the user to merge the baseline PR for the title check when GitHub Actions is off', () => {
+  const { lines } = runWith(withActionsOff(baseRoutes()), [REPO, '--dry-run'])
+  assert.equal(lines.some((line) => line.includes(`The ${TITLE_CHECK} check is not required yet`)), false)
+})
+
 test('a bare first run on a fresh repo tells the user to merge the baseline PR and run again', () => {
   const { lines } = runWith(baseRoutes())
   assert.ok(lines.includes(`The ${TITLE_CHECK} check is not required yet. Merge the baseline PR, then run again.`))
