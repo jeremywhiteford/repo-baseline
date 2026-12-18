@@ -96,12 +96,20 @@ export const rulesetLines = ({ method, path, body }) => [
 
 const isRulesetWrite = ({ path }, repo) => path === `repos/${repo}/rulesets` || path.startsWith(`repos/${repo}/rulesets/`)
 
+const isRepoPatch = ({ method, path }, repo) => method === 'PATCH' && path === `repos/${repo}`
+
+const noChangeLine = (request, repo) => {
+  const { method, path, body } = request
+  if (!isRepoPatch(request, repo)) return `${method} ${path}: no change`
+  return `${method} ${path}: no change (${Object.keys(body).join(', ')})`
+}
+
 const describe = (request, { repo, current }) => {
   const { method, path, body } = request
-  if (contains(current, body ?? ENABLED)) return [`${method} ${path}: no change`]
+  if (contains(current, body ?? ENABLED)) return [noChangeLine(request, repo)]
   if (path.endsWith(SECURITY_FIXES)) return [`${method} ${path}: enabled: ${current?.enabled ?? UNKNOWN} -> true`]
   if (!body) return [`${method} ${path}`]
-  if (method === 'PATCH' && path === `repos/${repo}` && isFlat(body)) return [describeSettings(request, current)]
+  if (isRepoPatch(request, repo) && isFlat(body)) return [describeSettings(request, current)]
   if (isRulesetWrite(request, repo)) return rulesetLines(request)
   return [`${method} ${path} ${JSON.stringify(body)}`]
 }
