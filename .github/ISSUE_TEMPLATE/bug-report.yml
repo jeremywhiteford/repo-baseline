@@ -1,0 +1,80 @@
+name: Bug report
+description: The command did something wrong, stopped with an error, or showed a wrong plan.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not put a token, a secret, or private repo data in this issue. For a security problem, use **Report a vulnerability** on the Security tab. [SECURITY.md](https://github.com/jeremywhiteford/repo-baseline/blob/main/SECURITY.md) gives the steps.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The tag in your command, or the output of `--version`.
+      placeholder: v0.4.1
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The full command that you ran. Replace the owner and the repo name if they are private.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The output of the same command with `--dry-run`, and the error if the command stopped.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: What you expected the command to do.
+    validations:
+      required: true
+  - type: dropdown
+    id: owner
+    attributes:
+      label: Repo owner
+      options:
+        - Personal account
+        - Organization
+    validations:
+      required: true
+  - type: dropdown
+    id: visibility
+    attributes:
+      label: Repo visibility
+      options:
+        - Public
+        - Private
+        - Internal
+    validations:
+      required: true
+  - type: input
+    id: plan
+    attributes:
+      label: GitHub plan
+      description: The plan of the repo owner, if you know it.
+      placeholder: Free, Pro, Team, or Enterprise
+  - type: input
+    id: gh
+    attributes:
+      label: gh version
+      description: The first line of `gh --version`.
+      placeholder: gh version 2.107.0
+    validations:
+      required: true
+  - type: input
+    id: node
+    attributes:
+      label: Node.js version
+      description: The output of `node --version`.
+      placeholder: v24.12.0
+    validations:
+      required: true
