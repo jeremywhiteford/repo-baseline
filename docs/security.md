@@ -2,7 +2,7 @@
 
 ## Pin the version
 
-The `#v0.4.1` tag pins the command to one release. The `release-tags` ruleset blocks each change to a release tag. While the `release-tags` ruleset is active, the tag points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the commit of each release. To run one commit, put its full SHA after the `#`. Do not use `#v0.3.11`. The v0.3.11 tag points to the wrong commit, so use v0.3.12 or later.
+The `#v0.5.0` tag pins the command to one release. The `release-tags` ruleset blocks each change to a release tag. While the `release-tags` ruleset is active, the tag points to the same commit. The [releases page](https://github.com/jeremywhiteford/repo-baseline/releases) gives the commit of each release. To run one commit, put its full SHA after the `#`. Do not use `#v0.3.11`. The v0.3.11 tag points to the wrong commit, so use v0.3.12 or later.
 
 ## Verify the release before you run it
 
@@ -14,16 +14,16 @@ GitHub signs an attestation for each release that names the tag and its commit. 
    gh --version
    ```
 
-2. Verify the release. The command shows `Release v0.4.1 verified!`.
+2. Verify the release. The command shows `Release v0.5.0 verified!`.
 
    ```sh
-   gh release verify v0.4.1 -R jeremywhiteford/repo-baseline
+   gh release verify v0.5.0 -R jeremywhiteford/repo-baseline
    ```
 
 3. Do a dry run of the commit that the attestation names. If the verification fails, `npx` does not start.
 
    ```sh
-   SHA=$(gh release verify v0.4.1 -R jeremywhiteford/repo-baseline --format json --jq '.verificationResult.statement.subject[] | select(.uri) | .digest.sha1') &&
+   SHA=$(gh release verify v0.5.0 -R jeremywhiteford/repo-baseline --format json --jq '.verificationResult.statement.subject[] | select(.uri) | .digest.sha1') &&
      test ${#SHA} -eq 40 &&
      npx github:jeremywhiteford/repo-baseline#$SHA owner/repo --dry-run
    ```
