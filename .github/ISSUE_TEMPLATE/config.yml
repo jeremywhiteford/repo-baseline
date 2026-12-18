@@ -1,5 +1,0 @@
-blank_issues_enabled: true
-contact_links:
-  - name: Report a vulnerability
-    url: https://github.com/jeremywhiteford/repo-baseline/security/advisories/new
-    about: Send a security problem in a private report. Do not open a public issue for it.

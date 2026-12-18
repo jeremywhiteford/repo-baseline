@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Do not put a token, a secret, or private repo data in this issue. For a security problem, use **Report a vulnerability** on the Security tab. [SECURITY.md](https://github.com/jeremywhiteford/repo-baseline/blob/main/SECURITY.md) gives the steps.
+        Do not put a token, a secret, or private repo data in this issue. For a security problem, go back and select **Report a security vulnerability**. It opens a private form. [SECURITY.md](https://github.com/jeremywhiteford/repo-baseline/blob/main/SECURITY.md) gives the steps.
   - type: input
     id: version
     attributes:

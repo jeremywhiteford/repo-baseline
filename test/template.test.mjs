@@ -230,10 +230,11 @@ test('SECURITY.md is a template file', () => {
   assert.ok(TEMPLATE_PATHS.includes('SECURITY.md'))
 })
 
-test('SECURITY.md sends a reporter to the Report a vulnerability button on the Security tab', () => {
+test('SECURITY.md sends a reporter to the private form from the new issue page and from the Security tab', () => {
   const { content } = templateFile('SECURITY.md')
-  assert.match(content, /Open the \*\*Security\*\* tab/)
-  assert.match(content, /Select \*\*Report a vulnerability\*\*/)
+  assert.match(content, /Open the \*\*Issues\*\* tab of this repo, and then select \*\*New issue\*\*/)
+  assert.match(content, /Select \*\*Report a security vulnerability\*\*/)
+  assert.match(content, /\*\*Report a vulnerability\*\* button on the \*\*Security\*\* tab/)
 })
 
 const guideText = '# Guide\n\nIntro.\n\n## Rules\n\nRule text.\n\n## Links\n\nLink text.\n'

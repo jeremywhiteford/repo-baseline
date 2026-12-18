@@ -6,9 +6,11 @@ Do not open a public issue for a security problem. A public issue shows the prob
 
 Send a private report on GitHub:
 
-1. Open the **Security** tab of this repo.
-2. Select **Report a vulnerability**.
+1. Open the **Issues** tab of this repo, and then select **New issue**.
+2. Select **Report a security vulnerability**. This option opens a private form, not a public issue.
 3. Fill in the form, and then submit it.
+
+The **Report a vulnerability** button on the **Security** tab opens the same private form.
 
 Only you and the maintainers can see the report. The maintainers reply in the report, and they tell you when a fix is ready.
 
