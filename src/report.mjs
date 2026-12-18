@@ -283,7 +283,80 @@ const noteLines = (described, { state, files, pending, keep, methods, policy, re
     ...notes,
   ].filter(Boolean)
 
-export const reportPlan = (log, described, plan) => {
+const PRIVATE_SKIP_SUMMARY =
+  'Skipped on a private repo: secret scanning and push protection (paid GitHub Secret Protection licence), private vulnerability reporting (public repos only), and code scanning with CodeQL (paid GitHub Code Security licence).'
+
+const ACTION_LABELS = [
+  ['/actions/permissions/workflow', 'Make the workflow token read-only, and stop workflows from approving PRs'],
+  ['/actions/permissions/selected-actions', 'Allow only the actions that GitHub owns'],
+  ['/actions/permissions', 'Require each action to be pinned to a full commit SHA'],
+  [VULNERABILITY_ALERTS, 'Turn on Dependabot alerts'],
+  [SECURITY_FIXES, 'Turn on Dependabot security updates'],
+  ['/private-vulnerability-reporting', 'Turn on private vulnerability reporting'],
+  ['/code-scanning/default-setup', 'Turn on code scanning with CodeQL'],
+]
+
+const AUTO_MERGE_FIELD = 'allow_auto_merge'
+const SECRET_SCANNING_FIELD = 'security_and_analysis'
+const DETAIL_INDENT = '     '
+
+const indented = (lines) => lines.map((line) => `${DETAIL_INDENT}${line}`)
+
+const repoPatchLines = ({ body }, current) => {
+  if (AUTO_MERGE_FIELD in body) return ['Turn on auto-merge']
+  if (SECRET_SCANNING_FIELD in body) return ['Turn on secret scanning and push protection']
+  return ['Change the repo settings:', ...indented(changedFields(body, current))]
+}
+
+const rulesetSummary = (entry, repo) => {
+  const [, ...details] = rulesetLines(entry.request)
+  const extras = [...removalLines([entry], repo), ...queueChangeLines([entry], repo), ...enforcementLines([entry], repo)]
+  const verb = entry.request.method === 'POST' ? 'Create' : 'Update'
+  return [`${verb} the ${RULESET_NAME} ruleset`, ...indented([...details.map((line) => line.trim()), ...extras])]
+}
+
+const changeSummary = (entry, repo) => {
+  const { request, current } = entry
+  if (isRulesetWrite(request, repo)) return rulesetSummary(entry, repo)
+  if (isRepoPatch(request, repo)) return repoPatchLines(request, current)
+  const label = ACTION_LABELS.find(([suffix]) => request.path.endsWith(suffix))
+  return label ? [label[1]] : describe(request, { repo, current })
+}
+
+const summaryFilesLines = (files, pending) => (pending.resumable || pending.branchExists ? [filesLine(files, pending)] : ['Open a PR that adds:', ...indented(files.map((file) => file.path))])
+
+const numbered = (items) => items.flatMap(([first, ...rest], index) => [`  ${index + 1}. ${first}`, ...rest])
+
+const summaryChanges = (described, { repo, files, pending }) =>
+  numbered([...(filesGroup(files, pending) === 'changes' ? [summaryFilesLines(files, pending)] : []), ...described.filter(needsWrite).map((entry) => changeSummary(entry, repo))])
+
+const unchangedCount = (described, { files, pending }) => described.filter((entry) => !needsWrite(entry)).length + (filesGroup(files, pending) === 'unchanged' ? 1 : 0)
+
+const unchangedSummary = (count) => (count ? [`No change: ${count} ${count === 1 ? 'request already matches' : 'requests already match'} the baseline. Run with --verbose to list them.`] : [])
+
+const summaryNotes = (described, plan) => {
+  const notes = noteLines(described, plan).filter((line) => !PRIVATE_SKIP_NOTES.includes(line))
+  return plan.state.isPublic ? notes : [...notes, PRIVATE_SKIP_SUMMARY]
+}
+
+const logGroups = (log, groups) =>
+  groups
+    .filter(([, lines]) => lines.length)
+    .forEach(([heading, lines], index) => {
+      if (index > 0) log('')
+      if (heading) log(heading)
+      for (const line of lines) log(line)
+    })
+
+const reportSummary = (log, described, plan) =>
+  logGroups(log, [
+    ['Notes:', summaryNotes(described, plan)],
+    [null, unchangedSummary(unchangedCount(described, plan))],
+    ['Warnings:', warningLines(plan)],
+    [`Changes to ${plan.repo}:`, summaryChanges(described, plan)],
+  ])
+
+const reportVerbose = (log, described, plan) => {
   const groups = { changes: changeLines(described, plan), unchanged: unchangedLines(described, plan), warnings: warningLines(plan), notes: noteLines(described, plan) }
   const shown = PLAN_GROUPS.filter(([key]) => groups[key].length)
   shown.forEach(([key, heading], index) => {
@@ -292,6 +365,8 @@ export const reportPlan = (log, described, plan) => {
     for (const line of groups[key]) log(line)
   })
 }
+
+export const reportPlan = (log, described, plan, { verbose = false } = {}) => (verbose ? reportVerbose : reportSummary)(log, described, plan)
 
 const keepsMergeSetting = (keep) => keep.includes(KEEP_REBASE) || keep.includes(KEEP_SQUASH)
 

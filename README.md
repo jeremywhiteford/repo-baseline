@@ -100,20 +100,25 @@ Before the real run, save the settings and the rulesets of the repo, so that you
    npx github:jeremywhiteford/repo-baseline#v0.4.1 owner/repo --dry-run
    ```
 
-   The plan puts each line under a heading: `Changes:`, `No change:`, `Warnings:` or `Notes:`. The `Changes:` lines below are an example. The `Notes:` line comes from a real dry run.
+   The plan gives the notes and the warnings first. The numbered changes come last, just above the question of a real run. The lines below are an example. The `Notes:` line comes from a real dry run.
 
    ```text
-   Changes:
-   Add in a PR: CONTRIBUTING.md
-   PATCH repos/owner/repo: delete_branch_on_merge: false -> true
-
    Notes:
    Action permissions not changed because of: actions/checkout@v7 (not pinned to a full commit SHA), amannn/action-semantic-pull-request@v6 (not pinned to a full commit SHA, not owned by GitHub).
+
+   No change: 5 requests already match the baseline. Run with --verbose to list them.
+
+   Changes to owner/repo:
+     1. Open a PR that adds:
+        CONTRIBUTING.md
+     2. Change the repo settings:
+        delete_branch_on_merge: false -> true
    ```
 
-   - `Add in a PR` names each file that goes into the baseline PR. After a run that stopped before it opened the PR, the line is `Open the baseline PR from the branch repo-baseline` instead.
-   - `PATCH repos/owner/repo` gives each repo setting that changes, with its old and new value. The command applies the setting during the run.
+   - `Open a PR that adds` names each file that goes into the baseline PR. After a run that stopped before it opened the PR, the line is `Open the baseline PR from the branch repo-baseline` instead.
+   - `Change the repo settings` gives each repo setting that changes, with its old and new value. The command applies the setting during the run.
    - `not changed because of` names a change that the command skips, and the reason.
+   - `--verbose` shows each API request of the plan, also the requests with no change.
 
    The `baseline` ruleset also applies during the run. Read [Existing repos and monorepos](docs/existing-repos.md) for the risks to CI and release workflows.
 
@@ -149,7 +154,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](docs/what-it-changes.md#merge-queue). |
 | `--keep <setting>` | Leaves the repo setting as it is. Use `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, or `has_wiki`. Use `actions` to skip the action lock, so that the repo keeps its Actions permissions. Give the option on each run. See [Keep a repo setting](docs/what-it-changes.md#keep-a-repo-setting). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. See [Remove protections](docs/existing-repos.md#remove-protections). |
-| `--dry-run` | Stops after the plan, and sends no write. The plan shows each change and the body of each API request, and `no change` for each request that matches the repo. It shows the `baseline` ruleset as a list of its rules. A real run shows the same plan, then asks before it sends the writes. Give `--yes` to apply the plan with no question. A real run with no terminal, such as a script or a CI job, stops before any write without `--yes`. |
+| `--dry-run` | Stops after the plan, and sends no write. The plan gives each change as a numbered line, and the number of requests that already match the repo. It shows the `baseline` ruleset as a list of its rules. Give `--verbose` to show each API request with its body, and `no change` for each request that matches the repo. On a terminal, the plan uses colour. Set `NO_COLOR` to turn the colour off. A real run shows the same plan, then asks before it sends the writes. Give `--yes` to apply the plan with no question. A real run with no terminal, such as a script or a CI job, stops before any write without `--yes`. |
 | `--compare` | Shows which template files in the repo are different from the current templates, and sends no write. See [Compare the template files](docs/existing-repos.md#compare-the-template-files). |
 | `--help`, `-h`, `--version` | `--help` and `-h` show the usage and a line for each option. `--version` shows the version. Each one stops before it reads the repo. |
 

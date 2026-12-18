@@ -305,5 +305,5 @@ test('the monorepo flow waits for a dry run with no change before the last setup
   const { state, context } = flowContext()
   monorepoFlow(context)
   const cliCalls = state.calls.filter((call) => call.startsWith('cli '))
-  assert.deepEqual(cliCalls.slice(-2), [`cli ${['--check', 'API tests', '--check', 'Web tests', '--dry-run'].join(' ')}`, `cli ${['--check', 'API tests', '--check', 'Web tests'].join(' ')}`])
+  assert.deepEqual(cliCalls.slice(-2), [`cli ${['--check', 'API tests', '--check', 'Web tests', '--dry-run', '--verbose'].join(' ')}`, `cli ${['--check', 'API tests', '--check', 'Web tests'].join(' ')}`])
 })

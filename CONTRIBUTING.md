@@ -53,7 +53,7 @@ flowchart TD
 2. With `--compare`, `compareTemplates()` compares each template file with the file in the repo, prints the result, and stops with no write.
 3. `plan()` reads the repo, the default branch, the rulesets, the template files and the workflows.
 4. `plan()` builds the list of requests. `settingsRequests()` gives the repo settings, and `rulesetBody()` gives the body of the `baseline` ruleset.
-5. `readStates()` reads the current value of each request. `reportPlan()` prints the plan, with `no change` for each request that GitHub already matches.
+5. `readStates()` reads the current value of each request. `reportPlan()` prints the plan. By default it gives the numbered changes and a count of the requests that GitHub already matches. With `--verbose`, it gives each request, with `no change` for each request that GitHub already matches.
 6. With `--dry-run`, the run stops here. Otherwise `confirm()` asks the user to apply the plan. Only `y` or `yes` goes on. `--yes` skips the question, and a run with no terminal needs it.
 7. If template files are missing, `pullRequestSteps()` gives the steps that commit them to the `repo-baseline` branch and open the baseline PR. When the branch has the baseline commit and no open baseline PR, the only step opens the PR. It opens no PR when the branch has a different head commit.
 8. `applyRequests()` sends each changed request to GitHub. It does not wait for the baseline PR.

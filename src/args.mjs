@@ -1,6 +1,6 @@
 import { GITHUB_ACTIONS_APP_ID, KEEPABLE_SETTINGS } from './settings.mjs'
 
-export const USAGE = `Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep ${KEEPABLE_SETTINGS.join('|')}]... [--reset] [--dry-run] [--yes] [--compare]\n       repo-baseline --help | -h | --version`
+export const USAGE = `Usage: repo-baseline <owner/repo> [--check <name>]... [--app-check <app-id>:<name>]... [--approvals <n>] [--merge-queue] [--keep ${KEEPABLE_SETTINGS.join('|')}]... [--reset] [--dry-run] [--verbose] [--yes] [--compare]\n       repo-baseline --help | -h | --version`
 
 const OPTION_LINES = [
   ['--check <name>', 'Require a GitHub Actions check. Give the job name that a PR shows.'],
@@ -10,6 +10,7 @@ const OPTION_LINES = [
   ['--keep <setting>', 'Do not change this setting. Give actions to skip the action lock.'],
   ['--reset', 'Make the baseline ruleset from the options of this run only.'],
   ['--dry-run', 'Show the plan, then stop. Send no write.'],
+  ['--verbose', 'Show each request of the plan, also the requests with no change.'],
   ['--yes', 'Apply the plan with no question. Use it in a script or in CI.'],
   ['--compare', 'Compare the template files of the repo with the templates. Send no write.'],
   ['--help, -h', 'Show this help.'],
@@ -57,7 +58,7 @@ const changesRepo = ({ checks, approvals, mergeQueue, reset, keep }) =>
   checks.length > 0 || approvals !== undefined || mergeQueue || reset || keep.length > 0
 
 export function parseArgs(argv) {
-  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false, keep: [], compare: false, yes: false }
+  const options = { repo: undefined, checks: [], dryRun: false, approvals: undefined, mergeQueue: false, reset: false, keep: [], compare: false, yes: false, verbose: false }
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]
     if (arg === '--dry-run') options.dryRun = true
@@ -65,6 +66,7 @@ export function parseArgs(argv) {
     else if (arg === '--merge-queue') options.mergeQueue = true
     else if (arg === '--reset') options.reset = true
     else if (arg === '--yes') options.yes = true
+    else if (arg === '--verbose') options.verbose = true
     else if (arg === '--check') {
       const name = argv[index + 1]
       if (!name || name.startsWith('--')) throw usageError('--check needs a check name.')
