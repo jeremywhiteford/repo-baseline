@@ -44,7 +44,7 @@ A rerun keeps these values of the `baseline` ruleset:
 - The bypass actors and the enforcement, such as `evaluate`.
 - The review thread resolution setting (`required_review_thread_resolution`) and the enforcement on create setting (`do_not_enforce_on_create`), also when the owner changed them.
 
-An option changes only its own setting. The plan shows the kept values, for example `Kept from the baseline ruleset: enforcement active, bypass actors Team 5 (always)`.
+An option changes only its own setting. The plan shows the kept values, for example `Kept from the baseline ruleset: enforcement active, bypass actors Team 5 (always)`. The plan also names each rule, check, or approval that the write adds, for example `Adds to the baseline ruleset: check Tests from GitHub Actions (app 15368)`.
 
 The command stops before any write when the branch patterns of the installed ruleset do not cover the default branch. To fix it, change the branch patterns of the ruleset on GitHub, or run again with `--reset`.
 
