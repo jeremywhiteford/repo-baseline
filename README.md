@@ -53,13 +53,13 @@ These steps start from a new public repo with a README and no workflows. For a p
 2. Do a dry run, and read the plan.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.5.0 owner/repo --dry-run
+   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo --dry-run
    ```
 
 3. Run the command. It shows the plan and asks you to apply it. Answer `y`. It then opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.5.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo
    ```
 
 4. Merge the baseline PR. The PR needs no approvals.
@@ -71,10 +71,10 @@ These steps start from a new public repo with a README and no workflows. For a p
 5. Run the same command again, and answer `y`. The ruleset then requires the `Conventional Commits` check on each PR.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.5.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo
    ```
 
-The `#v0.5.0` tag pins the command to one release. [Pin the version](docs/security.md#pin-the-version) tells you why the tag is safe.
+The `#v1.0.0` tag pins the command to one release. [Pin the version](docs/security.md#pin-the-version) tells you why the tag is safe.
 
 ### Add a required check
 
@@ -85,7 +85,7 @@ Add a check only after you see it report on a PR. A required check that never re
 3. Give the name to `--check`. This example requires a check named `Tests`:
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.5.0 owner/repo --check Tests
+   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo --check Tests
    ```
 
 A later run without `--check` keeps the check.
@@ -97,7 +97,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 1. Run the command with `--dry-run`, and read the plan.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.5.0 owner/repo --dry-run
+   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo --dry-run
    ```
 
    The plan gives the notes and the warnings first. The numbered changes come last, just above the question of a real run. The lines below are an example. The `Notes:` line comes from a real dry run.
@@ -133,7 +133,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
    Then run the command without `--dry-run`. It shows the plan again and asks you to apply it. After you answer `y`, it applies the settings and the ruleset, and opens the baseline PR.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v0.5.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo
    ```
 
 3. Merge the baseline PR.
@@ -148,11 +148,12 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 
 | Option | Effect |
 |---|---|
-| `--check <name>` | Adds a required status check that GitHub Actions must report. Use the job name that GitHub shows on a PR. Repeat the option for each check. A PR branch does not need to be up to date with the default branch before a merge. From v1.0.0, give `--strict-checks` to require it. |
+| `--check <name>` | Adds a required status check that GitHub Actions must report. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
 | `--app-check <app-id>:<name>` | Adds a required status check that the GitHub App with this ID must report, such as a check from an external CI service. Repeat the option for each check. To require one check name from two apps, give the name with each app. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. With no bypass actor, any value above 0 blocks a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](docs/what-it-changes.md#merge-queue). |
 | `--keep <setting>` | Leaves the repo setting as it is. Use `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, or `has_wiki`. Use `actions` to skip the action lock, so that the repo keeps its Actions permissions. Give the option on each run. See [Keep a repo setting](docs/what-it-changes.md#keep-a-repo-setting). |
+| `--strict-checks` | Requires a PR branch to be up to date with the default branch before a merge. The setting is off by default. It needs a required check, so on a first run give it again after the baseline PR merges. A merge queue replaces it. See [ADR 12](docs/adr/0012-up-to-date-rule-off-by-default.md). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. See [Remove protections](docs/existing-repos.md#remove-protections). |
 | `--dry-run` | Stops after the plan, and sends no write. The plan gives each change as a numbered line, and the number of requests that already match the repo. It shows the `baseline` ruleset as a list of its rules. On a terminal, the plan uses colour. Set `NO_COLOR` to turn the colour off. A real run shows the same plan, then asks before it sends the writes. Give `--yes` to apply the plan with no question. A real run with no terminal, such as a script or a CI job, stops before any write without `--yes`. |
 | `--verbose` | Shows each API request of the plan with its body, also each request with `no change`. The plan puts each request under `Changes:` or `No change:`, each warning under `Warnings:`, and each note under `Notes:`. |
