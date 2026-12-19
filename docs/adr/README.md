@@ -15,3 +15,4 @@ Each ADR gives one design decision, its reason, its trade-off, and the evidence.
 | 9 | [Write the ruleset first, and skip the action lock on HTTP 409](0009-ruleset-first-and-actions-policy.md) | 2026-12-13 |
 | 10 | [Lock the actions by default, and skip the lock with `--keep actions`](0010-action-lock-default-and-keep-actions.md) | 2026-12-13 |
 | 11 | [Semantic versions from v1.0.0, and the public interface](0011-version-policy.md) | 2026-12-14 |
+| 12 | [The up-to-date rule is off by default](0012-up-to-date-rule-off-by-default.md) | 2026-12-18 |

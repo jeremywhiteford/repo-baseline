@@ -72,7 +72,7 @@ test('the merge methods after the run follow the kept merge settings', () => {
 test('the ruleset requires each given check once', () => {
   const { parameters } = ruleOf(rulesetBody({ checks: [TITLE_CHECK, 'Tests', TITLE_CHECK].map(actionsCheck), approvals: 0 }), 'required_status_checks')
   assert.deepEqual(parameters.required_status_checks.map((check) => check.context), [TITLE_CHECK, 'Tests'])
-  assert.equal(parameters.strict_required_status_checks_policy, true)
+  assert.equal(parameters.strict_required_status_checks_policy, false)
 })
 
 test('the ruleset has no status check rule when no check is required', () => {

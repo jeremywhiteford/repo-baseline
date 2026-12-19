@@ -118,6 +118,15 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - A dry run names each protection that a ruleset write removes. Test: [a dry run with the reset flag names each protection that the ruleset write removes](test/run.test.mjs)
 - A dry run names each merge queue parameter that a ruleset write changes. Test: [a dry run with the reset and merge queue options names each merge queue parameter that changes](test/run.test.mjs)
 
+### Up-to-date rule
+
+- A first run leaves the up-to-date setting of the required checks off. Test: [a first run leaves the up-to-date setting of the required checks off](test/run.test.mjs)
+- With `--strict-checks`, a first run turns it on. Test: [a first run with the strict checks flag turns on the up-to-date setting](test/run.test.mjs)
+- With `--strict-checks` and no required check, the plan says to give the option again after the merge. Test: [a first run with the strict checks flag and no required check names the run that applies it](test/run.test.mjs)
+- A bare rerun keeps the installed setting. Test: [a bare rerun keeps the up-to-date setting that an earlier run turned on](test/run.test.mjs)
+- A dry run with `--reset` names the setting that it turns off. Test: [a dry run with the reset flag names the up-to-date setting that the ruleset write turns off](test/run.test.mjs)
+- With a merge queue, `--strict-checks` changes nothing, and the plan gives a note. Test: [a merge queue keeps the up-to-date setting off with the strict checks flag, and a note names the reason](test/run.test.mjs)
+
 ### Other rulesets named `baseline`
 
 - An organization ruleset or a tag ruleset with the name `baseline` does not change. The command makes a branch ruleset of the repo, and names the other ruleset in a note. Test: [a real run creates a repo ruleset when an organization ruleset is named baseline](test/rulesets.test.mjs)

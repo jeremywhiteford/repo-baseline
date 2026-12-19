@@ -16,7 +16,7 @@ The `baseline` ruleset of this repo keeps `strict_required_status_checks_policy`
 
 Each PR merges when its own checks pass, with no forced update. Two PRs that pass apart can break `main` together. The next push to `main` shows the break, and a fix PR repairs it.
 
-This ADR is about this repo only. The command still turns the rule on by default in a target repo that has no merge queue.
+This ADR is about this repo only. [ADR 12](0012-up-to-date-rule-off-by-default.md) turns the rule off by default in a target repo.
 
 ## Evidence
 
