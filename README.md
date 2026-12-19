@@ -4,7 +4,7 @@
 
 One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
 
-It is for a solo developer or the team admin of an organization who starts new repos often and wants the same setup on each repo. Anyone else can use it too.
+It is for a solo developer or the team admin of an organization who starts new repos often and wants the same setup on each repo.
 
 A run changes three things on GitHub:
 
@@ -12,7 +12,7 @@ A run changes three things on GitHub:
 - **Settings.** The command turns on squash merge, Dependabot, and the security features of your GitHub plan. It also limits which actions GitHub Actions can run. [What it changes](docs/what-it-changes.md) gives each setting.
 - **Files.** The command opens the baseline PR with the missing workflow and contributor files. It never changes a file that the repo already has.
 
-The rules and the settings change during the run. The files get to the default branch only when you merge the baseline PR. A preview (`--dry-run`) shows each change and sends no write. A real run shows the same plan, then asks `Apply these N changes to owner/repo? [y/N]` before the first write.
+The rules and the settings change during the run. The files get to the default branch only when you merge the baseline PR. Each run shows the plan first, and asks before the first write.
 
 The command adds no tests for your app. To require your tests on each PR, give the check name from the CI workflow of your repo to `--check`.
 
@@ -24,11 +24,11 @@ Go to the steps for your task:
 - [Read the other docs](#documentation)
 - [Contribute to the CLI](CONTRIBUTING.md)
 
-The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/) 2.106.1 or later, logged in with admin access to the repo. [COMPATIBILITY.md](COMPATIBILITY.md) gives the `gh` versions that the tests used. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it. Before a run adds a workflow file, the command checks the scope of a classic token and stops before any write when the scope is missing.
+The command needs Node 22 or later and the [GitHub CLI](https://cli.github.com/) 2.106.1 or later, logged in with admin access to the repo. The `gh` token needs the `workflow` scope to add the workflow files. Run `gh auth refresh -s workflow` to add it. Without the scope, a run that adds a workflow file stops before any write.
 
 ## Trust and verification
 
-The command needs admin access because it changes the repo on GitHub. A dry run reads the repo settings, the rulesets, the files, and the workflows on the default branch. It sends no write.
+A dry run reads the repo settings, the rulesets, the files, and the workflows on the default branch. It sends no write.
 
 - To check a release before you run it, follow [Verify the release before you run it](docs/security.md#verify-the-release-before-you-run-it).
 - To check the command yourself, read and run [the tests](#run-the-tests). The tests use a fake `gh` and make no calls to GitHub.
@@ -56,7 +56,7 @@ These steps start from a new public repo with a README and no workflows. For a p
    npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo --dry-run
    ```
 
-3. Run the command. It shows the plan and asks you to apply it. Answer `y`. It then opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
+3. Run the command, and answer `y`. It opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo
@@ -100,7 +100,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
    npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo --dry-run
    ```
 
-   The plan gives the notes and the warnings first. The numbered changes come last, just above the question of a real run. The lines below are an example. The `Notes:` line comes from a real dry run.
+   The plan gives the notes and the warnings first, then the numbered changes. This example has a `Notes:` line from a real dry run:
 
    ```text
    Notes:
@@ -115,12 +115,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
         delete_branch_on_merge: false -> true
    ```
 
-   - `Open a PR that adds` names each file that goes into the baseline PR. After a run that stopped before it opened the PR, the line is `Open the baseline PR from the branch repo-baseline` instead.
-   - `Change the repo settings` gives each repo setting that changes, with its old and new value. The command applies the setting during the run.
-   - `not changed because of` names a change that the command skips, and the reason.
-   - `--verbose` shows each API request of the plan, also the requests with no change.
-
-   The `baseline` ruleset also applies during the run. Read [Existing repos and monorepos](docs/existing-repos.md) for the risks to CI and release workflows.
+   `not changed because of` names a change that the command skips, and the reason. It does not block the run. The command applies the settings and the `baseline` ruleset during the run. Read [Existing repos and monorepos](docs/existing-repos.md) for the risks to CI and release workflows.
 
 2. Fix each problem that these plan lines name under `Warnings:`, because the real run breaks the workflow or the PR:
 
@@ -128,9 +123,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
    - `These workflows look like they push to the default branch`
    - `The merge queue waits for each required check`
 
-   A `not changed because of` line does not block the run. The command skips that change until you fix the cause and run it again.
-
-   Then run the command without `--dry-run`. It shows the plan again and asks you to apply it. After you answer `y`, it applies the settings and the ruleset, and opens the baseline PR.
+   Then run the command without `--dry-run`, and answer `y`.
 
    ```sh
    npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo
@@ -155,16 +148,15 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 | `--keep <setting>` | Leaves the repo setting as it is. Use `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, or `has_wiki`. Use `actions` to skip the action lock, so that the repo keeps its Actions permissions. Give the option on each run. See [Keep a repo setting](docs/what-it-changes.md#keep-a-repo-setting). |
 | `--strict-checks` | Requires a PR branch to be up to date with the default branch before a merge. The setting is off by default. It needs a required check, so on a first run give it again after the baseline PR merges. A merge queue replaces it. See [ADR 12](docs/adr/0012-up-to-date-rule-off-by-default.md). |
 | `--reset` | Makes the `baseline` ruleset from the options of this run only. See [Remove protections](docs/existing-repos.md#remove-protections). |
-| `--dry-run` | Stops after the plan, and sends no write. The plan gives each change as a numbered line, and the number of requests that already match the repo. It shows the `baseline` ruleset as a list of its rules. On a terminal, the plan uses colour. Set `NO_COLOR` to turn the colour off. A real run shows the same plan, then asks before it sends the writes. Give `--yes` to apply the plan with no question. A real run with no terminal, such as a script or a CI job, stops before any write without `--yes`. |
+| `--dry-run` | Stops after the plan, and sends no write. A real run shows the same plan, then asks before the first write. |
+| `--yes` | Applies the plan with no question. A real run with no terminal, such as a script or a CI job, stops before any write without `--yes`. |
 | `--verbose` | Shows each API request of the plan with its body, also each request with `no change`. The plan puts each request under `Changes:` or `No change:`, each warning under `Warnings:`, and each note under `Notes:`. |
 | `--compare` | Shows which template files in the repo are different from the current templates, and sends no write. See [Compare the template files](docs/existing-repos.md#compare-the-template-files). |
 | `--help`, `-h`, `--version` | `--help` and `-h` show the usage and a line for each option. `--version` shows the version. Each one stops before it reads the repo. |
 
-The command exits with code 1 when an error occurs, and writes the message to stderr. An answer other than `y` or `yes` to the question also stops the run with code 1 and no change. Otherwise it exits with code 0. When the repo already matches the baseline, a real run does not ask, and says so.
+The command exits with code 1 after an error, or after an answer other than `y` or `yes`. Otherwise it exits with code 0. On a terminal, the plan uses colour. Set `NO_COLOR` to turn the colour off.
 
 A run without `--reset` keeps the ruleset values of earlier runs. [Run it again](docs/existing-repos.md#run-it-again) lists them.
-
-The plan shows the app that must report each required check. An installed check with no app shows as `from any app`, and a second run keeps it that way.
 
 ## Documentation
 
