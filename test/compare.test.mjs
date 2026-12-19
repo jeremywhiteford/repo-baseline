@@ -55,7 +55,7 @@ test('parses the compare flag', () => {
 })
 
 test('rejects the compare flag together with an option that changes the repo', () => {
-  for (const extra of [['--check', 'Tests'], ['--approvals', '1'], ['--merge-queue'], ['--keep', 'has_wiki'], ['--reset']]) {
+  for (const extra of [['--check', 'Tests'], ['--approvals', '1'], ['--merge-queue'], ['--keep', 'has_wiki'], ['--reset'], ['--strict-checks']]) {
     assert.throws(() => parseArgs([REPO, '--compare', ...extra]), /--compare changes nothing/, extra.join(' '))
   }
 })

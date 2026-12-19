@@ -131,7 +131,7 @@ export function rulesetBody({ checks, kept = [], approvals, mergeQueue, queue = 
       { type: 'non_fast_forward' },
       { type: 'required_linear_history' },
       pullRequestRule(approvals, reviews, methods),
-      ...(required.length ? [statusChecksRule(required, mergeQueue ? false : (strict ?? true), skipOnCreate)] : []),
+      ...(required.length ? [statusChecksRule(required, mergeQueue ? false : (strict ?? false), skipOnCreate)] : []),
       ...(mergeQueue ? [mergeQueueRule(queue, methods)] : []),
       ...otherRules,
     ],

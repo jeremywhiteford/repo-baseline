@@ -148,7 +148,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 
 | Option | Effect |
 |---|---|
-| `--check <name>` | Adds a required status check that GitHub Actions must report. Use the job name that GitHub shows on a PR. Repeat the option for each check. |
+| `--check <name>` | Adds a required status check that GitHub Actions must report. Use the job name that GitHub shows on a PR. Repeat the option for each check. A PR branch does not need to be up to date with the default branch before a merge. From v1.0.0, give `--strict-checks` to require it. |
 | `--app-check <app-id>:<name>` | Adds a required status check that the GitHub App with this ID must report, such as a check from an external CI service. Repeat the option for each check. To require one check name from two apps, give the name with each app. |
 | `--approvals <n>` | Sets the number of approvals that a PR needs, from 0 to 10. The default is 0. With no bypass actor, any value above 0 blocks a solo owner from merging their own PRs. |
 | `--merge-queue` | Adds a merge queue to the ruleset of a public organization repo. See [Merge queue](docs/what-it-changes.md#merge-queue). |

@@ -27,7 +27,7 @@ The command adds a ruleset named `baseline` on the default branch. A new ruleset
 - Review thread resolution is on, so a PR merges only after a person resolves each review thread.
 - Squash merge is the only merge method, and history stays linear. A repo that allows only rebase merge can keep it. See [Keep rebase merge](#keep-rebase-merge).
 - Force pushes and branch deletion are blocked.
-- The PR branch must be up to date with the default branch. A merge queue replaces this rule.
+- A PR branch does not need to be up to date with the default branch. Give `--strict-checks` to require it. A merge queue replaces this rule.
 - Each `--check` and `--app-check` adds one required check.
 - The `Conventional Commits` check is required after its workflow is on the default branch, so the run after the baseline PR merges requires it.
 - If GitHub Actions is off on the repo, the workflows do not run. The command then does not require the `Conventional Commits` check, and the plan gives a warning.
@@ -104,7 +104,7 @@ After you upgrade the plan or make the repo public, run the command again.
 
 Give `--merge-queue` to add a merge queue to the `baseline` ruleset. The queue squash merges each PR and replaces the up-to-date rule.
 
-- A new merge queue needs a public repo that an organization owns. On each other repo, the command logs the reason and keeps the up-to-date rule.
+- A new merge queue needs a public repo that an organization owns. On each other repo, the command logs the reason, and the ruleset has no merge queue.
 - A rerun keeps an installed queue on each repo that an organization owns, also on a private repo.
 - The queue runs the required checks again on a merge group. Each workflow that you name with `--check` needs the `merge_group` trigger. Without it, the check never reports, and the queue removes the PR.
 - The `Conventional Commits` workflow has the trigger. It skips the title check on a merge group, and GitHub counts a skipped check as a pass.

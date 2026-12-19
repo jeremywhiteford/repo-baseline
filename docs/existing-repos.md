@@ -11,7 +11,7 @@ A run can change how the CI, release bots, and contributors of a repo work. Do a
 | Merge commits and rebase merges are turned off. | medium |
 | The wiki and Projects are turned off. | medium |
 | Dependabot security updates open one PR for each known vulnerability. A test monorepo got 7 PRs in 3 minutes. | medium |
-| The up-to-date rule makes each PR update its branch after every merge. | low |
+| With `--strict-checks`, the up-to-date rule makes each PR update its branch after every merge. | low |
 | The repo allows only actions that GitHub owns, each pinned to a full commit SHA. A workflow that you add later with another action does not start. Give `--keep actions` to skip the lock. See [Allow another action](what-it-changes.md#allow-another-action). | medium |
 | Classic branch protection and other rulesets stay, and apply together with the ruleset. The plan names each other ruleset on the default branch. It names the classic branch protection only when that protection requires a check. | low |
 

@@ -81,7 +81,12 @@ test('parses the repo, repeated checks and the dry-run flag', () => {
     compare: false,
     yes: false,
     verbose: false,
+    strictChecks: false,
   })
+})
+
+test('parses the strict checks flag', () => {
+  assert.equal(parseArgs([REPO, '--strict-checks']).strictChecks, true)
 })
 
 test('parses the merge queue flag', () => {
@@ -1464,6 +1469,8 @@ const hasMergeQueue = (writes) => rulesetRules(writes).some((rule) => rule.type 
 
 const isStrict = (writes) => rulesetRules(writes).find((rule) => rule.type === 'required_status_checks').parameters.strict_required_status_checks_policy
 
+const STRICT_QUEUE_NOTE = 'The merge queue tests each PR on the latest default branch, so --strict-checks changes nothing.'
+
 const hasMergeQueueNote = (lines) => lines.some((line) => line.includes('A merge queue needs a public repo that an organization owns'))
 
 test('adds a merge queue to the baseline ruleset of a public repo that an organization owns', () => {
@@ -1472,10 +1479,16 @@ test('adds a merge queue to the baseline ruleset of a public repo that an organi
   assert.equal(isStrict(writes), false)
 })
 
+test('a merge queue keeps the up-to-date setting off with the strict checks flag, and a note names the reason', () => {
+  const { writes, lines } = runWith(ownedBy('Organization'), [REPO, '--merge-queue', '--check', 'Tests', '--strict-checks'])
+  assert.equal(isStrict(writes), false)
+  assert.ok(lines.includes(STRICT_QUEUE_NOTE), lines.join('\n'))
+})
+
 test('applies the baseline without a merge queue to a repo that a personal account owns', () => {
   const { writes, lines } = mergeQueueRun(ownedBy('User'))
   assert.equal(hasMergeQueue(writes), false)
-  assert.equal(isStrict(writes), true)
+  assert.equal(isStrict(writes), false)
   assert.ok(writes.some((call) => call.path === `${BASE}/vulnerability-alerts`))
   assert.ok(hasMergeQueueNote(lines))
 })
@@ -1484,7 +1497,7 @@ test('gives no merge queue to a private repo that an organization owns, whatever
   const routes = { ...ownedBy('Organization', 'private'), ['GET orgs/octo']: { login: 'octo', plan: { name: 'enterprise' } } }
   const { writes, lines, calls } = mergeQueueRun(routes)
   assert.equal(hasMergeQueue(writes), false)
-  assert.equal(isStrict(writes), true)
+  assert.equal(isStrict(writes), false)
   assert.ok(hasMergeQueueNote(lines))
   assert.equal(calls.some((call) => call.path.startsWith('orgs/')), false)
 })
@@ -1612,15 +1625,41 @@ test('a bare rerun keeps the up-to-date setting that the owner turned off', () =
   assert.equal(requestLine(withStrict(false), `${BASE}/rulesets/${BASELINE_RULESET_ID}`), `PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}: no change`)
 })
 
-test('a first run turns on the up-to-date setting of the required checks', () => {
-  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests'])
-  const rule = writes.find(isRulesetWrite).body.rules.find((entry) => entry.type === 'required_status_checks')
-  assert.equal(rule.parameters.strict_required_status_checks_policy, true)
+const firstRunStrict = (flags = []) => {
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'Tests', ...flags])
+  return writes.find(isRulesetWrite).body.rules.find((entry) => entry.type === 'required_status_checks').parameters.strict_required_status_checks_policy
+}
+
+test('a first run leaves the up-to-date setting of the required checks off', () => {
+  assert.equal(firstRunStrict(), false)
 })
 
-test('a dry run with the reset flag names the up-to-date setting that the ruleset write turns on', () => {
-  const { lines } = runWith(withStrict(false), [REPO, '--reset', '--dry-run', '--verbose'])
+test('a first run with the strict checks flag turns on the up-to-date setting', () => {
+  assert.equal(firstRunStrict(['--strict-checks']), true)
+})
+
+const STRICT_NO_CHECK_NOTE = '--strict-checks needs a required check. Give it again on the run after the baseline PR merges.'
+
+test('a first run with the strict checks flag and no required check names the run that applies it', () => {
+  assert.ok(runWith(baseRoutes(), [REPO, '--strict-checks', '--dry-run']).lines.includes(STRICT_NO_CHECK_NOTE))
+})
+
+test('a first run with the strict checks flag and a required check gives no note about it', () => {
+  assert.equal(runWith(baseRoutes(), [REPO, '--strict-checks', '--check', 'Tests', '--dry-run']).lines.includes(STRICT_NO_CHECK_NOTE), false)
+})
+
+test('a bare rerun keeps the up-to-date setting that an earlier run turned on', () => {
+  assert.equal(requestLine(withStrict(true), `${BASE}/rulesets/${BASELINE_RULESET_ID}`), `PUT ${BASE}/rulesets/${BASELINE_RULESET_ID}: no change`)
+})
+
+test('a dry run with the strict checks flag names the up-to-date setting that the ruleset write turns on', () => {
+  const { lines } = runWith(withStrict(false), [REPO, '--strict-checks', '--dry-run', '--verbose'])
   assert.ok(lines.includes(`Changes the baseline ruleset: ${STRICT_FIELD} (false -> true)`), lines.join('\n'))
+})
+
+test('a dry run with the reset flag names the up-to-date setting that the ruleset write turns off', () => {
+  const { lines } = runWith(withStrict(true), [REPO, '--reset', '--dry-run', '--verbose'])
+  assert.ok(lines.some((line) => line.includes(`${STRICT_FIELD} (true -> false)`)), lines.join('\n'))
 })
 
 test('a dry run shows the request when Dependabot alerts are off', () => {
@@ -2354,13 +2393,19 @@ const liveRuleset = (strict) => {
   return { ...ruleset, rules }
 }
 
-for (const strict of [true, false]) {
-  test(`a dry run with the reset flag names no rule field of a live ruleset with a strict check policy of ${strict}`, () => {
-    const routes = { ...rerunRoutes([CUSTOM_CHECK]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: liveRuleset(strict) }
-    const { lines } = runWith(routes, [REPO, '--reset', '--dry-run', '--verbose'])
-    assert.doesNotMatch(removalLine(lines) ?? '', /pull_request\.|required_status_checks\./)
-  })
+const liveResetRemovals = (strict) => {
+  const routes = { ...rerunRoutes([CUSTOM_CHECK]), [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: liveRuleset(strict) }
+  return removalLine(runWith(routes, [REPO, '--reset', '--dry-run', '--verbose']).lines) ?? ''
 }
+
+test('a dry run with the reset flag names no rule field of a live ruleset with the up-to-date setting off', () => {
+  assert.doesNotMatch(liveResetRemovals(false), /pull_request\.|required_status_checks\./)
+})
+
+test('a dry run with the reset flag names only the up-to-date setting of a live ruleset that has it on', () => {
+  const fields = liveResetRemovals(true).match(/(pull_request|required_status_checks)\.\w+/g)
+  assert.deepEqual(fields, ['required_status_checks.strict_required_status_checks_policy'])
+})
 
 const RELEASE_BRANCHES = 'refs/heads/release/*'
 const RULESET_PATH = `${BASE}/rulesets/${BASELINE_RULESET_ID}`
@@ -2705,7 +2750,7 @@ test('the ruleset list gives each rule, the approvals, the merge methods and the
     '  rule non_fast_forward',
     '  rule required_linear_history',
     '  rule pull_request: approvals 1, merge methods squash, dismiss_stale_reviews_on_push true, require_last_push_approval true, require_code_owner_review false, required_review_thread_resolution true',
-    '  rule required_status_checks: checks Tests from GitHub Actions (app 15368), strict_required_status_checks_policy true, do_not_enforce_on_create false',
+    '  rule required_status_checks: checks Tests from GitHub Actions (app 15368), strict_required_status_checks_policy false, do_not_enforce_on_create false',
   ])
     assert.ok(lines.includes(line), `${line}\n---\n${lines.join('\n')}`)
 })
