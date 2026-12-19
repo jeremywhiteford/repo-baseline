@@ -2272,6 +2272,38 @@ const protectedRoutes = (options) => ({ ...rerunRoutes([CUSTOM_CHECK]), [`GET ${
 
 const removalLine = (lines) => lines.find((line) => line.startsWith('Removes from the baseline ruleset: '))
 
+const additionLine = (lines) => lines.find((line) => line.startsWith('Adds to the baseline ruleset: '))
+
+const ACTIONS_TITLE_CHECK = `check ${TITLE_CHECK} from GitHub Actions (app ${GITHUB_ACTIONS_APP_ID})`
+
+const firstRunRoutes = () => ({
+  ...fullBaselineRoutes(),
+  [`GET ${BASE}/rulesets/${BASELINE_RULESET_ID}`]: { id: BASELINE_RULESET_ID, source_type: 'Repository', ...rulesetBody({ checks: [], approvals: 0, mergeQueue: false }) },
+})
+
+test('a run after the merge of the baseline PR names the rule and the check that the ruleset write adds', () => {
+  const { lines } = runWith(firstRunRoutes(), [REPO, '--dry-run'])
+  assert.equal(additionLine(lines.map((line) => line.trim())), `Adds to the baseline ruleset: rule required_status_checks, ${ACTIONS_TITLE_CHECK}`)
+})
+
+test('a rerun with a new check names only the check that the ruleset write adds', () => {
+  const { lines } = runWith(fullBaselineRoutes(), [REPO, '--check', CUSTOM_CHECK, '--dry-run', '--verbose'])
+  assert.equal(additionLine(lines), `Adds to the baseline ruleset: check ${CUSTOM_CHECK} from GitHub Actions (app ${GITHUB_ACTIONS_APP_ID})`)
+})
+
+test('a rerun with more approvals names the approval count that the ruleset write raises', () => {
+  const { lines } = runWith(fullBaselineRoutes(), [REPO, '--approvals', '1', '--dry-run', '--verbose'])
+  assert.equal(additionLine(lines), 'Adds to the baseline ruleset: pull_request.required_approving_review_count (0 -> 1)')
+})
+
+test('a bare rerun on a repo with the full baseline names no addition', () => {
+  assert.equal(additionLine(runWith(fullBaselineRoutes(), [REPO, '--dry-run', '--verbose']).lines), undefined)
+})
+
+test('a first run that creates the ruleset names no addition', () => {
+  assert.equal(additionLine(runWith(baseRoutes(), [REPO, '--dry-run', '--verbose']).lines), undefined)
+})
+
 test('a bare rerun keeps a required check with the title check name from another app', () => {
   const checks = rerunStatusChecks([], protectedRoutes())
   assert.deepEqual(checks.filter((check) => check.context === TITLE_CHECK), [APP_TITLE_CHECK, { context: TITLE_CHECK, integration_id: GITHUB_ACTIONS_APP_ID }])

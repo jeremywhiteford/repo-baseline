@@ -184,6 +184,31 @@ const removalLines = (described, repo) =>
     .filter((removals) => removals.length)
     .map((removals) => `Removes from the ${RULESET_NAME} ruleset: ${removals.join(', ')}`)
 
+const APPROVAL_COUNT = 'required_approving_review_count'
+
+const raisedApprovals = (before, after) => {
+  const installed = ruleParameters(before, 'pull_request')?.[APPROVAL_COUNT]
+  const wanted = ruleParameters(after, 'pull_request')?.[APPROVAL_COUNT]
+  return installed !== undefined && wanted > installed ? [`pull_request.${APPROVAL_COUNT} (${installed} -> ${wanted})`] : []
+}
+
+const ruleAdditions = (before, after) => {
+  const types = new Set(before.map((rule) => rule.type))
+  const keys = new Set(ruleChecks(before).map(checkSource))
+  return [
+    ...after.filter((rule) => !types.has(rule.type)).map((rule) => `rule ${rule.type}`),
+    ...ruleChecks(after).map(checkSource).filter((source) => !keys.has(source)).map((source) => `check ${source}`),
+    ...raisedApprovals(before, after),
+  ]
+}
+
+const additionLines = (described, repo) =>
+  described
+    .filter((entry) => isRulesetUpdate(entry, repo) && needsWrite(entry))
+    .map(({ request, current }) => ruleAdditions(current.rules ?? [], request.body.rules))
+    .filter((additions) => additions.length)
+    .map((additions) => `Adds to the ${RULESET_NAME} ruleset: ${additions.join(', ')}`)
+
 const queueChanges = (before, after) => {
   const installed = ruleParameters(before, 'merge_queue')
   const wanted = ruleParameters(after, 'merge_queue')
@@ -259,6 +284,7 @@ const requestLines = (described, repo, wanted) =>
 const changeLines = (described, { repo, files, pending }) => [
   ...(filesGroup(files, pending) === 'changes' ? [filesLine(files, pending)] : []),
   ...requestLines(described, repo, true),
+  ...additionLines(described, repo),
   ...removalLines(described, repo),
   ...queueChangeLines(described, repo),
   ...enforcementLines(described, repo),
@@ -310,7 +336,7 @@ const repoPatchLines = ({ body }, current) => {
 
 const rulesetSummary = (entry, repo) => {
   const [, ...details] = rulesetLines(entry.request)
-  const extras = [...removalLines([entry], repo), ...queueChangeLines([entry], repo), ...enforcementLines([entry], repo)]
+  const extras = [...additionLines([entry], repo), ...removalLines([entry], repo), ...queueChangeLines([entry], repo), ...enforcementLines([entry], repo)]
   const verb = entry.request.method === 'POST' ? 'Create' : 'Update'
   return [`${verb} the ${RULESET_NAME} ruleset`, ...indented([...details.map((line) => line.trim()), ...extras])]
 }
