@@ -29,6 +29,7 @@ The command adds a ruleset named `baseline` on the default branch. A new ruleset
 - Force pushes and branch deletion are blocked.
 - A PR branch does not need to be up to date with the default branch. Give `--strict-checks` to require it. A merge queue replaces this rule.
 - Each `--check` and `--app-check` adds one required check.
+- The plan shows the app that must report each required check. An installed check with no app shows as `from any app`, and a rerun keeps it that way.
 - The `Conventional Commits` check is required after its workflow is on the default branch, so the run after the baseline PR merges requires it.
 - If GitHub Actions is off on the repo, the workflows do not run. The command then does not require the `Conventional Commits` check, and the plan gives a warning.
 
