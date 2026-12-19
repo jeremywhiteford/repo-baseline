@@ -1,6 +1,6 @@
 {
   "name": "repo-baseline",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Give every GitHub repo the same rulesets, merge settings, and CI checks.",
   "license": "MIT",
   "repository": { "type": "git", "url": "git+https://github.com/jeremywhiteford/repo-baseline.git" },

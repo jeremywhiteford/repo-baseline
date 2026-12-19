@@ -53,13 +53,13 @@ These steps start from a new public repo with a README and no workflows. For a p
 2. Do a dry run, and read the plan.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo --dry-run
+   npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo --dry-run
    ```
 
 3. Run the command, and answer `y`. It opens the baseline PR and adds the `baseline` ruleset. The ruleset requires no check yet, so the baseline PR can merge.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo
    ```
 
 4. Merge the baseline PR. The PR needs no approvals.
@@ -71,10 +71,10 @@ These steps start from a new public repo with a README and no workflows. For a p
 5. Run the same command again, and answer `y`. The ruleset then requires the `Conventional Commits` check on each PR.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo
    ```
 
-The `#v1.0.0` tag pins the command to one release. [Pin the version](docs/security.md#pin-the-version) tells you why the tag is safe.
+The `#v1.1.0` tag pins the command to one release. [Pin the version](docs/security.md#pin-the-version) tells you why the tag is safe.
 
 ### Add a required check
 
@@ -85,7 +85,7 @@ Add a check only after you see it report on a PR. A required check that never re
 3. Give the name to `--check`. This example requires a check named `Tests`:
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo --check Tests
+   npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo --check Tests
    ```
 
 A later run without `--check` keeps the check.
@@ -97,7 +97,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
 1. Run the command with `--dry-run`, and read the plan.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo --dry-run
+   npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo --dry-run
    ```
 
    The plan gives the notes and the warnings first, then the numbered changes. This example has a `Notes:` line from a real dry run:
@@ -126,7 +126,7 @@ Before the real run, save the settings and the rulesets of the repo, so that you
    Then run the command without `--dry-run`, and answer `y`.
 
    ```sh
-   npx github:jeremywhiteford/repo-baseline#v1.0.0 owner/repo
+   npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo
    ```
 
 3. Merge the baseline PR.
