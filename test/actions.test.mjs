@@ -88,6 +88,11 @@ test('finds an action reference in a workflow with CRLF or CR line endings', () 
   for (const ending of ['\r\n', '\r']) assert.deepEqual(actionReferences(lines.join(ending)), ['x/y@v1'], JSON.stringify(ending))
 })
 
+test('deduplicates action references expanded from aliases', () => {
+  const workflow = `step: &step\n  uses: third/party@v1\none: *step\ntwo: *step\n`
+  assert.deepEqual(actionReferences(workflow), ['third/party@v1'])
+})
+
 test('rejects a workflow with nested aliases before it reads the expanded nodes', () => {
   const lines = ['a0: &a0 [x, x, x, x, x, x, x, x, x]', ...Array.from({ length: 8 }, (_, index) => `a${index + 1}: &a${index + 1} [${Array(9).fill(`*a${index}`).join(', ')}]`)]
   const start = performance.now()

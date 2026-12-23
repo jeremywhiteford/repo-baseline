@@ -9,14 +9,16 @@ const NOT_OWNED = 'not owned by GitHub'
 
 const usesIn = (key, value) => (key === USES && typeof value === 'string' ? [value] : [])
 
-const usesValues = (node) => {
-  if (Array.isArray(node)) return node.flatMap(usesValues)
+const usesValues = (node, seen = new WeakSet()) => {
+  if (node === null || typeof node !== 'object' || seen.has(node)) return []
+  seen.add(node)
+  if (Array.isArray(node)) return node.flatMap((value) => usesValues(value, seen))
   if (!(node instanceof Map)) return []
-  return [...node].flatMap(([key, value]) => [...usesIn(key, value), ...usesValues(value)])
+  return [...node].flatMap(([key, value]) => [...usesIn(key, value), ...usesValues(value, seen)])
 }
 
 export function actionReferences(workflowText) {
-  return usesValues(parseYaml(workflowText))
+  return [...new Set(usesValues(parseYaml(workflowText)))]
 }
 
 const isAllowed = (reference) => reference.startsWith('./') || GITHUB_OWNED_PINNED.test(reference)

@@ -137,6 +137,11 @@ const nestedAliases = (levels) =>
 
 rejects('rejects aliases that expand to more nodes than the limit', nestedAliases(9), /line \d+: the aliases expand to more than \d+ nodes/)
 
+const longAlias = 'x'.repeat(1_000_000)
+const longAliases = `a: &a ${longAlias}\n${Array.from({ length: 11 }, (_, index) => `b${index}: *a`).join('\n')}\n`
+
+rejects('rejects aliases that expand to more scalar bytes than the limit', longAliases, /line \d+: the aliases expand to more than \d+ bytes/)
+
 test('accepts aliases that expand to fewer nodes than the limit', () => {
   assert.equal(parseYaml(nestedAliases(4)).get('a3').length, 9)
 })

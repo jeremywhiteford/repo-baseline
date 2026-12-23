@@ -29,6 +29,7 @@ const PROPERTIES = { '!': 'tags are not supported', '@': 'the @ character is res
 const INDENT = 'the indentation does not match the lines above'
 const CARRIAGE_RETURN = /\r\n?/g
 const MAX_ALIAS_NODES = 100_000
+const MAX_ALIAS_BYTES = 10 * 1024 * 1024
 
 const fail = (number, message) => {
   throw new SyntaxError(`line ${number}: ${message}`)
@@ -55,17 +56,25 @@ const childrenOf = (node) => {
   return node instanceof Map ? [...node.values()] : []
 }
 
-const nodeCount = (sizes, node) => {
-  if (node === null || typeof node !== 'object') return 1
-  if (!sizes.has(node)) sizes.set(node, childrenOf(node).reduce((total, child) => total + nodeCount(sizes, child), 1))
+const nodeSize = (sizes, node) => {
+  if (node === null || typeof node !== 'object') return { nodes: 1, bytes: typeof node === 'string' ? Buffer.byteLength(node) : 0 }
+  if (!sizes.has(node)) {
+    sizes.set(node, childrenOf(node).reduce((total, child) => {
+      const size = nodeSize(sizes, child)
+      return { nodes: total.nodes + size.nodes, bytes: total.bytes + size.bytes }
+    }, { nodes: 1, bytes: 0 }))
+  }
   return sizes.get(node)
 }
 
 const resolve = (anchors, number, name) => {
   if (!anchors.names.has(name)) fail(number, `the alias *${name} has no anchor above it`)
   const node = anchors.names.get(name)
-  anchors.expanded += nodeCount(anchors.sizes, node)
-  if (anchors.expanded > MAX_ALIAS_NODES) fail(number, `the aliases expand to more than ${MAX_ALIAS_NODES} nodes`)
+  const size = nodeSize(anchors.sizes, node)
+  anchors.expanded.nodes += size.nodes
+  anchors.expanded.bytes += size.bytes
+  if (anchors.expanded.nodes > MAX_ALIAS_NODES) fail(number, `the aliases expand to more than ${MAX_ALIAS_NODES} nodes`)
+  if (anchors.expanded.bytes > MAX_ALIAS_BYTES) fail(number, `the aliases expand to more than ${MAX_ALIAS_BYTES} bytes`)
   return node
 }
 
@@ -337,7 +346,7 @@ const parseNode = (state, column, parent) => {
 }
 
 export function parseYaml(text) {
-  const state = { lines: structuralLines(text.replace(CARRIAGE_RETURN, '\n')), index: 0, offset: null, anchors: { names: new Map(), sizes: new WeakMap(), expanded: 0 } }
+  const state = { lines: structuralLines(text.replace(CARRIAGE_RETURN, '\n')), index: 0, offset: null, anchors: { names: new Map(), sizes: new WeakMap(), expanded: { nodes: 0, bytes: 0 } } }
   if (!state.lines.length) return null
   const value = parseNode(state, state.lines[0].indent, -1)
   const rest = current(state)
