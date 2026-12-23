@@ -3,7 +3,7 @@ import { SCOPE_STOP, isStale, lacksWorkflowScope, pendingFor, pullRequestSteps }
 import { isObject, needsWrite, readStates, reportComparison, reportPlan } from './report.mjs'
 import { applyRequests, readFile, readOptional, readText, repoState } from './requests.mjs'
 import { canMergeQueue, findBaseline, keptRules, namesakeNote, otherRulesets, readClassicProtection, readRulesets, rulesetRequest } from './rulesets.mjs'
-import { KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
+import { DEFAULT_ENFORCEMENT, KEEP_ACTIONS, KEEP_REBASE, KEEP_SQUASH, RULESET_NAME, TITLE_CHECK, actionsRequests, autoMergeRequest, mergeMethods, queueMergeMethod, securityRequests, settingsRequests } from './settings.mjs'
 import { acceptedPaths, compareFiles, missingFiles, readTemplateFiles, withoutSection } from './template.mjs'
 import { TITLE_WORKFLOW, actionsCheckNames, mergeGroupWarning, ownTitleNote, permissionsWarning, pushWarning, readWorkflows, scanWorkflows, titleCheckNote, titleCheckStatus, titleJobPaths, titlePlan } from './workflows.mjs'
 
@@ -15,7 +15,8 @@ const NO_RULESETS = 'The default branch gets no ruleset, because rulesets on a p
 const NO_MERGE_QUEUE = 'The ruleset gets no merge queue, so each PR branch must still be up to date. A merge queue needs a public repo that an organization owns.'
 const DEFERRED_AUTO_MERGE = 'The command does not turn on auto-merge yet, because the baseline ruleset requires no check.'
 const LEFT_OUT_WORKFLOW = `The baseline PR leaves out ${AUTO_MERGE_WORKFLOW}, because the repo already allows auto-merge and the baseline ruleset requires no check. With the workflow, Dependabot PRs merge with no check. A later run with a required check adds the workflow in a new PR.`
-const UNGATED_WORKFLOW = `${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check, because the repo allows auto-merge and the baseline ruleset requires no check.`
+const UNGATED_WORKFLOW = `${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check, because the repo allows auto-merge and no active protection requires a check.`
+const UNGATED_STOP = `${UNGATED_WORKFLOW} The command made no change. Require a check, disable auto-merge, or remove the workflow, then run again.`
 const MERGE_THEN_RERUN = 'Merge the baseline PR, or give a check with --check, then run again.'
 const CHECK_THEN_RERUN = 'Give a check with --check, then run again.'
 const actionsOffWarning = (repo) =>
@@ -210,9 +211,11 @@ const reviewsFor = (kept, { approvals, installed }) => (!installed && approvals 
 const rulesFor = (kept, { required, approvals, queued, methods, installed, strictChecks }) => ({ checks: required, kept: kept.checks, approvals: approvals ?? kept.approvals, mergeQueue: queued, queue: kept.queue, reviews: reviewsFor(kept, { approvals, installed }), otherRules: kept.otherRules, scope: kept.scope, mergeMethods: methods, bypassActors: kept.bypassActors, enforcement: kept.enforcement, strict: strictChecks || kept.strict, skipOnCreate: kept.skipOnCreate })
 
 const autoMergePlan = (state, { kept, required, classic, candidates }) => {
-  const gated = kept.checks.length + required.length + classic.checks.length > 0
+  const baselineGated = kept.enforcement === DEFAULT_ENFORCEMENT && kept.checks.length + required.length > 0
+  const gated = baselineGated || classic.checks.length > 0
   const allowed = state.current.allow_auto_merge === true
-  return { gated, allowed, files: !gated && allowed ? candidates.filter((file) => !isAutoMergeWorkflow(file)) : candidates }
+  const hasInstalledWorkflow = !candidates.some(isAutoMergeWorkflow)
+  return { gated, allowed, unsafe: !gated && allowed && hasInstalledWorkflow, files: gated ? candidates : candidates.filter((file) => !isAutoMergeWorkflow(file)) }
 }
 
 const STRICT_QUEUE_NOTE = 'The merge queue tests each PR on the latest default branch, so --strict-checks changes nothing.'
@@ -255,7 +258,7 @@ const planWithRulesets = (gh, { repo, checks, approvals, mergeQueue, reset, keep
   const others = otherRulesets(gh, repo, state.branch, rulesets)
   const notes = planNotes(basics, { kept, queue, merge, pending, classic, strictChecks, required })
   const warnings = planWarnings(scan, { kept, queued: queue.queued, checks, actionsWarnings: basics.actionsWarnings })
-  return { repo, state, files: merge.files, pending, keep, methods, requests, policy, required: [...kept.checks, ...required], classic: classic.checks, others, violations: scan.violations, warnings, titleChecks: title.titleChecks, notes }
+  return { repo, state, files: merge.files, pending, keep, methods, requests, policy, merge, required: [...kept.checks, ...required], classic: classic.checks, others, violations: scan.violations, warnings, titleChecks: title.titleChecks, notes }
 }
 
 const plan = (gh, options) => {
@@ -287,6 +290,7 @@ export function run(argv, { gh, log, interactive = false, ask }) {
   reportPlan(log, described, steps, { verbose: options.verbose })
   if (!options.verbose) log('')
   if (options.dryRun) return log(DRY_RUN_END)
+  if (steps.merge?.unsafe) throw new Error(UNGATED_STOP)
   if (steps.missingScope) throw new Error(SCOPE_STOP)
   const firstSteps = pullRequestSteps(gh, options.repo, steps, log)
   const writes = described.filter(needsWrite).map(({ request }) => request)

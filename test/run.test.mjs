@@ -309,10 +309,10 @@ test('a dry run reads the repo but changes nothing', () => {
   assert.ok(lines.some((line) => line.includes('PUT repos/octo/app/vulnerability-alerts')))
 })
 
-test('opens one PR that adds every missing template file', () => {
+test('opens one PR that adds each safe missing template file', () => {
   const { writes, lines } = runWith(baseRoutes())
   const tree = writes.find((call) => call.path === `${BASE}/git/trees`)
-  assert.deepEqual(tree.body.tree.map((entry) => entry.path), TEMPLATE_PATHS)
+  assert.deepEqual(tree.body.tree.map((entry) => entry.path), TEMPLATE_PATHS.filter((path) => path !== AUTO_MERGE_WORKFLOW))
   assert.equal(tree.body.base_tree, 'tree-sha')
   assert.ok(writes.some((call) => call.path === `${BASE}/git/refs` && call.body.ref === 'refs/heads/repo-baseline'))
   assert.ok(lines.some((line) => line.includes('https://github.com/octo/app/pull/1')))
@@ -862,9 +862,11 @@ const TITLE_JOB = '  title:\n    name: Conventional Commits\n'
 const AUTO_MERGE_WORKFLOW = '.github/workflows/dependabot-auto-merge.yml'
 const DEFER_NOTE = /does not turn on auto-merge yet, because the baseline ruleset requires no check/
 const LEFT_OUT_NOTE = new RegExp(`leaves out ${AUTO_MERGE_WORKFLOW}, because the repo already allows auto-merge and the baseline ruleset requires no check`)
+const UNGATED_NOTE = new RegExp(`${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check`)
 const failingAutoMerge = (routes) => failingOn(routes, (method, path, body) => isAutoMerge({ method, path, body: body ?? {} }), { status: 500, message: 'Server Error' })
 
 const allowingAutoMerge = (routes) => ({ ...routes, [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], allow_auto_merge: true } })
+const disallowingAutoMerge = (routes) => ({ ...routes, [`GET ${BASE}`]: { ...routes[`GET ${BASE}`], allow_auto_merge: false } })
 
 const withOnlyMissing = (routes, missing) => ({
   ...routes,
@@ -874,6 +876,10 @@ const withOnlyMissing = (routes, missing) => ({
 test('defers auto-merge when the ruleset requires no check', () => {
   const { writes } = runWith(baseRoutes())
   assert.equal(writes.some(isAutoMerge), false)
+})
+
+test('leaves the auto-merge workflow out when no active protection requires a check', () => {
+  assert.equal(treePaths(runWith(baseRoutes()).writes).includes(AUTO_MERGE_WORKFLOW), false)
 })
 
 test('a dry run explains the next step when it defers auto-merge', () => {
@@ -937,7 +943,13 @@ test('opens no second PR for the auto-merge workflow while the baseline PR is op
 test('warns when the installed auto-merge workflow can merge Dependabot PRs with no required check', () => {
   const routes = withOnlyMissing(allowingAutoMerge(baseRoutes()), 'none')
   const { lines } = runWith(routes, [REPO, '--dry-run'])
-  assert.ok(lines.some((line) => line.includes(`${AUTO_MERGE_WORKFLOW} can merge Dependabot PRs with no required check`)), lines.join('\n'))
+  assert.ok(lines.some((line) => UNGATED_NOTE.test(line)), lines.join('\n'))
+})
+
+test('a real run stops before any write when the installed auto-merge workflow has no required check', () => {
+  const { gh, calls } = fakeGh(withOnlyMissing(allowingAutoMerge(baseRoutes()), 'none'))
+  assert.throws(() => run([REPO], { gh, ...approving, log: () => {} }), UNGATED_NOTE)
+  assert.deepEqual(calls.filter((call) => call.method !== 'GET'), [])
 })
 
 const CLASSIC_PROTECTION = `${BASE}/branches/main/protection`
@@ -2190,7 +2202,7 @@ const rebaseOnlyNewRoutes = () => ({ ...baseRoutes(), [`GET ${BASE}`]: { ...base
 const addedFile = (writes, path) => writes.find((call) => call.path === `${BASE}/git/trees`).body.tree.find((entry) => entry.path === path).content
 
 test('a rebase-only repo with both merge settings kept gets an auto-merge workflow that rebases', () => {
-  const workflow = addedFile(runWith(rebaseOnlyNewRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS]).writes, '.github/workflows/dependabot-auto-merge.yml')
+  const workflow = addedFile(runWith(rebaseOnlyNewRoutes(), [REPO, ...KEEP_BOTH_MERGE_SETTINGS, '--check', 'CI']).writes, '.github/workflows/dependabot-auto-merge.yml')
   assert.match(workflow, /gh pr merge --auto --rebase "\$PR_URL"/)
   assert.doesNotMatch(workflow, /--squash/)
 })
@@ -2202,7 +2214,7 @@ test('a rebase-only repo with both merge settings kept gets a contributing guide
 })
 
 test('a repo that allows squash merge gets an auto-merge workflow and a contributing guide that squash', () => {
-  const { writes } = runWith(baseRoutes())
+  const { writes } = runWith(baseRoutes(), [REPO, '--check', 'CI'])
   assert.match(addedFile(writes, '.github/workflows/dependabot-auto-merge.yml'), /--auto --squash/)
   assert.match(addedGuide(writes), /A squash merge uses the PR title as the commit title/)
 })
@@ -2576,7 +2588,7 @@ test('a rerun keeps the bypass actors of the installed ruleset', () => {
 
 test('a rerun keeps the installed enforcement evaluate or disabled', () => {
   for (const enforcement of ['evaluate', 'disabled']) {
-    assert.equal(sentRuleset(policyRoutes({ enforcement }), ['--approvals', '1']).enforcement, enforcement)
+    assert.equal(sentRuleset(disallowingAutoMerge(policyRoutes({ enforcement })), ['--approvals', '1']).enforcement, enforcement)
   }
 })
 
@@ -2585,7 +2597,21 @@ test('a dry run shows no change on the ruleset when the installed ruleset has by
 })
 
 test('a real run sends no ruleset write when the installed ruleset has bypass actors and evaluate enforcement', () => {
-  assert.equal(rulesetWrite(runWith(policyRoutes({ enforcement: 'evaluate' })).writes), undefined)
+  assert.equal(rulesetWrite(runWith(disallowingAutoMerge(policyRoutes({ enforcement: 'evaluate' }))).writes), undefined)
+})
+
+test('an evaluation-only or disabled ruleset does not count as an enforced auto-merge check', () => {
+  for (const enforcement of ['evaluate', 'disabled']) {
+    const routes = allowingAutoMerge(policyRoutes({ enforcement }))
+    const { lines } = runWith(routes, [REPO, '--dry-run'])
+    assert.ok(lines.some((line) => UNGATED_NOTE.test(line)), enforcement)
+  }
+})
+
+test('classic branch protection still gates auto-merge when the baseline ruleset is not active', () => {
+  const routes = allowingAutoMerge(withClassicProtection(policyRoutes({ enforcement: 'evaluate' }), classicChecks()))
+  const { lines } = runWith(routes, [REPO, '--dry-run'])
+  assert.equal(lines.some((line) => UNGATED_NOTE.test(line)), false)
 })
 
 test('a dry run shows the bypass actors and the enforcement that a rerun keeps', () => {
@@ -2628,7 +2654,7 @@ test('a first run shows no kept bypass actors and enforcement', () => {
 })
 
 test('a dry run and a real run send the same ruleset request when the installed ruleset has bypass actors', () => {
-  const routes = policyRoutes({ enforcement: 'evaluate' })
+  const routes = disallowingAutoMerge(policyRoutes({ enforcement: 'evaluate' }))
   for (const flags of [['--approvals', '1'], ['--reset']]) {
     const preview = rulesetBlock(runWith(routes, [REPO, ...flags, '--dry-run', '--verbose']).lines, RULESET_PATH)
     assert.deepEqual(preview, rulesetLines({ method: 'PUT', path: RULESET_PATH, body: sentRuleset(routes, flags) }), flags[0])

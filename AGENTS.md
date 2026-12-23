@@ -152,11 +152,13 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - The command never tells the user to delete the `repo-baseline` branch. Test: [does not tell the user to delete an unrelated branch with the baseline name](test/run.test.mjs)
 - When a default branch workflow has its own `Conventional Commits` job on pull requests, the PR leaves out the title workflow. Test: [leaves the title workflow out of the baseline PR when a workflow the repo wrote has a Conventional Commits job](test/run.test.mjs)
 - In that case, the PR also leaves out the title script when the contributing guide of the repo does not name it. Test: [leaves the title script out when the repo has its own title job and a guide that does not name the script](test/run.test.mjs)
-- When the repo allows auto-merge and no check is required, the PR leaves out the Dependabot auto-merge workflow. Test: [leaves the auto-merge workflow out of the baseline PR when the repo already allows auto-merge and no check is required](test/run.test.mjs)
+- The PR leaves out the Dependabot auto-merge workflow when no active protection requires a check. Test: [leaves the auto-merge workflow out when no active protection requires a check](test/run.test.mjs)
+- A real run stops before any write when the installed auto-merge workflow has no required check. Test: [a real run stops before any write when the installed auto-merge workflow has no required check](test/run.test.mjs)
 
 ### Repo settings
 
-- Auto-merge goes on only when the `baseline` ruleset or classic branch protection requires a check. Test: [turns on auto-merge when classic branch protection requires a check](test/run.test.mjs)
+- Auto-merge goes on only when the active `baseline` ruleset or classic branch protection requires a check. Test: [turns on auto-merge when classic branch protection requires a check](test/run.test.mjs)
+- An evaluation-only or disabled ruleset does not count as active protection. Test: [an evaluation-only or disabled ruleset does not count as an enforced auto-merge check](test/run.test.mjs)
 - The command counts the checks of classic branch protection, but never writes it. Test: [does not write classic branch protection or copy its checks into the ruleset](test/run.test.mjs)
 - A run with `--keep` does not send the kept setting. Test: [applies the other repo settings and leaves out the kept setting](test/run.test.mjs)
 - With a Renovate config on the default branch, Dependabot security updates stay off. Test: [does not turn on Dependabot security updates when the repo has a Renovate config file](test/run.test.mjs)
