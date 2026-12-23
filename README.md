@@ -2,7 +2,7 @@
 
 [![Tests workflow status on main](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jeremywhiteford/repo-baseline/actions/workflows/tests.yml?query=branch%3Amain) [![Latest published release](https://img.shields.io/github/v/release/jeremywhiteford/repo-baseline)](https://github.com/jeremywhiteford/repo-baseline/releases/latest) [![MIT license](https://img.shields.io/github/license/jeremywhiteford/repo-baseline)](LICENSE)
 
-One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on a repo that you already have.
+One command gives a GitHub repo a standard set of rules, settings, and CI checks. Use it on a new repo or on an existing repo.
 
 It is for a solo developer or the team admin of an organization who starts new repos often and wants the same setup on each repo.
 
