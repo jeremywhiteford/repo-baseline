@@ -87,3 +87,5 @@ Fill in the PR template. End the PR body with `Closes #<issue>` to close the iss
 ## Make a release
 
 [RELEASING.md](RELEASING.md) gives the release steps.
+
+For a security fix, follow the [maintainer advisory workflow](docs/security-advisories.md) to prepare the fix privately, merge it, release it and publish the advisory.
