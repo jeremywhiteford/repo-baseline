@@ -2,6 +2,8 @@
 
 Each release has a version in `package.json`, a tag `vX.Y.Z` on one commit of `main`, and a GitHub release. The README install command uses the tag. A test fails when the tag in the README command and the version in `package.json` are different.
 
+For a security release, follow the [maintainer advisory workflow](docs/security-advisories.md). Merge all related fixes before the release, then update and publish each advisory manually after you verify the release.
+
 ## Tag protection
 
 The `release-tags` ruleset applies to `refs/tags/v*`. It blocks the update and the deletion of a tag, and it has no bypass. A person can make a new tag. While the ruleset is active, nobody can move or delete a tag, so a tag always points to the same commit.
