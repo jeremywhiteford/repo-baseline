@@ -95,6 +95,7 @@ Each guarantee links to the test that proves it. "Installed" means the `baseline
 - It keeps the approvals. Test: [a bare rerun keeps the approvals of the installed ruleset](test/run.test.mjs)
 - It keeps the signed commits rule and the other protections. Test: [a bare rerun keeps the approvals, checks and signed commits of the installed ruleset together](test/run.test.mjs)
 - It keeps the include and exclude branch patterns. Test: [a bare rerun keeps the default branch and release branch patterns of the installed ruleset](test/run.test.mjs)
+- A `**` pattern does not match a slash. A `**/*` pattern matches branches with slashes. Test: [a double star directory pattern matches a default branch name that has slashes](test/run.test.mjs)
 - It keeps the up-to-date setting of the required checks. Test: [a bare rerun keeps the up-to-date setting that the owner turned off](test/run.test.mjs)
 - It keeps the merge limit, timeout and build limit of the merge queue. Test: [a rerun preserves custom merge queue parameters](test/run.test.mjs)
 - It keeps the bypass actors. Test: [a rerun keeps the bypass actors of the installed ruleset](test/run.test.mjs)

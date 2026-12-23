@@ -27,13 +27,22 @@ export const readRulesets = (gh, repo, isPublic) => {
 
 const ALL_BRANCHES = ['~DEFAULT_BRANCH', '~ALL']
 
-const GLOB_PARTS = /\*\*|\*|\?|[^*?]+/g
-const GLOB_SYNTAX = { '**': '.*', '*': '[^/]*', '?': '[^/]' }
 const CHARACTER_CLASS = /[[\]]/
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-const globExpression = (pattern) => new RegExp(`^${(pattern.match(GLOB_PARTS) ?? []).map((part) => GLOB_SYNTAX[part] ?? escapeRegExp(part)).join('')}$`)
+const globExpression = (pattern) => {
+  let expression = ''
+  for (let index = 0; index < pattern.length; index += 1) {
+    if ((index === 0 || pattern[index - 1] === '/') && pattern.startsWith('**/', index)) {
+      expression += '(?:[^/]+/)*'
+      index += 2
+    } else if (pattern[index] === '*') expression += '[^/]*'
+    else if (pattern[index] === '?') expression += '[^/]'
+    else expression += escapeRegExp(pattern[index])
+  }
+  return new RegExp(`^${expression}$`)
+}
 
 const matchesPattern = (pattern, branch) => ALL_BRANCHES.includes(pattern) || globExpression(pattern).test(`refs/heads/${branch}`)
 

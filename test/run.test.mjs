@@ -2499,10 +2499,18 @@ test('a star pattern does not match a default branch name that has a slash', () 
   assert.throws(() => runWith(routes, [REPO, '--dry-run']), /does not cover the default branch team\/main/)
 })
 
-test('a double star pattern matches a default branch name that has a slash', () => {
+test('a double star pattern does not match a default branch name that has a slash', () => {
   const routes = { ...scopedRoutes(['refs/heads/**']), [`GET ${BASE}`]: { ...fullBaselineRepo(), default_branch: 'team/main' }, ...absentRoutes('team/main') }
   routes[`GET ${BASE}/git/ref/heads/team/main`] = { object: { sha: 'head-sha' } }
-  assert.doesNotThrow(() => runWith(routes, [REPO, '--dry-run']))
+  assert.throws(() => runWith(routes, [REPO, '--dry-run']), /does not cover the default branch team\/main/)
+})
+
+test('a double star directory pattern matches a default branch name that has slashes', () => {
+  for (const pattern of ['refs/heads/**/*', 'refs/heads/**/main']) {
+    const routes = { ...scopedRoutes([pattern]), [`GET ${BASE}`]: { ...fullBaselineRepo(), default_branch: 'team/sub/main' }, ...absentRoutes('team/sub/main') }
+    routes[`GET ${BASE}/git/ref/heads/team/sub/main`] = { object: { sha: 'head-sha' } }
+    assert.doesNotThrow(() => runWith(routes, [REPO, '--dry-run']), pattern)
+  }
 })
 
 test('a rerun with the reset flag sets the branch patterns to the default branch only', () => {
