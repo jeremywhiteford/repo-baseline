@@ -57,7 +57,7 @@ Give `--reset` to make the `baseline` ruleset from the options of this run only.
 This command keeps one approval and the `Tests` check, and removes all other checks and the merge queue:
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo --reset --approvals 1 --check Tests
+npx github:jeremywhiteford/repo-baseline#v1.1.1 owner/repo --reset --approvals 1 --check Tests
 ```
 
 A dry run names each value that the write removes or changes:
@@ -72,7 +72,7 @@ Changes the baseline ruleset: enforcement (evaluate -> active)
 Give `--compare` to see which files are different from the current templates:
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo --compare
+npx github:jeremywhiteford/repo-baseline#v1.1.1 owner/repo --compare
 ```
 
 The report puts each template file in one of three groups:

@@ -124,7 +124,7 @@ Changes the merge queue: merge_queue.max_entries_to_merge (2 -> 5)
 Give `--keep <setting>` to leave a repo setting as it is. The command does not send that setting, and applies the other defaults. You can keep `allow_rebase_merge`, `allow_squash_merge`, `has_projects`, and `has_wiki`. Merge commits stay off, because the ruleset keeps history linear. You can also keep `actions`, which skips the action lock. See [Allow another action](#allow-another-action).
 
 ```sh
-npx github:jeremywhiteford/repo-baseline#v1.1.0 owner/repo --keep has_projects
+npx github:jeremywhiteford/repo-baseline#v1.1.1 owner/repo --keep has_projects
 ```
 
 The plan shows each kept setting, for example `Kept by --keep: has_projects (true)` or `Kept by --keep: actions (the Actions permissions, with no action lock)`. The command does not store the kept settings, so give the same `--keep` on each run.
