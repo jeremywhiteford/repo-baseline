@@ -6,10 +6,18 @@ This guide is for maintainers of `jeremywhiteford/repo-baseline`. [SECURITY.md](
 
 1. Open the repo's Security tab, select Advisories, and create a draft security advisory, or open the draft from a private report. Record the impact, affected versions and reporter credit. Add only the collaborators who need access.
 2. In the advisory's Development section (also labelled Collaborate on a patch), select Start a temporary private fork. Use the clone instructions on that page to create a local clone and a fix branch. Check the push remote before you push; it must be the temporary private fork.
-3. Add the fix and a regression test. Run the full suite in the private clone:
+3. Add the fix and a regression test. Run the full suite with both Node versions required by the `Tests` workflow, and record both results in the private PR:
 
    ```sh
+   # Run once with Node 22 and once with Node 24.
+   node --version
    node --test 'test/*.test.mjs'
+   ```
+
+   Use your version manager or another clean environment to switch between Node 22 and Node 24. Check the actual PR title before merging:
+
+   ```sh
+   node .github/scripts/check-conventional-title.mjs '<the exact PR title>'
    ```
 
    Also run the template formatting check in [CONTRIBUTING.md](../CONTRIBUTING.md#change-a-template-file) if you change a template. Record the results in the private PR.
